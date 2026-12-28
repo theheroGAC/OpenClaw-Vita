@@ -12,8 +12,12 @@
 #include "../../ActorTemplates.h"
 #include "../ControllerComponents/HealthComponent.h"
 #include "../EnemyAI/EnemyAIComponent.h"
+#include "../EnemyAI/Aquatis/AquatisEncounter.h"
 #include "../ExplodeableComponent.h"
 #include "../ControllableComponent.h"
+#include "../AnimationComponent.h"
+#include "../EncounterUtil.h"
+#include "../HazardComponents.h"
 
 #include "../../../Events/EventMgr.h"
 #include "../../../Events/Events.h"
@@ -24,26 +28,60 @@ const char* ProjectileAIComponent::g_Name = "ProjectileAIComponent";
 ProjectileAIComponent::ProjectileAIComponent()
     :
     m_Damage(0),
+    m_ExplosionDamage(50),
     m_DamageType(DamageType_None),
     m_pPhysics(nullptr),
     m_IsActive(true),
     m_SourceActorId(INVALID_ACTOR_ID),
     m_DetonationTime(0),
     m_bHasDetonationTime(false),
-    m_NumSparkles(0)
-{ }
+    m_NumSparkles(0),
+    m_StartDelay(0),
+    m_GravityScale(0.0f),
+    m_TrailTime(0),
+    m_LastVelocity(Point(0, 0)),
+    m_BounceCount(0)
+{
+    s_Projectiles.push_back(this);
+}
+
+std::vector<ProjectileAIComponent*> ProjectileAIComponent::s_Projectiles;
+
+// Toglie i colpi di un certo attore che si trovano nel riquadro
+void ProjectileAIComponent::DestroyInArea(const SDL_Rect& area, uint32 sourceActorId)
+{
+    for (ProjectileAIComponent* pProjectile : s_Projectiles)
+    {
+        if (!pProjectile->m_IsActive || pProjectile->m_SourceActorId != (int)sourceActorId || pProjectile->m_pOwner == NULL)
+        {
+            continue;
+        }
+        Point position = pProjectile->m_pOwner->GetPositionComponent()->GetPosition();
+        if (position.x >= area.x && position.x <= area.x + area.w && position.y >= area.y && position.y <= area.y + area.h)
+        {
+            pProjectile->m_IsActive = false;
+            IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Destroy_Actor(pProjectile->m_pOwner->GetGUID())));
+        }
+    }
+}
 
 ProjectileAIComponent::~ProjectileAIComponent()
 {
+    s_Projectiles.erase(std::remove(s_Projectiles.begin(), s_Projectiles.end(), this), s_Projectiles.end());
+    // La scia resta dov'e' e si spegne da sola
     for (const auto &pSparkle : m_PowerupSparkles)
     {
-        shared_ptr<EventData_Destroy_Actor> pEvent(new EventData_Destroy_Actor(pSparkle->GetGUID()));
-        IEventMgr::Get()->VQueueEvent(pEvent);
+        pSparkle->GetRawComponent<PowerupSparkleAIComponent>(true)->FinishAndDisappear();
+    }
+    if (m_pGlow)
+    {
+        IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Destroy_Actor(m_pGlow->GetGUID())));
     }
 
     m_PowerupSparkles.clear();
 }
 
+// Legge velocita', danno e tipo del colpo
 bool ProjectileAIComponent::VInit(TiXmlElement* pData)
 {
     assert(pData != NULL);
@@ -58,12 +96,18 @@ bool ProjectileAIComponent::VInit(TiXmlElement* pData)
     std::string damageTypeStr;
 
     ParseValueFromXmlElem(&m_Damage, pData->FirstChildElement("Damage"));
+    ParseValueFromXmlElem(&m_ExplosionDamage, pData->FirstChildElement("ExplosionDamage"));
     ParseValueFromXmlElem(&damageTypeStr, pData->FirstChildElement("ProjectileType"));
     ParseValueFromXmlElem(&m_ProjectileSpeed, pData->FirstChildElement("ProjectileSpeed"), "x", "y");
     ParseValueFromXmlElem(&m_SourceActorId, pData->FirstChildElement("SourceActorId"));
     ParseValueFromXmlElem(&m_DetonationTime, pData->FirstChildElement("DetonationTime"));
     ParseValueFromXmlElem(&m_NumSparkles, pData->FirstChildElement("NumSparkles"));
+    ParseValueFromXmlElem(&m_GlowImage, pData->FirstChildElement("Glow"));
+    ParseValueFromXmlElem(&m_StartDelay, pData->FirstChildElement("StartDelay"));
+    ParseValueFromXmlElem(&m_GravityScale, pData->FirstChildElement("GravityScale"));
     ParseValueFromXmlElem(&m_bDestroyAfterAnimLoop, pData->FirstChildElement("DestroyAfterAnimLoop"));
+    ParseValueFromXmlElem(&m_ImpactPrototype, pData->FirstChildElement("ImpactPrototype"));
+    ParseValueFromXmlElem(&m_ImpactSound, pData->FirstChildElement("ImpactSound"));
 
     m_bHasDetonationTime = m_DetonationTime > 0;
     m_DamageType = StringToDamageTypeEnum(damageTypeStr);
@@ -81,31 +125,19 @@ void ProjectileAIComponent::VPostInit()
         m_pPhysics->VSetLinearSpeed(m_pOwner->GetGUID(), m_ProjectileSpeed);
     }
 
-    m_PowerupSparkles.reserve(m_NumSparkles);
-    for (int sparkleIdx = 0; sparkleIdx < m_NumSparkles; sparkleIdx++)
+    if (m_StartDelay > 0)
     {
-        StrongActorPtr pPowerupSparkle = ActorTemplates::CreatePowerupSparkleActor(50);
-        assert(pPowerupSparkle);
+        // La fisica sposta il corpo dello scarto dell'immagine, che viene gia' contato nel disegno
+        m_pPhysics->VSetPosition(m_pOwner->GetGUID(), m_pOwner->GetPositionComponent()->GetPosition());
+        m_pPhysics->VSetLinearSpeed(m_pOwner->GetGUID(), Point(0, 0));
+        m_pPhysics->VSetGravityScale(m_pOwner->GetGUID(), 0.0f);
+    }
 
-        shared_ptr<PositionComponent> pPositionComponent = m_pOwner->GetPositionComponent();
-        assert(pPositionComponent);
-
-        shared_ptr<PhysicsComponent> pPhysicsComponent = m_pOwner->GetPhysicsComponent();
-        assert(pPhysicsComponent);
-
-        shared_ptr<PowerupSparkleAIComponent> pPowerupSparkleAIComponent =
-            MakeStrongPtr(pPowerupSparkle->GetComponent<PowerupSparkleAIComponent>(PowerupSparkleAIComponent::g_Name));
-        assert(pPowerupSparkleAIComponent);
-
-        pPowerupSparkleAIComponent->SetTargetSize(pPhysicsComponent->GetBodySize());
-        pPowerupSparkleAIComponent->SetTargetPositionComponent(pPositionComponent.get());
-        
-        shared_ptr<ActorRenderComponent> pSparkleRenderComponent = MakeStrongPtr(pPowerupSparkle->GetComponent<ActorRenderComponent>());
-        assert(pSparkleRenderComponent != nullptr);
-
-        pSparkleRenderComponent->SetVisible(true);
-
-        m_PowerupSparkles.push_back(pPowerupSparkle);
+    if (!m_GlowImage.empty())
+    {
+        ActorRenderComponent* pRender = m_pOwner->GetRawComponent<ActorRenderComponent>(true);
+        m_pGlow = ActorTemplates::CreateGlow(m_GlowImage, m_pOwner->GetPositionComponent()->GetPosition(),
+            pRender->GetZCoord() - 1, m_ProjectileSpeed.x < 0);
     }
 
     if (m_bDestroyAfterAnimLoop)
@@ -126,19 +158,75 @@ TiXmlElement* ProjectileAIComponent::VGenerateXml()
     return baseElement;
 }
 
+void ProjectileAIComponent::AddSparkle()
+{
+    StrongActorPtr pSparkle = ActorTemplates::CreatePowerupSparkleActor(50);
+    assert(pSparkle);
+
+    // Le scintille stanno appena dietro al colpo che le lascia
+    pSparkle->GetRawComponent<ActorRenderComponent>(true)->SetZCoord(ActorRenderComponent::GetDepthOf(m_pOwner) - 1);
+    PowerupSparkleAIComponent* pSparkleAI = pSparkle->GetRawComponent<PowerupSparkleAIComponent>(true);
+    pSparkleAI->SetTargetSize(m_pOwner->GetPhysicsComponent()->GetBodySize());
+    pSparkleAI->SetTargetPositionComponent(m_pOwner->GetPositionComponent().get());
+    pSparkle->GetRawComponent<AnimationComponent>(true)->ResetAnimation();
+    pSparkle->GetRawComponent<ActorRenderComponent>(true)->SetVisible(true);
+    m_PowerupSparkles.push_back(pSparkle);
+}
+
+void ProjectileAIComponent::UpdateTrail(uint32 msDiff)
+{
+    if (m_pGlow)
+    {
+        // Il colpo prende la profondita' di chi lo tira solo dopo essere nato
+        m_pGlow->GetRawComponent<ActorRenderComponent>(true)->SetZCoord(ActorRenderComponent::GetDepthOf(m_pOwner) - 1);
+        IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Teleport_Actor(
+            m_pGlow->GetGUID(), m_pOwner->GetPositionComponent()->GetPosition())));
+    }
+
+    // Ne nasce un po' per volta; finito il suo tempo ognuno ricomincia dove si trova adesso il colpo
+    if ((int)m_PowerupSparkles.size() < m_NumSparkles)
+    {
+        m_TrailTime += msDiff;
+        const int wanted = (std::min)(m_NumSparkles, m_TrailTime * m_NumSparkles / 300);
+        while ((int)m_PowerupSparkles.size() < wanted)
+        {
+            AddSparkle();
+        }
+    }
+}
+
 void ProjectileAIComponent::VUpdate(uint32 msDiff)
 {
+    if (m_StartDelay > 0 && --m_StartDelay == 0)
+    {
+        m_pPhysics->VSetGravityScale(m_pOwner->GetGUID(), m_GravityScale);
+        m_pPhysics->VSetLinearSpeed(m_pOwner->GetGUID(), m_ProjectileSpeed);
+    }
+    UpdateTrail(msDiff);
+
     assert(g_pApp->GetHumanView() && g_pApp->GetHumanView()->GetCamera());
 
     Point projectilePos = m_pOwner->GetPositionComponent()->GetPosition();
-    if (!g_pApp->GetHumanView()->GetCamera()->IntersectsWithPoint(projectilePos, 1.25f))
+    // La dinamite scoppia anche fuori dallo schermo
+    if (!m_bHasDetonationTime && !g_pApp->GetHumanView()->GetCamera()->IntersectsWithPoint(projectilePos, 1.25f))
     {
         shared_ptr<EventData_Destroy_Actor> pEvent(new EventData_Destroy_Actor(m_pOwner->GetGUID()));
         IEventMgr::Get()->VQueueEvent(pEvent);
     }
 
-    if (!m_IsActive && m_bHasDetonationTime)
+    // Dinamite lanciata contro Aquatis: la miccia non serve
+    if (m_DamageType == DamageType_Explosion && (m_IsActive || m_bHasDetonationTime) &&
+        AquatisCrackComponent::IsTouching(projectilePos))
     {
+        Detonate();
+        m_bHasDetonationTime = false;
+        return;
+    }
+
+    // La miccia brucia dal momento del lancio
+    if (m_bHasDetonationTime)
+    {
+        UpdateBounces();
         m_DetonationTime -= msDiff;
         if (m_DetonationTime <= 0)
         {
@@ -146,6 +234,30 @@ void ProjectileAIComponent::VUpdate(uint32 msDiff)
             m_bHasDetonationTime = false;
         }
     }
+}
+
+void ProjectileAIComponent::UpdateBounces()
+{
+    const uint32 id = m_pOwner->GetGUID();
+    Point velocity = m_pPhysics->VGetVelocity(id);
+    if (m_LastVelocity.y > 0.1 && velocity.y <= 0.01)
+    {
+        // Ha toccato terra: a ogni rimbalzo resta meta' della velocita'
+        velocity = Point(0, 0);
+        if (m_BounceCount < 2)
+        {
+            velocity = Point(m_LastVelocity.x * 0.5, m_LastVelocity.y * -0.5);
+        }
+        m_BounceCount++;
+        m_pPhysics->VSetLinearSpeed(id, velocity);
+        std::string bounceAnimation("dynamitehorz");
+        AnimationComponent* pAnimation = m_pOwner->GetRawComponent<AnimationComponent>();
+        if (pAnimation != NULL && pAnimation->HasAnimation(bounceAnimation))
+        {
+            pAnimation->SetAnimation(bounceAnimation);
+        }
+    }
+    m_LastVelocity = velocity;
 }
 
 void ProjectileAIComponent::Detonate()
@@ -157,26 +269,54 @@ void ProjectileAIComponent::Detonate()
 
     m_IsActive = false;
 
+    // Esplosione e suono propri di alcuni proiettili
+    const Point position = m_pOwner->GetPositionComponent()->GetPosition();
+    StrongActorPtr pExplosion;
+    if (!m_ImpactPrototype.empty())
+    {
+        pExplosion = ActorTemplates::CreateActor(StringToEnum_ActorPrototype(m_ImpactPrototype), position);
+    }
+    if (!m_ImpactSound.empty())
+    {
+        Util::PlaySimpleSound(m_ImpactSound);
+    }
+
+    if (m_DamageType == DamageType_Trident)
+    {
+        pExplosion = ActorTemplates::CreateSingleAnimation(position, AnimationType_TridentExplosion);
+        pExplosion->GetRawComponent<BombBlastComponent>(true)->Start(m_Damage, INVALID_ACTOR_ID);
+    }
+
+    // Lo scoppio resta alla profondita' del colpo
+    const auto placeExplosion = [&]()
+    {
+        ActorRenderComponent* pRender = pExplosion ? pExplosion->GetRawComponent<ActorRenderComponent>() : NULL;
+        if (pRender)
+        {
+            pRender->SetZCoord(ActorRenderComponent::GetDepthOf(m_pOwner));
+        }
+    };
+    placeExplosion();
+
     if (m_DamageType == DamageType_Explosion)
     {
-        ActorTemplates::CreateSingleAnimation(m_pOwner->GetPositionComponent()->GetPosition(), AnimationType_Explosion);
-
-        SoundInfo soundInfo(SOUND_LEVEL1_KEG_EXPLODE);
-        //soundInfo.soundSourcePosition = m_pOwner->GetPositionComponent()->GetPosition();
-        IEventMgr::Get()->VTriggerEvent(IEventDataPtr(
-            new EventData_Request_Play_Sound(soundInfo)));
-        ActorTemplates::CreateAreaDamage(
-            m_pOwner->GetPositionComponent()->GetPosition(),
-            Point(150, 150),
-            50,
-            CollisionFlag_Explosion,
-            "Circle",
-            DamageType_Explosion,
-            Direction_None,
-            m_SourceActorId);
+        // Le bombe di topi e granchi hanno la loro esplosione e non scuotono lo schermo
+        if (!pExplosion)
+        {
+            AquatisCrackComponent::NotifyExplosion(position);
+            pExplosion = ActorTemplates::CreateSingleAnimation(position, AnimationType_Explosion);
+            EncounterUtil::ShakeCamera(500);
+            Util::PlaySimpleSound("/GAME/SOUNDS/KEGBOOM.WAV");
+            placeExplosion();
+        }
+        if (BombBlastComponent* pBlast = pExplosion->GetRawComponent<BombBlastComponent>())
+        {
+            pBlast->Start(m_ExplosionDamage, m_SourceActorId, m_ProjectileSpeed.x > 0);
+        }
     }
 }
 
+// Il colpo ha preso un muro. La dinamite invece aspetta il suo tempo
 void ProjectileAIComponent::OnCollidedWithSolidTile()
 {
     if (m_IsActive && !m_bHasDetonationTime)
@@ -191,7 +331,7 @@ void ProjectileAIComponent::OnCollidedWithActor(Actor* pActorWhoWasShot)
 {
     shared_ptr<HealthComponent> pHealthComponent =
         MakeStrongPtr(pActorWhoWasShot->GetComponent<HealthComponent>(HealthComponent::g_Name));
-    if (pHealthComponent)
+    if (pHealthComponent && m_Damage > 0)
     {
         SDL_Rect areaDamageAABB = g_pApp->GetGameLogic()->VGetGamePhysics()->VGetAABB(m_pOwner->GetGUID(), false);
         Point projectileSpeed = m_pPhysics->VGetVelocity(m_pOwner->GetGUID());
@@ -202,8 +342,13 @@ void ProjectileAIComponent::OnCollidedWithActor(Actor* pActorWhoWasShot)
             dir = Direction_Left;
         }
 
-        Point contactPoint = Point(areaDamageAABB.x + areaDamageAABB.w / 2, areaDamageAABB.y);
-        if (dir == Direction_Left)
+        Point contactPoint = Point(areaDamageAABB.x + areaDamageAABB.w / 2, areaDamageAABB.y + areaDamageAABB.h / 2);
+        if (pActorWhoWasShot->GetRawComponent<ClawControllableComponent>() != NULL)
+        {
+            // Claw viene spinto secondo dove stava il colpo appena prima di toccarlo
+            contactPoint.x += dir == Direction_Left ? 10 : -10;
+        }
+        else if (dir == Direction_Left)
         {
             contactPoint.x = areaDamageAABB.x - areaDamageAABB.w / 2;
         }
@@ -224,6 +369,7 @@ void ProjectileAIComponent::OnCollidedWithActor(Actor* pActorWhoWasShot)
     }
 }
 
+// I colpi che esplodono spariscono quando finisce l'esplosione
 void ProjectileAIComponent::VOnAnimationLooped(Animation* pAnimation)
 {
     if (m_bDestroyAfterAnimLoop)

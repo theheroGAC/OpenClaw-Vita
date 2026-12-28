@@ -1,14 +1,15 @@
 #include "WavLoader.h"
+#include "SoundConverter.h"
 
 #include "../../GameApp/BaseGameApp.h"
 
 //=================================================================================================
-// class WavResourceExtraData
+// WavResourceExtraData
 //
-//     This class implements the IResourceExtraData
+//     Suono letto da un file WAV
 //
 
-// Custom deallocator for SDL stuff
+// Per i dati creati da SDL
 void DeleteMixChunk(Mix_Chunk* sound)
 {
     Mix_FreeChunk(sound);
@@ -16,13 +17,17 @@ void DeleteMixChunk(Mix_Chunk* sound)
 
 WavResourceExtraData::~WavResourceExtraData()
 {
-    // Sound takes care of its own destruction
+    // Il suono si libera da solo
 }
 
 void WavResourceExtraData::LoadWavSound(char* rawBuffer, uint32 size)
 {
-    SDL_RWops* soundRwOps = SDL_RWFromMem((void*)rawBuffer, size);
-    _sound = shared_ptr<Mix_Chunk>(Mix_LoadWAV_RW(soundRwOps, 1), DeleteMixChunk);
+    Mix_Chunk* pChunk = SoundConverter::Convert((const uint8_t*)rawBuffer, size);
+    if (pChunk == NULL)
+    {
+        pChunk = Mix_LoadWAV_RW(SDL_RWFromMem((void*)rawBuffer, size), 1);
+    }
+    _sound = shared_ptr<Mix_Chunk>(pChunk, DeleteMixChunk);
     if (_sound == NULL)
     {
         LOG_ERROR("Failed to load WAV sound");
@@ -31,9 +36,9 @@ void WavResourceExtraData::LoadWavSound(char* rawBuffer, uint32 size)
 }
 
 //=================================================================================================
-// class WavResourceLoader
+// WavResourceLoader
 //
-//     This class implements the IResourceLoader interface with WAV sound format
+//     Carica i suoni WAV
 //
 
 bool WavResourceLoader::VLoadResource(char* rawBuffer, uint32 rawSize, std::shared_ptr<ResourceHandle> handle)
@@ -44,8 +49,18 @@ bool WavResourceLoader::VLoadResource(char* rawBuffer, uint32 rawSize, std::shar
         return false;
     }
 
-    shared_ptr<WavResourceExtraData> extraData = shared_ptr<WavResourceExtraData>(new WavResourceExtraData());
-    extraData->LoadWavSound(rawBuffer, rawSize);
+    shared_ptr<WavResourceExtraData> extraData;
+    if (m_pMeasured && m_pMeasuredBuffer == rawBuffer)
+    {
+        extraData.swap(m_pMeasured);
+    }
+    else
+    {
+        extraData = shared_ptr<WavResourceExtraData>(new WavResourceExtraData());
+        extraData->LoadWavSound(rawBuffer, rawSize);
+    }
+    m_pMeasured.reset();
+    m_pMeasuredBuffer = NULL;
 
     if (extraData->GetSound() == NULL)
     {
@@ -59,18 +74,25 @@ bool WavResourceLoader::VLoadResource(char* rawBuffer, uint32 rawSize, std::shar
 
 uint32 WavResourceLoader::VGetLoadedResourceSize(char* rawBuffer, uint32 rawSize)
 {
-    // TODO: This is inefficent, this resource gets basically loaded twice, once just
-    // to find out how much room it takes and second time to actually create it
-    SDL_RWops* soundRwOps = SDL_RWFromMem((void*)rawBuffer, rawSize);
-    auto pSound = shared_ptr<Mix_Chunk>(Mix_LoadWAV_RW(soundRwOps, 1), DeleteMixChunk);
-    return pSound->alen;
+    // Per sapere quanto occupa bisogna convertirlo, e sulla Vita e' lento: VLoadResource riusa questo
+    m_pMeasured = shared_ptr<WavResourceExtraData>(new WavResourceExtraData());
+    m_pMeasured->LoadWavSound(rawBuffer, rawSize);
+    m_pMeasuredBuffer = rawBuffer;
+    return m_pMeasured->GetSound() ? m_pMeasured->GetSound()->alen : 0;
 }
 
+// Legge un suono, vuoto se non c'e'
 shared_ptr<Mix_Chunk> WavResourceLoader::LoadAndReturnSound(const char* resourceString)
 {
     Resource resource(resourceString);
 
     shared_ptr<ResourceHandle> handle = g_pApp->GetResourceCache()->GetHandle(&resource);
+    if (!handle)
+    {
+        LOG_WARNING("Could not load sound: " + std::string(resourceString));
+        return NULL;
+    }
+
     shared_ptr<WavResourceExtraData> extraData = std::static_pointer_cast<WavResourceExtraData>(handle->GetExtraData());
 
     if (!extraData)

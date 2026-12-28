@@ -3,6 +3,7 @@
 
 #include "Engine/GameApp/BaseGameLogic.h"
 
+// Regole del gioco: cosa succede quando Claw si muove, spara, muore o arriva a una bandiera
 class ClawGameLogic : public BaseGameLogic
 {
 public:
@@ -14,13 +15,14 @@ public:
     virtual void VChangeState(GameState newState);
     virtual void VAddView(shared_ptr<IGameView> pView, uint32 actorId = INVALID_ACTOR_ID);
 
-    // Delegates
+    // Risposte agli eventi
     void PlayerActorAssignmentDelegate(IEventDataPtr pEventData);
     void ControlledActorStartMoveDelegate(IEventDataPtr pEventData);
     void ControlledActorStartClimbDelegate(IEventDataPtr pEventData);
     void ActorFireDelegate(IEventDataPtr pEventData);
     void ActorFireEndedDelegate(IEventDataPtr pEventData);
     void ActorAttackDelegate(IEventDataPtr pEventData);
+    void ActorLiftDelegate(IEventDataPtr pEventData);
     void NewLifeDelegate(IEventDataPtr pEventData);
     void TeleportActorDelegate(IEventDataPtr pEventData);
     void RequestChangeAmmoTypeDelegate(IEventDataPtr pEventData);

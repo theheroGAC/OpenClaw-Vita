@@ -15,25 +15,31 @@ int main(int argc, char* argv[]);
 #ifdef ANDROID
 extern "C" void SDL_Android_Init(JNIEnv* env, jclass cls);
 
-// Start up the SDL app
+// Avvia SDL
 extern "C" void Java_org_libsdl_app_SDLActivity_nativeInit( \
     JNIEnv* env, jclass cls, jobject obj) {
-    /* This interface could expand with ABI negotiation, calbacks, etc. */
+    /* Qui si potranno aggiungere altri controlli. */
     SDL_Android_Init(env, cls);
 
     SDL_SetMainReady();
 
-    /* Run the application code! */
+    /* Fa partire il gioco */
     int status;
     char *argv[2];
     argv[0] = strdup("SDL_app");
     argv[1] = NULL;
     status = main(1, argv);
 
-/* Do not issue an exit or the whole application will terminate instead of just the SDL thread */
+/* Niente exit: chiuderebbe tutta l'applicazione invece del solo thread di SDL */
 //exit(status);
 }
 #endif //ANDROID
+
+#ifdef VITA
+// Memoria del gioco: i 128 MB di base non bastano, 10 livelli su 14 si chiudevano durante il caricamento.
+// Funziona insieme ad ATTRIBUTE2=12 nel pacchetto (vedi CMakeLists.txt)
+extern "C" { unsigned int _newlib_heap_size_user = 224 * 1024 * 1024; }
+#endif
 
 int main(int argc, char* argv[])
 {

@@ -5,9 +5,9 @@
 #include "../../Interfaces.h"
 
 //=================================================================================================
-// class WwdResourceExtraData
+// WwdResourceExtraData
 //
-//     This class implements the IResourceExtraData
+//     Livello letto da un file WWD
 //
 //=================================================================================================
 
@@ -24,10 +24,20 @@ void WwdResourceExtraData::LoadWwd(char* rawBuffer, uint32 size)
     _wapWorldLevel = WAP_WwdLoadFromData(rawBuffer, size);
 }
 
+// Libera il livello
+void WwdResourceExtraData::ReleaseWwd()
+{
+    if (_wapWorldLevel != NULL)
+    {
+        WAP_WwdDestroy(_wapWorldLevel);
+        _wapWorldLevel = NULL;
+    }
+}
+
 //=================================================================================================
-// class WwdResourceLoader
+// WwdResourceLoader
 //
-//     This class implements the IResourceLoader interface with WWD (Wap World level) file loading
+//     Carica i livelli in formato WWD
 //
 //=================================================================================================
 
@@ -60,7 +70,28 @@ WapWwd* WwdResourceLoader::LoadAndReturnWwd(const char* resourceString)
         return NULL;
     }
 
+    // Il livello puo' essere stato liberato dopo un caricamento (vedi ReleaseCachedWwd):
+    // i dati grezzi ci sono ancora, quindi si rilegge.
+    if (extraData->GetWwd() == NULL)
+    {
+        extraData->LoadWwd(wwdHandle->GetDataBuffer(), wwdHandle->GetSize());
+    }
+
     return extraData->GetWwd();
+}
+
+// Libera il livello: dopo averlo caricato non serve piu'
+void WwdResourceLoader::ReleaseCachedWwd(const char* resourceString)
+{
+    Resource resource(resourceString);
+
+    shared_ptr<ResourceHandle> wwdHandle = g_pApp->GetResourceCache()->GetHandle(&resource);
+    shared_ptr<WwdResourceExtraData> extraData = std::static_pointer_cast<WwdResourceExtraData>(wwdHandle->GetExtraData());
+
+    if (extraData)
+    {
+        extraData->ReleaseWwd();
+    }
 }
 
 std::shared_ptr<WwdResourceLoader> WwdResourceLoader::Create()

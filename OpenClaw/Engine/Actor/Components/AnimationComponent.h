@@ -9,6 +9,7 @@
 
 class Animation;
 class AnimationObserver;
+// Avvisa chi segue l'animazione di quello che succede
 class AnimationSubject
 {
 public:
@@ -29,6 +30,7 @@ private:
     std::vector<AnimationObserver*> m_AnimationObservers;
 };
 
+// Chi vuole sapere quando un'animazione parte, cambia fotogramma o finisce
 class AnimationObserver
 {
 public:
@@ -42,6 +44,7 @@ public:
     virtual void VOnAnimationEndedDelay(Animation* pAnimation) { }
 };
 
+// Animazione scritta nell'XML invece che presa da un file del gioco
 struct SpecialAnimation
 {
     SpecialAnimation()
@@ -59,6 +62,7 @@ typedef std::map<std::string, std::shared_ptr<Animation>> AnimationMap;
 
 class Image;
 class ActorRenderComponent;
+// Le animazioni di un attore e quella che si vede adesso
 class AnimationComponent : public ActorComponent, public AnimationSubject
 {
     friend class Animation;
@@ -94,7 +98,7 @@ private:
     bool m_PauseOnStart;
     bool m_PauseOnEnd;
 
-    // Animation events
+    // Eventi dell'animazione
     void OnAnimationFrameFinished(AnimationFrame* frame);
     void OnAnimationFrameStarted(AnimationFrame* frame);
     void OnAnimationFinished();
@@ -106,7 +110,7 @@ private:
     AnimationMap _animationMap;
     std::shared_ptr<Animation> _currentAnimation;
 
-    // TODO: Get rid of this..
+    // TODO: da togliere
     std::vector<std::string> m_SpecialAnimationRequestList;
 
     std::vector<SpecialAnimation> m_SpecialAnimationList;

@@ -32,6 +32,7 @@ enum ActionType
 {
     ActionType_Fire,
     ActionType_Attack,
+    ActionType_Lift,
     ActionType_Change_Ammo_Type
 };
 
@@ -98,14 +99,15 @@ enum FixtureType
 {
     FixtureType_Min = -1,
     FixtureType_None = 0,
-    // Tiles
+    // Caselle
     FixtureType_Solid,
     FixtureType_Ground,
     FixtureType_TopLadderGround,
     FixtureType_Climb,
     FixtureType_Death,
-    // Sensors
+    // Sensori
     FixtureType_FootSensor,
+    FixtureType_HeadSensor,
     FixtureType_Controller,
     FixtureType_AmbientTrigger,
     FixtureType_Trigger,
@@ -225,6 +227,7 @@ enum PickupType
     PickupType_Powerup_FrostSword,
     PickupType_BossWarp,
     PickupType_Level2_Gem,
+    PickupType_EndFlag,     // Bandiera a scacchi, la fine dei livelli personalizzati
     PickupType_Max
 };
 
@@ -283,10 +286,10 @@ enum ActorPrototype
     ActorPrototype_Null,
 
     //=======================================
-    // Level specific
+    // Livelli
     //=======================================
 
-    // Enemy actors
+    // Nemici
     ActorPrototype_BaseEnemy,
 
     ActorPrototype_Level1_Soldier,
@@ -314,19 +317,19 @@ enum ActorPrototype
     ActorPrototype_Level6_Rat,
     ActorPrototype_Level6_Seagull,
 
-    // Elevators
+    // Ascensori
     ActorPrototype_BaseElevator,
 
     ActorPrototype_BasePathElevator,
 
-    // Toggle pegs
+    // Pioli che spariscono
     ActorPrototype_BaseTogglePeg,
 
     ActorPrototype_Level1_TogglePeg,
     ActorPrototype_Level2_TogglePeg,
     ActorPrototype_Level5_TogglePeg,
 
-    // Crumbling pegs
+    // Pioli che crollano
     ActorPrototype_BaseCrumblingPeg,
 
     ActorPrototype_Level1_CrumblingPeg,
@@ -335,55 +338,58 @@ enum ActorPrototype
     ActorPrototype_Level5_CrumblingPeg,
     ActorPrototype_Level6_CrumblingPeg,
 
-    // Projectile spawners
+    // Lanciatori di proiettili
     ActorPrototype_Level2_TowerCannonLeft,
     ActorPrototype_Level2_TowerCannonRight,
 
-    // Projectiles
+    // Proiettili
     ActorPrototype_Level1_RatBomb,
+    ActorPrototype_Level1_RatBombExplosion,
     ActorPrototype_Level2_CannonBall,
     ActorPrototype_Level2_RatProjectile,
     ActorPrototype_Level3_RatBomb,
+    ActorPrototype_Level3_RatBombExplosion,
     ActorPrototype_Level3_ArrowProjectile,
     ActorPrototype_Level3_KnifeProjectile,
     ActorPrototype_Level4_RatBomb,
+    ActorPrototype_Level4_RatBombExplosion,
     ActorPrototype_Level4_ArrowProjectile,
     ActorPrototype_Level4_KnifeProjectile,
     ActorPrototype_Level6_WolvingtonMagic,
 
-    // Boss stagers
+    // Entrate dei boss
     ActorPrototype_Level2_BossStager,
     ActorPrototype_Level4_BossStager,
     ActorPrototype_Level6_BossStager,
 
-    // Bosses
+    // Boss
     ActorPrototype_Level2_LaRaux,
     ActorPrototype_Level4_Katherine,
     ActorPrototype_Level6_Wolvington,
 
-    // Floor spike
+    // Spuntoni nel pavimento
     ActorPrototype_Level3_FloorSpike,
     ActorPrototype_Level4_FloorSpike,
     ActorPrototype_Level12_FloorSpike,
     ActorPrototype_Level13_FloorSpike,
 
-    // Stepping stones
+    // Pietre che affondano
     ActorPrototype_Level4_SteppingGround,
     ActorPrototype_Level6_SteppingGround,
 
-    // Spring board
+    // Molle
     ActorPrototype_Level4_SpringBoard,
     ActorPrototype_Level6_GroundBlower,
 
-    // Loot containers
+    // Contenitori del bottino
     ActorPrototype_BaseLootContainer,
     ActorPrototype_Level5_LootStatue,
 
-    // Floor Spikes / Floor goovents etc
+    // Spuntoni, sfiati nel pavimento e simili
     ActorPrototype_Level6_GooVent,
 
     //=======================================
-    // General
+    // Generali
     //=======================================
 
     ActorPrototype_BaseProjectile,
@@ -393,13 +399,12 @@ enum ActorPrototype
 
     ActorPrototype_BaseProjectileSpawner,
 
-    // Sound
-    ActorPrototype_LocalAmbientSound,
+    // Suoni
 
-    // Stepping Stone
+    // Pietra che affonda
     ActorPrototype_BaseSteppingGround,
 
-    // Spring board
+    // Molle
     ActorPrototype_BaseSpringBoard,
 
     // Menu
@@ -427,6 +432,9 @@ enum ActorPrototype
     ActorPrototype_Level7_RedTailPirate,
     ActorPrototype_Level7_HermitCrab,
     ActorPrototype_Level7_CrabNest,
+    ActorPrototype_Level7_BomberCrab,
+    ActorPrototype_Level7_CrabBomb,
+    ActorPrototype_Level7_CrabBombExplosion,
 
     // Level 8
     ActorPrototype_Level8_Seagull,
@@ -512,13 +520,54 @@ enum ActorPrototype
     ActorPrototype_Level13_CrumblingPeg,
     ActorPrototype_Level13_SteppingGround,
     ActorPrototype_Level13_PuffDartSpawner,
+    ActorPrototype_Level13_DartProjectile_Left,
+    ActorPrototype_Level13_DartProjectile_Up,
+    ActorPrototype_Level13_DartProjectile_Down,
+    ActorPrototype_Level13_DartProjectile_Right,
     ActorPrototype_Level13_RedTail,
     ActorPrototype_Level13_BossGem,
     ActorPrototype_Level13_BossStager,
 
+    // Trappole e boss degli ultimi livelli
+    ActorPrototype_Level12_AquatisCrack,
+    ActorPrototype_Level12_AquatisDynamite,
+    ActorPrototype_Level12_AquatisTentacle,
+    ActorPrototype_Level12_Stalactite,
+    ActorPrototype_Level12_Earthquake,
+    ActorPrototype_Level13_Chameleon,
+    ActorPrototype_Level13_RedTailWind,
+    ActorPrototype_Level13_RedTailSpikes,
+    ActorPrototype_Level13_RedTailKnife,
+    ActorPrototype_Level13_RedTailBullet,
+    ActorPrototype_Level13_RedTailBulletExplosion,
+    ActorPrototype_Level13_WindGrass,
+    ActorPrototype_Level13_WindLeaf,
+    ActorPrototype_Level13_WindSand,
+    ActorPrototype_Level14_TigerGuard,
+    ActorPrototype_Level14_Chameleon,
+    ActorPrototype_Level14_LavaGeyser,
+    ActorPrototype_Level14_LavaMouth,
+    ActorPrototype_Level14_LavaHand,
+    ActorPrototype_Level14_LavaHandProjectile,
+    ActorPrototype_Level14_LavaExplosion,
+    ActorPrototype_Level14_PathElevator,
+    ActorPrototype_Level14_TogglePeg,
+    ActorPrototype_Level14_CrumblingPeg,
+    ActorPrototype_Level14_FloorSpike,
+    ActorPrototype_Level14_FireSpawner,
+    ActorPrototype_Level14_FireProjectile_Left,
+    ActorPrototype_Level14_FireProjectile_Right,
+    ActorPrototype_Level14_Omar,
+    ActorPrototype_Level14_FireShield,
+    ActorPrototype_Level14_IceShield,
+    ActorPrototype_Level14_OmarProjectile,
+    ActorPrototype_Level14_BossStager,
+    ActorPrototype_Level14_BossGem,
+
     ActorPrototype_Max
 };
 
+// Cosa ha trovato una linea tirata nel livello
 struct RaycastResult
 {
     RaycastResult()
@@ -539,17 +588,18 @@ class Point;
 struct ActorBodyDef;
 struct ActorFixtureDef;
 class CameraNode;
+// Quello che la fisica deve saper fare
 class IGamePhysics
 {
 public:
     virtual ~IGamePhysics() { }
 
-    // Initialization and maintanance of the Physics World
+    // Avvio e aggiornamento della fisica
     virtual bool VInitialize() = 0;
     virtual void VSyncVisibleScene() = 0;
     virtual void VOnUpdate(const uint32_t msDiff) = 0;
 
-    // Initialization of Physics Objects
+    // Creazione degli oggetti
     virtual void VAddCircle(float radius, uint32_t thickness, WeakActorPtr pTargetActor) = 0;
     virtual void VAddRect(uint32_t thickness, WeakActorPtr pTargetActor) = 0;
     virtual void VAddLine(Point from, Point to, uint32_t thickness) = 0;
@@ -562,10 +612,10 @@ public:
     virtual void VAddActorBody(const ActorBodyDef* actorBodyDef) = 0;
     virtual void VAddActorFixtureToBody(uint32_t actorId, const ActorFixtureDef* pFixtureDef) = 0;
 
-    // Debugging
+    // Per le prove
     virtual void VRenderDiagnostics(SDL_Renderer* pRenderer, std::shared_ptr<CameraNode> pCamera) = 0;
 
-    // Physics world modifiers
+    // Modifiche al mondo
     virtual void VCreateTrigger(WeakActorPtr pActor, const Point& pos, Point& size, bool isStatic) = 0;
     virtual void VApplyForce(uint32_t actorId, const Point& impulse) = 0;
     virtual void VApplyLinearImpulse(uint32_t actorId, const Point& impulse) = 0;
@@ -573,9 +623,10 @@ public:
 
     virtual Point GetGravity() const = 0;
 
-    // Physics actor states
+    // Stato degli attori
     virtual void VStopActor(uint32_t actorId) = 0;
     virtual Point VGetVelocity(uint32_t actorId) = 0;
+    virtual class b2Body* VGetActorBody(uint32_t actorId) = 0;
     virtual void SetVelocity(uint32_t actorId, const Point& velocity) = 0;
     virtual void VTranslate(uint32_t actorId, const Point& dir) = 0;
     virtual void VSetLinearSpeed(uint32_t actorId, const Point& speed) = 0;
@@ -585,9 +636,14 @@ public:
     virtual bool VIsAwake(uint32_t actorId) = 0;
 
     virtual void VChangeCollisionFlag(uint32_t actorId, uint32_t fromFlag, uint32_t toFlag) = 0;
+    virtual void VSetCollisionMask(uint32_t actorId, uint32_t collisionMask) = 0;
+    // Che cos'e' e con che cosa si scontra ogni parte del corpo, nell'ordine in cui sono state create
+    virtual std::vector<std::pair<uint32_t, uint32_t>> VGetCollisionFilters(uint32_t actorId) = 0;
+    virtual void VSetCollisionFilters(uint32_t actorId, const std::vector<std::pair<uint32_t, uint32_t>>& filters) = 0;
 
     virtual void VActivate(uint32_t actorId) = 0;
     virtual void VDeactivate(uint32_t actorId) = 0;
+    virtual bool VIsActive(uint32_t actorId) = 0;
 
     virtual void VSetPosition(uint32_t actorId, const Point& position) = 0;
     virtual Point VGetPosition(uint32_t actorId) = 0;
@@ -596,6 +652,16 @@ public:
     virtual bool VIsActorOverlap(uint32_t actorId, FixtureType overlapType) = 0;
 
     virtual RaycastResult VRayCast(const Point& fromPoint, const Point& toPoint, uint32_t filterMask) = 0;
+    // Cerca il piano fermo piu' alto sulla verticale x, tra fromY e toY
+    virtual bool VFindFloor(double x, double fromY, double toY, double& floorY) = 0;
+    // Caselle del livello: il riquadro interno (bordi compresi, dentro la casella) ha un tipo, il resto un altro
+    virtual void VSetTile(int left, int top, const SDL_Rect& size, const SDL_Rect& inside, int insideType, int outsideType) = 0;
+    // Tipo del punto: 0 vuoto, 1 solido, 2 terra (solo da sopra), 3 scala, 4 morte
+    virtual int VGetTileType(int x, int y) = 0;
+    // La riga sotto l'ultima casella del livello
+    virtual int VGetLevelBottom() = 0;
+    // Le assi che si rompono tolgono la casella su cui stanno, e la rimettono quando Claw rinasce
+    virtual void VSetTileHidden(int x, int y, bool bHidden) = 0;
 
     virtual void VScaleActor(uint32_t actorId, double scale) = 0;
 };
@@ -623,6 +689,7 @@ enum GameState
     GameState_Cutscene
 };
 
+// Quello che la partita deve saper fare
 class IGameLogic
 {
 public:
@@ -639,6 +706,7 @@ public:
     virtual std::shared_ptr<IGamePhysics> VGetGamePhysics() = 0;
 };
 
+// Chi guarda la partita. Qui c'e' solo quello di chi gioca
 class IGameView
 {
 public:
@@ -652,8 +720,11 @@ public:
 
     virtual bool VOnEvent(SDL_Event& evt) = 0;
     virtual void VOnUpdate(uint32_t msDiff) = 0;
+    // Legge i comandi del giocatore, prima che i personaggi si muovano
+    virtual void VReadControls(uint32_t msDiff) { }
 };
 
+// Qualcosa che sta sullo schermo: menu, barra in alto, filmato
 class IScreenElement
 {
 public:
@@ -676,6 +747,7 @@ public:
 typedef std::list<std::shared_ptr<IScreenElement>> ScreenElementList;
 typedef std::list<std::shared_ptr<IGameView>> GameViewList;
 
+// Chi riceve i tasti
 class IKeyboardHandler
 {
 public:
@@ -683,6 +755,7 @@ public:
     virtual bool VOnKeyUp(SDL_Keycode key) = 0;
 };
 
+// Chi riceve il mouse
 class IPointerHandler
 {
 public:
@@ -691,6 +764,7 @@ public:
     virtual bool VOnPointerButtonUp(SDL_MouseButtonEvent& mouseEvent) = 0;
 };
 
+// Chi riceve i tocchi
 class ITouchHandler {
 public:
     virtual std::vector<std::shared_ptr<AbstractRecognizer>> VRegisterRecognizers() = 0;
@@ -698,12 +772,13 @@ public:
 };
 
 //-------------------------------------------------------------------------------------------------
-// Abstract generic factory
+// Fabbrica generica
 //-------------------------------------------------------------------------------------------------
 
 template <class BaseType, class SubType>
 BaseType* GenericObjectCreationFunction(void) { return new SubType; }
 
+// Crea un oggetto dato il suo nome
 template <class BaseClass, class IdType>
 class GenericObjectFactory
 {
@@ -761,8 +836,8 @@ protected:
 };
 
 //-------------------------------------------------------------------------------------------------
-// String-To-Enum
-// Enum-To-String
+// Da testo a valore
+// e da valore a testo
 //-------------------------------------------------------------------------------------------------
 
 FixtureType FixtureTypeStringToEnum(const std::string& fixtureTypeStr);

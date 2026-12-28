@@ -4,6 +4,7 @@
 #include "../../SharedDefines.h"
 #include "../ActorComponent.h"
 
+// Nastro che trascina chi ci sta sopra
 class ConveyorBeltComponent : public ActorComponent
 {
 public:
@@ -14,14 +15,16 @@ public:
 
     virtual bool VInit(TiXmlElement* pData) override;
 
+    virtual void VPostPostInit() override;
     virtual void VUpdate(uint32 msDiff) override;
 
-    // Internal
+    // Dati interni
     void OnActorBeginContact(Actor* pActor);
     void OnActorEndContact(Actor* pActor);
 
 private:
-    double m_Speed;
+    double m_Speed;     // Punti al secondo
+    bool m_bIsRightEnd;
 
     ActorList m_StandingActorsList;
 };

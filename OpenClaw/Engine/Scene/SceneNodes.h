@@ -1,6 +1,7 @@
 #ifndef __SCENENODE_H__
 #define __SCENENODE_H__
 
+#include <map>
 #include "../SharedDefines.h"
 
 enum RenderPass
@@ -15,13 +16,14 @@ enum RenderPass
     RenderPass_Last
 };
 
-// Forward declarations
+// Dichiarazioni
 class SceneNode;
 class Scene;
 class MovementController;
 class BaseRenderComponent;
 class SceneNodeProperties;
 
+// Qualcosa da disegnare
 class ISceneNode
 {
 public:
@@ -46,6 +48,7 @@ public:
     virtual int32 GetZCoord() const = 0;
 };
 
+// Posizione, ordine e attore di un nodo
 class SceneNodeProperties
 {
     friend class SceneNode;
@@ -71,6 +74,7 @@ protected:
 
 typedef std::vector <shared_ptr<ISceneNode>> SceneNodeList;
 
+// Un nodo con i suoi figli
 class SceneNode : public ISceneNode
 {
 public:
@@ -101,6 +105,7 @@ public:
     int32 GetOrientation() const { return m_Properties.m_Orientation; }
 
     virtual int32 GetZCoord() const { return m_Properties.m_ZCoord; }
+    void SetZCoord(int32 zCoord) { m_Properties.m_ZCoord = zCoord; }
 
     virtual void SortChildrenByZCoord();
 
@@ -121,6 +126,7 @@ protected:
 
 typedef std::map<uint32, shared_ptr<ISceneNode>> SceneActorMap;
 
+// Il nodo da cui parte tutto, con un gruppo per ogni piano
 class RootNode : public SceneNode
 {
 public:
@@ -131,6 +137,7 @@ public:
     virtual bool VIsVisible(Scene* pScene) const override { return true; }
 };
 
+// Divide il livello in riquadri, per disegnare solo quelli che si vedono
 class GridNode : public SceneNode
 {
 public:
@@ -152,10 +159,21 @@ protected:
     shared_ptr<ISceneNode> RemoveFromGrid(int x, int y, uint32 actorId);
 
     std::vector<std::vector<SceneNodeList>> m_Grid; // m_Grid[x][y]
+
+    // In quale casella sta ogni personaggio, per toglierlo senza cercarlo in tutto il livello
+    struct NodePlace
+    {
+        SDL_Point cell;
+        int count;
+        bool bMany;     // Ha avuto piu' di un'immagine insieme: la casella non basta, si cerca dappertutto
+    };
+    std::map<uint32, NodePlace> m_Places;
+    void NodeRemoved(uint32 actorId);
     const int m_CellWidth, m_CellHeight;
     const int m_MaxRowCount, m_MaxColumnCount;
 };
 
+// L'inquadratura. Di solito segue Claw
 class CameraNode : public SceneNode
 {
 public:
@@ -168,10 +186,14 @@ public:
         SceneNode::VSetPosition(position);
         CalcCameraRect();
     }
-    // Overridden but non-virtual. Be careful with it
-    Point GetPosition() { return m_Properties.GetPosition() + m_CameraOffset; }
+    // Riscritta ma non virtuale: attenzione
+    Point GetPosition() { return m_ViewPosition; }
+    // Dove starebbe senza i bordi del livello
+    Point GetWantedPosition() { return m_Properties.GetPosition() + m_CameraOffset; }
 
     void SetViewPosition(Scene* pScene);
+    // Fa tremare l'immagine per il tempo dato
+    void Shake(uint32 durationMs) { m_ShakeEndTime = SDL_GetTicks() + durationMs; }
     void SetTarget(shared_ptr<SceneNode> pTarget) { m_pTarget = pTarget; }
     shared_ptr<SceneNode> GetTarget() { return m_pTarget; }
     void ClearTarget() { m_pTarget = shared_ptr<SceneNode>(); }
@@ -182,8 +204,8 @@ public:
     uint32 GetWidth() { return m_Width; }
     uint32 GetHeight() { return m_Height; }
 
-    // Calc this only when changes are performed, and do not recalc it every single time
-    // since this function is called A LOT
+    // Ricalcolato solo quando cambia qualcosa,
+    // perche' questa funzione viene chiamata di continuo
     inline SDL_Rect GetCameraRect() const
     {
         return m_CachedCameraRect;
@@ -205,28 +227,25 @@ public:
     inline Point GetCenterPosition() const
     {
         return Point(
-            m_Properties.GetPosition().x + m_CameraOffset.x + m_Width / 2, 
-            m_Properties.GetPosition().y + m_CameraOffset.y + m_Height / 2);
+            m_ViewPosition.x + m_Width / 2,
+            m_ViewPosition.y + m_Height / 2);
     }
 
 protected:
-    void CalcCameraRect() {
-        m_CachedCameraRect = {(int) (m_Properties.GetPosition().x + m_CameraOffset.x),
-                              (int) (m_Properties.GetPosition().y + m_CameraOffset.y),
-                              (int) (m_Width / m_ScaleX),
-                              (int) (m_Height / m_ScaleY)};
-    }
+    void CalcCameraRect();
 
     uint32      m_Width;
     uint32      m_Height;
     Point       m_CameraOffset;
     bool        m_Active;
     bool        m_DebugCamera;
+    uint32      m_ShakeEndTime;
 
     float m_ScaleX;
     float m_ScaleY;
 
     shared_ptr<SceneNode> m_pTarget;
+    Point m_ViewPosition;           // Angolo in alto a sinistra di quello che si vede
     SDL_Rect m_CachedCameraRect;
 };
 

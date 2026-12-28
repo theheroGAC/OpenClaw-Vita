@@ -6,6 +6,7 @@
 #include "PickupComponents/PickupComponent.h"
 #include "AnimationComponent.h"
 
+// Bandiera da cui si riparte dopo la morte. Alcune salvano la partita
 class CheckpointComponent : public PickupComponent, public AnimationObserver
 {
 public:
@@ -26,6 +27,7 @@ private:
     Point m_SpawnPosition;
     bool m_IsSaveCheckpoint;
     uint32 m_SaveCheckpointNumber;
+    bool m_bReached = false;
 };
 
 #endif

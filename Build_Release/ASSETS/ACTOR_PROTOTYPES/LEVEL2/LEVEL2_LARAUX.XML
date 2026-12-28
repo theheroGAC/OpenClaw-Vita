@@ -20,65 +20,32 @@
             <Sound SoundType="TakeDamage" SoundName="/LEVEL1/SOUNDS/HIT1.WAV" />
         </Sounds>
     </EnemyAIComponent>
-    <TakeDamageAIStateComponent>
-        <StatePriority>0</StatePriority>
-        <TakeDamageAnimation>hithigh</TakeDamageAnimation>
-        <InvulnerabilityTime>1000</InvulnerabilityTime>
-    </TakeDamageAIStateComponent>
-    <ParryEnemyAIStateComponent>
-        <StatePriority>0</StatePriority>
-        <ParryChances>
-            <ParryChance DamageType="DamageType_Bullet" Chance="100" />
-            <ParryChance DamageType="DamageType_Magic" Chance="100" />
-            <ParryChance DamageType="DamageType_Explosion" Chance="100" />
-            <ParryChance DamageType="DamageType_MeleeAttack" Chance="50" />
-        </ParryChances>
-        <ParrySounds>
-            <ParrySound>/LEVEL2/SOUNDS/RAUX/BLOCK1.WAV</ParrySound>
-            <ParrySound>/LEVEL2/SOUNDS/RAUX/BLOCK2.WAV</ParrySound>
-        </ParrySounds>
-        <ParryAnimFrameIdx>0</ParryAnimFrameIdx>
-        <ParryAnimation>blockhigh</ParryAnimation>
-    </ParryEnemyAIStateComponent>
+    <FollowableComponent>
+        <Offset x="0" y="-99" />
+        <ImageSet>/GAME/IMAGES/EXCLAMATION/*</ImageSet>
+        <AnimationPath></AnimationPath>
+    </FollowableComponent>
     <PatrolEnemyAIStateComponent>
+        <OriginalBrain>
+            <Kind>LaRaux</Kind>
+        </OriginalBrain>
         <IsAlwaysIdle>false</IsAlwaysIdle>
         <StatePriority>0</StatePriority>
         <PatrolSpeed>1.700000</PatrolSpeed>
-        <LeftPatrolBorder>0</LeftPatrolBorder> <!-- DEFINED IN CODE -->
-        <RightPatrolBorder>0</RightPatrolBorder> <!-- DEFINED IN CODE -->
+        <LeftPatrolBorder>0</LeftPatrolBorder> <!-- LO DECIDE IL CODICE -->
+        <RightPatrolBorder>0</RightPatrolBorder> <!-- LO DECIDE IL CODICE -->
         <RetainDirection>false</RetainDirection>
         <WalkAction>
             <Animation>advance</Animation>
         </WalkAction>
     </PatrolEnemyAIStateComponent>
-    <MeleeAttackAIStateComponent>
-        <StatePriority>20</StatePriority>
-        <Attacks>
-            <AttackAction>
-                <Animation>strike</Animation>
-                <AttackAnimFrameIdx>3</AttackAnimFrameIdx>
-                <AttackType>0</AttackType>
-                <AttackFxImageSet>NONE</AttackFxImageSet>
-                <AttackSpawnPositionOffset x="-30" y="0" />
-                <AttackAreaSize width="130" height="50" />
-                <Damage>10</Damage>
-                <AgroSensorFixture>
-                    <FixtureType>EnemyAIMeleeSensor</FixtureType>
-                    <CollisionShape>Rectangle</CollisionShape>
-                    <IsSensor>true</IsSensor>
-                    <Size width="180" height="50" />
-                    <Offset x="0" y="0" />
-                    <CollisionFlag>4</CollisionFlag>
-                    <CollisionMask>2</CollisionMask>
-                    <Friction>0.000000</Friction>
-                    <Density>0.000000</Density>
-                    <Restitution>0</Restitution>
-                </AgroSensorFixture>
-            </AttackAction>
-        </Attacks>
-    </MeleeAttackAIStateComponent>
     <LaRauxBossAIStateComponent>
         <StatePriority>100</StatePriority>
         <BossDialogAnimation>idle</BossDialogAnimation>
     </LaRauxBossAIStateComponent>
+    <PhysicsComponent>
+        <!-- Dalla testa ai piedi -->
+        <CollisionSize width="50" height="112" />
+        <BodyOffsetY>-4</BodyOffsetY>
+    </PhysicsComponent>
 </Actor>

@@ -13,12 +13,14 @@ const char* SpringBoardComponent::g_Name = "SpringBoardComponent";
 
 SpringBoardComponent::SpringBoardComponent()
     :
-    m_bIsSteppedOn(false),
+    m_bSpringing(false),
+    m_WaitTime(0),
     m_pAnimationComponent(NULL)
 {
 
 }
 
+// Legge spinta e animazioni della pedana
 bool SpringBoardComponent::VInit(TiXmlElement* pData)
 {
     assert(pData != NULL);
@@ -31,6 +33,7 @@ bool SpringBoardComponent::VInit(TiXmlElement* pData)
     return true;
 }
 
+// Prepara l'animazione da ferma e la zona che sente Claw
 void SpringBoardComponent::VPostInit()
 {
     m_pAnimationComponent = MakeStrongPtr(m_pOwner->GetComponent<AnimationComponent>()).get();
@@ -54,29 +57,55 @@ void SpringBoardComponent::VPostInit()
 
 void SpringBoardComponent::VOnAnimationFrameChanged(Animation* pAnimation, AnimationFrame* pLastFrame, AnimationFrame* pNewFrame)
 {
-    if (pNewFrame->idx > pLastFrame->idx)
+    // Il soffione soffia sempre, a giri regolari: spinge chi trova quando l'animazione ricomincia
+    const bool bAlwaysMoving = m_Properties.idleAnimName == m_Properties.springAnimName;
+    if (pNewFrame->idx > pLastFrame->idx || (bAlwaysMoving && pNewFrame->idx != pLastFrame->idx))
     {
         if ((pAnimation->GetName() == m_Properties.springAnimName) && 
             (pNewFrame->idx == m_Properties.springFrameIdx))
         {
-            // Only does anything for Claw I assume
-            for (Actor* pStandingActor : m_StandingActorsList)
-            {
-                auto pPC = pStandingActor->GetPhysicsComponent();
-                if (pPC)
-                {
-                    pPC->SetIsForcedUp(true, (int)m_Properties.springHeight);
-                }
-            }
-
-            Util::PlaySimpleSound(m_Properties.springSound);
+            Launch();
         }
-        if (pAnimation->IsAtLastAnimFrame())
+    }
+}
+
+void SpringBoardComponent::Launch()
+{
+    // Il soffione spinge per due fotogrammi: Claw arriva un po' piu' in alto
+    const bool bAlwaysMoving = m_Properties.idleAnimName == m_Properties.springAnimName;
+    const int height = (int)m_Properties.springHeight + (bAlwaysMoving ? 22 : 0);
+    for (Actor* pStandingActor : m_StandingActorsList)
+    {
+        auto pPC = pStandingActor->GetPhysicsComponent();
+        if (pPC)
         {
-            if (m_StandingActorsList.empty())
-            {
-                m_pAnimationComponent->SetAnimation(m_Properties.idleAnimName);
-            }
+            pPC->SetIsForcedUp(true, height);
+        }
+    }
+}
+
+void SpringBoardComponent::VUpdate(uint32 msDiff)
+{
+    if (m_bSpringing || m_Properties.idleAnimName == m_Properties.springAnimName)
+    {
+        return;
+    }
+    if (m_StandingActorsList.empty())
+    {
+        m_WaitTime = 0;
+        return;
+    }
+
+    // La molla scatta poco dopo che Claw ci e' salito, e lo lancia all'immagine giusta
+    m_WaitTime += msDiff;
+    if (m_WaitTime >= (uint32)m_Properties.springDelay)
+    {
+        m_WaitTime = 0;
+        m_bSpringing = true;
+        m_pAnimationComponent->SetAnimation(m_Properties.springAnimName);
+        if (m_Properties.springFrameIdx == 0)
+        {
+            Launch();
         }
     }
 }
@@ -91,25 +120,22 @@ void SpringBoardComponent::VOnActorLeftTrigger(Actor* pActorWhoLeft, FixtureType
     OnActorEndContact(pActorWhoLeft);
 }
 
+// Dopo il lancio la pedana torna ferma
 void SpringBoardComponent::VOnAnimationLooped(Animation* pAnimation)
 {
-    if (pAnimation->GetName() == m_Properties.springAnimName)
+    if (m_bSpringing && pAnimation->GetName() == m_Properties.springAnimName)
     {
-        pAnimation->SetDelay(m_Properties.springDelay);
+        m_bSpringing = false;
+        m_pAnimationComponent->SetAnimation(m_Properties.idleAnimName);
     }
 }
 
 void SpringBoardComponent::OnActorBeginContact(Actor* pActor)
 {
-    if (m_StandingActorsList.empty())
-    {
-        m_pAnimationComponent->SetAnimation(m_Properties.springAnimName);
-        m_pAnimationComponent->SetDelay(m_Properties.springDelay);
-    }
-
     m_StandingActorsList.push_back(pActor);
 }
 
+// Chi e' sceso dalla pedana non viene piu' lanciato
 void SpringBoardComponent::OnActorEndContact(Actor* pActor)
 {
     for (auto actorIter = m_StandingActorsList.begin(); actorIter != m_StandingActorsList.end(); ++actorIter)

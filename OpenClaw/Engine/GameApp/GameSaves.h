@@ -10,14 +10,14 @@
 #define IS_SAVE_SUPPORTED true
 #endif
 
-// This can be refactored into classes, but this is not a pressing concern for me right now
-// as it works as intended
+// Si potrebbe dividere in classi, ma funziona e non c'e' fretta
 
 const uint32 LEVELS_COUNT = 14;
 
-// TODO: Should be data driven
+// TODO: andrebbe letto da un file
 Point GetSpawnPosition(uint32 levelNumber, uint32 checkpointNumber);
 
+// Salvataggio a una bandiera: punti, salute, vite, munizioni
 struct CheckpointSave
 {
     CheckpointSave()
@@ -81,9 +81,9 @@ struct CheckpointSave
         assert(checkpointIdx <= 2);
     }
 
-    // 0 - start / new game, 
-    // 1 - first checkpoint
-    // 2 - second checkpoint
+    // 0 - inizio o partita nuova,
+    // 1 - primo salvataggio
+    // 2 - secondo salvataggio
     uint32 checkpointIdx; 
 
     uint32 score;
@@ -94,21 +94,26 @@ struct CheckpointSave
     uint32 dynamiteCount;
 };
 
+// Salvataggi di un livello
 struct LevelSave
 {
     LevelSave()
     {
-        levelNumber = -1; // Undefined
+        levelNumber = -1; // Non definito
+        bFinished = false;
     }
 
     LevelSave(uint32 levelNumber, std::string levelName)
     {
         this->levelNumber = levelNumber;
+        bFinished = false;
         this->levelName = levelName;
     }
 
     LevelSave(TiXmlElement* pLevelXml)
     {
+        levelNumber = -1;
+        bFinished = false;
         LoadFromXml(pLevelXml);
     }
 
@@ -117,6 +122,10 @@ struct LevelSave
         TiXmlElement* pLevelXml = new TiXmlElement("Level");
         XML_ADD_TEXT_ELEMENT("LevelNumber", ToStr(levelNumber).c_str(), pLevelXml);
         XML_ADD_TEXT_ELEMENT("LevelName", levelName.c_str(), pLevelXml);
+        if (bFinished)
+        {
+            XML_ADD_TEXT_ELEMENT("Finished", "true", pLevelXml);
+        }
         for (auto saveIter : checkpointMap)
         {
             pLevelXml->LinkEndChild(saveIter.second.ToXml());
@@ -136,6 +145,8 @@ struct LevelSave
         {
             levelName = pElem->GetText();
         }
+
+        ParseValueFromXmlElem(&bFinished, pLevelXml->FirstChildElement("Finished"));
 
         for (TiXmlElement* pCheckpoint = pLevelXml->FirstChildElement("Checkpoint");
             pCheckpoint; pCheckpoint = pCheckpoint->NextSiblingElement("Checkpoint"))
@@ -162,7 +173,7 @@ struct LevelSave
     {
         assert(!checkpointMap.empty());
 
-        // Little bit unlucky when using map
+        // Con la mappa e' un po' scomodo
         uint32 lastCheckpoint = 0;
 
         for (auto checkpointIter : checkpointMap)
@@ -176,7 +187,7 @@ struct LevelSave
         return &checkpointMap[lastCheckpoint];
     }
 
-    // Can return NULL
+    // Puo' restituire NULL
     CheckpointSave* GetCheckpointSave(uint32 checkpointNumber)
     {
         auto findIt = checkpointMap.find(checkpointNumber);
@@ -190,10 +201,12 @@ struct LevelSave
 
     uint32 levelNumber;
     std::string levelName;
+    bool bFinished;
     std::map<uint32, CheckpointSave> checkpointMap;
 };
 
 typedef std::map<uint32, LevelSave> LevelSaveMap;
+// Le partite salvate di un giocatore
 class GameSaveMgr
 {
 public:
@@ -214,30 +227,78 @@ public:
             pLevel; pLevel = pLevel->NextSiblingElement("Level"))
         {
             LevelSave levelSave(pLevel);
-            assert(levelSave.levelNumber <= LEVELS_COUNT);
+            /* Un file dei salvataggi rovinato o modificato a mano non deve chiudere
+             * il gioco: i livelli fuori elenco si saltano. */
+            if (levelSave.levelNumber > LEVELS_COUNT)
+            {
+                LOG_ERROR("Skipping save for out-of-range level: "
+                    + ToStr(levelSave.levelNumber));
+                continue;
+            }
 
             m_LevelSaveMap[levelSave.levelNumber] = levelSave;
         }
 
+        for (TiXmlElement* pScore = pGameSaveData->FirstChildElement("HighScore"); pScore; pScore = pScore->NextSiblingElement("HighScore"))
+        {
+            int level = 0;
+            int score = 0;
+            if (pScore->QueryIntAttribute("level", &level) == TIXML_SUCCESS && ParseValueFromXmlElem(&score, pScore))
+            {
+                AddHighScore(level, score);
+            }
+        }
+
         if (m_LevelSaveMap.empty())
         {
+            /* Il file si legge ma non ha livelli validi: come se mancasse,
+             * si comincia dal livello 1. */
             LOG_ERROR("No saves were found. There should always be atleast first level.");
-            return false;
+            InitializeWithAllLevels();
         }
 
         return true;
     }
 
+    // Solo l'inizio del primo livello, con quello che si ha all'inizio del gioco
+    void InitializeNewPlayer()
+    {
+        CheckpointSave start;
+        start.health = 100;
+        start.lives = 2;
+        start.bulletCount = 10;
+        start.magicCount = 5;
+        start.dynamiteCount = 3;
+
+        AddLevelEntry(1, "La Roca");
+        AddCheckpointSave(1, start);
+    }
+
+    // Il miglior punteggio di un livello. Il livello zero e' il gioco intero
+    int GetHighScore(int level) const
+    {
+        auto findIt = m_HighScores.find(level);
+        return findIt == m_HighScores.end() ? 0 : findIt->second;
+    }
+
+    void AddHighScore(int level, int score)
+    {
+        if (score > GetHighScore(level))
+        {
+            m_HighScores[level] = score;
+        }
+    }
+
     void InitializeWithAllLevels()
     {
-        int lastLevel = 13;
+        int lastLevel = LEVELS_COUNT;
 
         CheckpointSave fullCheckpoint0;
         fullCheckpoint0.bulletCount = 15;
         fullCheckpoint0.checkpointIdx = 0;
         fullCheckpoint0.dynamiteCount = 10;
         fullCheckpoint0.health = 100;
-        fullCheckpoint0.lives = 3;
+        fullCheckpoint0.lives = 7;
         fullCheckpoint0.magicCount = 5;
         fullCheckpoint0.score = 0;
 
@@ -246,7 +307,7 @@ public:
         fullCheckpoint1.checkpointIdx = 1;
         fullCheckpoint1.dynamiteCount = 10;
         fullCheckpoint1.health = 100;
-        fullCheckpoint1.lives = 3;
+        fullCheckpoint1.lives = 7;
         fullCheckpoint1.magicCount = 5;
         fullCheckpoint1.score = 0;
 
@@ -255,7 +316,7 @@ public:
         fullCheckpoint2.checkpointIdx = 2;
         fullCheckpoint2.dynamiteCount = 10;
         fullCheckpoint2.health = 100;
-        fullCheckpoint2.lives = 3;
+        fullCheckpoint2.lives = 7;
         fullCheckpoint2.magicCount = 5;
         fullCheckpoint2.score = 0;
 
@@ -277,9 +338,11 @@ public:
                 case 11: levelSave.levelName = "Caverns"; break;
                 case 12: levelSave.levelName = "Undersea Caves"; break;
                 case 13: levelSave.levelName = "Tiger Island"; break;
+                case 14: levelSave.levelName = "Temple"; break;
                 default: assert(false); break;
             }
             levelSave.levelNumber = levelIdx;
+            levelSave.bFinished = true;
 
             levelSave.checkpointMap[0] = fullCheckpoint0;
             levelSave.checkpointMap[1] = fullCheckpoint1;
@@ -295,6 +358,13 @@ public:
         for (auto levelSave : m_LevelSaveMap)
         {
             pGameSaves->LinkEndChild(levelSave.second.ToXml());
+        }
+        for (const auto& highScore : m_HighScores)
+        {
+            TiXmlElement* pScore = new TiXmlElement("HighScore");
+            pScore->SetAttribute("level", highScore.first);
+            pScore->LinkEndChild(new TiXmlText(ToStr(highScore.second).c_str()));
+            pGameSaves->LinkEndChild(pScore);
         }
 
         return pGameSaves;
@@ -321,7 +391,7 @@ public:
         m_LevelSaveMap[levelNumber].checkpointMap[save.checkpointIdx] = save;
     }
 
-    // Can return NULL
+    // Puo' restituire NULL
     LevelSave* GetLevelSave(uint32 levelNumber)
     {
         assert(levelNumber <= LEVELS_COUNT);
@@ -340,7 +410,7 @@ public:
         return (GetLevelSave(levelNumber) != NULL);
     }
 
-    // Can return NULL
+    // Puo' restituire NULL
     const CheckpointSave* GetCheckpointSave(uint32 levelNumber, uint32 checkpointNumber)
     {
         LevelSave* pLevelSave = GetLevelSave(levelNumber);
@@ -357,6 +427,21 @@ public:
         return (GetCheckpointSave(levelNumber, checkpointNumber) != NULL);
     }
 
+    void SetLevelFinished(uint32 levelNumber)
+    {
+        LevelSave& save = m_LevelSaveMap[levelNumber];
+        save.levelNumber = levelNumber;
+        save.bFinished = true;
+    }
+
+    // Nei salvataggi di prima il segno non c'era: basta essere arrivati al livello dopo
+    bool IsLevelFinished(uint32 levelNumber)
+    {
+        LevelSave* pLevelSave = GetLevelSave(levelNumber);
+        return (pLevelSave != NULL && pLevelSave->bFinished) ||
+            (levelNumber < LEVELS_COUNT && HasCheckpointSave(levelNumber + 1, 0));
+    }
+
     bool IsSaveSupported()
     {
         return IS_SAVE_SUPPORTED;
@@ -364,6 +449,7 @@ public:
 
 private:
     LevelSaveMap m_LevelSaveMap;
+    std::map<int, int> m_HighScores;
 };
 
 

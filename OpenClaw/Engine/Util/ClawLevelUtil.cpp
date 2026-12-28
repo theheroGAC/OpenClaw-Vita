@@ -1,4 +1,5 @@
 #include "ClawLevelUtil.h"
+#include "../GameApp/CustomLevels.h"
 #include "../GameApp/BaseGameApp.h"
 #include "../GameApp/BaseGameLogic.h"
 
@@ -6,10 +7,9 @@ namespace ClawLevelUtil
 {
     
 
-    // Every logic in CaptainClaw is determined by its ID (logic string, e.g. "Soldier") and level number (e.g. 2)
-    // This way same logics for different levels can be used, e.g. Soldier in level 1 and Soldier in level 2
-    // - they differ by various things, most commonly image sets and health
-    // This is a convinience function just to have it all at one place
+    // In Claw ogni oggetto dipende dal suo nome (per esempio "Soldier") e dal numero del livello:
+    // il soldato del livello 1 e quello del 2 hanno immagini e salute diverse.
+    // Questa funzione tiene tutto in un posto solo
     ActorPrototype ActorLogicToActorPrototype(int levelNumber, const std::string& logic)
     {
         const shared_ptr<LevelMetadata> pLevelMetadata = g_pApp->GetLevelMetadata(levelNumber);
@@ -64,6 +64,12 @@ namespace ClawLevelUtil
 
     shared_ptr<LevelData> GetDebugLoadLevelData()
     {
+        CustomLevels::Info custom;
+        if (!g_pApp->GetDebugOptions()->customLevel.empty() && CustomLevels::Find(g_pApp->GetDebugOptions()->customLevel, custom))
+        {
+            return shared_ptr<LevelData>(new LevelData(custom.baseLevel, true, 0, custom.path));
+        }
+
         int debugLevelNumber = g_pApp->GetDebugOptions()->skipMenuToLevel;
 
         shared_ptr<LevelData> pLevelData(new LevelData(debugLevelNumber, false, 0));

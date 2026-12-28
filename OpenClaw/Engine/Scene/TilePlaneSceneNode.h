@@ -4,6 +4,7 @@
 #include "../SharedDefines.h"
 #include "../Scene/SceneNodes.h"
 
+// Disegna un piano fatto di quadretti
 class SDL2TilePlaneSceneNode : public SceneNode
 {
 public:
@@ -14,8 +15,10 @@ public:
 
     virtual ~SDL2TilePlaneSceneNode();
 
-    // Interface overrides
+    // Funzioni riscritte
     virtual void VRender(Scene* pScene);
+    // Lo sfondo scorre piu' piano del livello: anche oltre la sua larghezza va sempre disegnato
+    virtual bool VIsVisible(Scene* pScene) const override { return true; }
 
 protected:
 };

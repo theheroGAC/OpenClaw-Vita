@@ -4,6 +4,7 @@
 #include "../SharedDefines.h"
 #include "SceneNodes.h"
 
+// Tutto quello che si disegna nel livello
 class Scene
 {
 public:
@@ -24,8 +25,10 @@ public:
     inline SDL_Renderer* GetRenderer() { return m_pRenderer; }
 
     void SortSceneNodesByZCoord();
+    // Sposta un oggetto davanti o dietro agli altri
+    void SetActorDepth(uint32 actorId, int32 zCoord);
 
-    // Event delegates
+    // Risposte agli eventi
     void NewRenderComponentDelegate(IEventDataPtr pEventData);
     void ModifiedRenderComponentDelegate(IEventDataPtr pEventData);
     void DestroyActorDelegate(IEventDataPtr pEventData);

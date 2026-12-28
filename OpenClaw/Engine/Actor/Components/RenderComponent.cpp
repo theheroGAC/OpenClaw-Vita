@@ -6,8 +6,10 @@
 #include "../../Resource/Loaders/PidLoader.h"
 
 #include "PositionComponent.h"
+#include "../ActorTemplates.h"
 
 #include "../../Scene/ActorSceneNode.h"
+#include "../../UserInterface/HumanView.h"
 #include "../../Scene/TilePlaneSceneNode.h"
 #include "../../Scene/HUDSceneNode.h"
 
@@ -16,15 +18,126 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 
 const char* ActorRenderComponent::g_Name = "ActorRenderComponent";
 const char* TilePlaneRenderComponent::g_Name = "TilePlaneRenderComponent";
 const char* HUDRenderComponent::g_Name = "HUDRenderComponent";
 
 //=================================================================================================
-// BaseRenderComponent Implementation
+// BaseRenderComponent
 //
 //=================================================================================================
+
+// Un'immagine di un personaggio: quale file, con che nome la cerca l'animazione
+struct ImageToLoad
+{
+    std::string path;
+    std::string fileName;   // Nome del file senza cartella
+    std::string key;        // Nome usato dal personaggio, di solito frameXXX
+    int devHead;            // Gruppo del tesoro, -1 se non serve
+    std::weak_ptr<ResourceHandle> handle;   // Dove sta in memoria dopo la prima volta
+};
+
+// Le immagini che corrispondono a un percorso come /GAME/IMAGES/TREASURE/COINS/*.PID.
+// I file dell'archivio non cambiano: l'elenco si prepara la prima volta e poi si riusa. Rifarlo per ogni
+// moneta che usciva da un nemico era una delle cause degli scatti sulla Vita
+static std::vector<ImageToLoad>& GetImagesToLoad(const std::string& imagesPath, bool bAlwaysRename)
+{
+    static std::map<std::pair<std::string, bool>, std::vector<ImageToLoad>> s_KnownPaths;
+    const auto pathKey = std::make_pair(imagesPath, bAlwaysRename);
+    auto known = s_KnownPaths.find(pathKey);
+    if (known != s_KnownPaths.end())
+    {
+        return known->second;
+    }
+
+    // Solo i file di questa cartella, non quelli delle cartelle dentro
+    const std::string imageDir = imagesPath.substr(0, imagesPath.find_last_of("/"));
+    const std::vector<std::string> allPathNames = g_pApp->GetResourceCache()->GetAllFilesInDirectory(imageDir.c_str());
+
+    std::string pattern(imagesPath);
+    std::transform(pattern.begin(), pattern.end(), pattern.begin(), (int(*)(int)) std::tolower);
+    std::vector<std::string> matchingPathNames;
+    for (const std::string& imagePath : allPathNames)
+    {
+        if (WildcardMatch(pattern.c_str(), imagePath.c_str()))
+        {
+            matchingPathNames.push_back(imagePath);
+        }
+    }
+
+    // Alcune decorazioni hanno una sola immagine senza numero (es. GONG/GONG.PID)
+    if (matchingPathNames.empty() &&
+        pattern.size() > 6 && pattern.compare(pattern.size() - 6, 6, "*1.pid") == 0)
+    {
+        for (const std::string& imagePath : allPathNames)
+        {
+            if (WildcardMatch("*.pid", imagePath.c_str()))
+            {
+                matchingPathNames.push_back(imagePath);
+                break;
+            }
+        }
+    }
+
+    std::vector<ImageToLoad> images;
+    for (const std::string& imagePath : matchingPathNames)
+    {
+        // Carica solo i tipi di immagine conosciuti
+        if (!WildcardMatch("*.pid", imagePath.c_str()))
+        {
+            continue;
+        }
+
+        ImageToLoad toLoad;
+        toLoad.path = imagePath;
+        toLoad.fileName = StripPathAndExtension(imagePath);
+        toLoad.key = toLoad.fileName;
+        toLoad.devHead = -1;
+
+        std::string upperPath = imagePath;
+        std::transform(upperPath.begin(), upperPath.end(), upperPath.begin(), (int(*)(int))std::toupper);
+        if (upperPath.find("GAME/IMAGES/TREASURE/") != std::string::npos)
+        {
+            if (upperPath.find("/GECKOS/") != std::string::npos || upperPath.find("/SCEPTERS/") != std::string::npos) { toLoad.devHead = 0; }
+            else if (upperPath.find("/CROSSES/") != std::string::npos) { toLoad.devHead = 1; }
+            else if (upperPath.find("/CHALICES/") != std::string::npos) { toLoad.devHead = 2; }
+        }
+
+        // Il nome diventa sempre frameXXX, qualunque sia quello del file
+        if (toLoad.fileName.length() > 3 /* Trucco per la bandiera del salvataggio */ || bAlwaysRename)
+        {
+            std::string number = toLoad.fileName;
+            number.erase(std::remove_if(number.begin(), number.end(), (int(*)(int))std::isalpha), number.end());
+            if (!number.empty())
+            {
+                toLoad.key = "frame" + Util::ConvertToThreeDigitsString(std::stoi(number));
+            }
+        }
+        images.push_back(toLoad);
+    }
+
+    return s_KnownPaths.insert(std::make_pair(pathKey, images)).first->second;
+}
+
+// Un granchio ha una quarantina di immagini gia' pronte: cercarle ogni volta per nome era meta' della sua nascita
+static shared_ptr<Image> GetKnownImage(ImageToLoad& toLoad, WapPal* pPalette)
+{
+    if (shared_ptr<ResourceHandle> pHandle = g_pApp->GetResourceCache()->Reuse(toLoad.handle))
+    {
+        shared_ptr<PidResourceExtraData> pData = std::static_pointer_cast<PidResourceExtraData>(pHandle->GetExtraData());
+        if (pData && pData->GetImage())
+        {
+            return pData->GetImage();
+        }
+    }
+
+    shared_ptr<Image> pImage = PidResourceLoader::LoadAndReturnImage(toLoad.path.c_str(), pPalette);
+    Resource resource(toLoad.path);
+    toLoad.handle = g_pApp->GetResourceCache()->GetHandle(&resource);
+    return pImage;
+}
 
 bool BaseRenderComponent::VInit(TiXmlElement* pXmlData)
 {
@@ -44,86 +157,31 @@ bool BaseRenderComponent::VInit(TiXmlElement* pXmlData)
         const char* imagesPath = pImagePathElem->GetText();
         assert(imagesPath != NULL);
 
-        // Get all files residing in given directory
-        // !!! THIS ASSUMES THAT WE ONLY WANT IMAGES FROM THIS DIRECTORY. IT IGNORES ALL NESTED DIRECTORIES !!!
-        // Maybe add recursive algo to libwap
-        std::string imageDir = std::string(imagesPath);
-        //imageDir = imageDir.substr(0, imageDir.find("*")); // Get rid of everything after '*' including '*'
-        imageDir = imageDir.substr(0, imageDir.find_last_of("/")); // Get rid of filenames - get just path to the final directory
-        std::vector<std::string> matchingPathNames =
-            g_pApp->GetResourceCache()->GetAllFilesInDirectory(imageDir.c_str());
+        const char* actorType = pXmlData->Parent()->ToElement()->Attribute("Type");
+        const bool bAlwaysRename = actorType != NULL && strcmp(actorType, "GAME_CHECKPOINTFLAG") == 0;
 
-        // Remove all images which dont conform to the given pattern
-        // This affects probably only object with "DoNothing" logic
-        // Compute everything in lowercase to assure compatibility with everything in the engine
-        std::string imageDirLowercase(imagesPath);
-        std::transform(imageDirLowercase.begin(), imageDirLowercase.end(), imageDirLowercase.begin(), (int(*)(int)) std::tolower);
-        //LOG("ImageDir: " + imageDir);
-        for (auto iter = matchingPathNames.begin(); iter != matchingPathNames.end(); /*++iter*/)
+        for (ImageToLoad& toLoad : GetImagesToLoad(imagesPath, bAlwaysRename))
         {
-            if (!WildcardMatch(imageDirLowercase.c_str(), (*iter).c_str()))
-            {
-                iter = matchingPathNames.erase(iter);
-            }
-            else
-            {
-                iter++;
-            }
-        }
-
-        for (std::string& imagePath : matchingPathNames)
-        {
-            // Only load known image formats
-            if (!WildcardMatch("*.pid", imagePath.c_str()))
-            {
-                continue;
-            }
-
-            shared_ptr<Image> image = PidResourceLoader::LoadAndReturnImage(imagePath.c_str(), palette);
+            shared_ptr<Image> image = GetKnownImage(toLoad, palette);
             if (!image)
             {
-                LOG_WARNING("Failed to load image: " + imagePath);
+                LOG_WARNING("Failed to load image: " + toLoad.path);
                 return false;
             }
 
-            std::string imageNameKey = StripPathAndExtension(imagePath);
-
-            // Check if we dont already have the image loaded
-            if (m_ImageMap.count(imageNameKey) > 0)
+            if (toLoad.devHead >= 0)
             {
-                LOG_WARNING("Trying to load existing image: " + imagePath);
+                image->SetDevHead(toLoad.devHead);
+            }
+
+            // Controlla che non sia gia' caricata
+            if (m_ImageMap.count(toLoad.fileName) > 0)
+            {
+                LOG_WARNING("Trying to load existing image: " + toLoad.path);
                 continue;
             }
 
-            // HACK: all animation frames should be in format frameXXX
-            /*if (imageNameKey.find("chest") != std::string::npos)
-            {
-                imageNameKey.replace(0, 5, "frame");
-            }
-            // HACK: all animation frames should be in format frameXXX (length = 8)
-            if (imageNameKey.find("frame") != std::string::npos && imageNameKey.length() != 8)
-            {
-                int imageNameNumStr = std::stoi(std::string(imageNameKey).erase(0, 5));
-                imageNameKey = "frame" + Util::ConvertToThreeDigitsString(imageNameNumStr);
-            }*/
-            // Just reconstruct it...
-            if (imageNameKey.length() > 3 /* Hack for checkpointflag */ || 
-                std::string(pXmlData->Parent()->ToElement()->Attribute("Type")) == "GAME_CHECKPOINTFLAG")
-            {
-                std::string tmp = imageNameKey;
-                tmp.erase(std::remove_if(tmp.begin(), tmp.end(), (int(*)(int))std::isalpha), tmp.end());
-                if (!tmp.empty())
-                {
-                    int imageNum = std::stoi(tmp);
-                    imageNameKey = "frame" + Util::ConvertToThreeDigitsString(imageNum);
-                }
-                else
-                {
-                    //LOG(imagePath);
-                }
-            }
-
-            m_ImageMap.insert(std::make_pair(imageNameKey, image));
+            m_ImageMap.insert(std::make_pair(toLoad.key, image));
         }
     }
 
@@ -145,6 +203,7 @@ TiXmlElement* BaseRenderComponent::VGenerateXml()
     return NULL;
 }
 
+// Avvisa la schermata che c'e' una nuova immagine da disegnare
 void BaseRenderComponent::VPostInit()
 {
     shared_ptr<SceneNode> pNode = GetSceneNode();
@@ -163,6 +222,7 @@ void BaseRenderComponent::VOnChanged()
 
 }
 
+// Il nodo che si disegna, creato la prima volta che serve
 shared_ptr<SceneNode> BaseRenderComponent::GetSceneNode()
 {
     if (!m_pSceneNode)
@@ -173,6 +233,7 @@ shared_ptr<SceneNode> BaseRenderComponent::GetSceneNode()
     return m_pSceneNode;
 }
 
+// Un'immagine dell'attore, dato il nome
 weak_ptr<Image> BaseRenderComponent::GetImage(std::string imageName)
 {
     if (m_ImageMap.count(imageName) > 0)
@@ -188,6 +249,7 @@ weak_ptr<Image> BaseRenderComponent::GetImage(uint32 imageId)
     return weak_ptr<Image>();
 }
 
+// Vero se l'attore ha quell'immagine
 bool BaseRenderComponent::HasImage(std::string imageName)
 {
     if (m_ImageMap.count(imageName) > 0)
@@ -206,7 +268,7 @@ bool BaseRenderComponent::HasImage(int32 imageId)
 //=================================================================================================
 // [ActorComponent::BaseRenderComponent::ActorRenderComponent]
 // 
-//      ActorRenderComponent Implementation
+//      ActorRenderComponent
 //
 //=================================================================================================
 
@@ -214,7 +276,7 @@ ActorRenderComponent::ActorRenderComponent()
     :
     m_Alpha(255)
 {
-    // Everything is visible by default, should be explicitly stated that its not visible
+    // Tutto e' visibile, se non e' scritto il contrario
     m_IsVisible = true;
     m_IsMirrored = false;
     m_IsInverted = false;
@@ -274,7 +336,7 @@ bool ActorRenderComponent::VDelegateInit(TiXmlElement* pXmlData)
         m_IsCachedImageExpired = false;
     }
 
-    // Hacky. Rebuild image names which dont have "frame" in it after initialization
+    // Rifa' i nomi delle immagini che non hanno "frame"
     if (m_ImageMap.begin()->first.find("frame") == std::string::npos)
     {
         ImageMap normalizedImageMap;
@@ -294,6 +356,7 @@ bool ActorRenderComponent::VDelegateInit(TiXmlElement* pXmlData)
     return true;
 }
 
+// Il riquadro occupato dall'immagine, vuoto se non si vede
 SDL_Rect ActorRenderComponent::VGetPositionRect()
 {
     SDL_Rect positionRect = { 0 };
@@ -312,8 +375,8 @@ SDL_Rect ActorRenderComponent::VGetPositionRect()
     Point position = m_pPositionComponent->GetPosition();
 
     positionRect = {
-            (int)position.GetX() - currentImage->GetWidth() / 2 + currentImage->GetOffsetX(),
-            (int)position.GetY() - currentImage->GetHeight() / 2 + currentImage->GetOffsetY(),
+            (int)position.GetX() - currentImage->GetWidth() / 2 + (m_IsMirrored ? -currentImage->GetOffsetX() : currentImage->GetOffsetX()),
+            (int)position.GetY() - currentImage->GetHeight() / 2 + (m_IsInverted ? -currentImage->GetOffsetY() : currentImage->GetOffsetY()),
             currentImage->GetWidth(),
             currentImage->GetHeight()
     };
@@ -321,17 +384,55 @@ SDL_Rect ActorRenderComponent::VGetPositionRect()
     return positionRect;
 }
 
+int32 ActorRenderComponent::GetDepthOf(const shared_ptr<Actor>& pActor)
+{
+    ActorRenderComponent* pRender = pActor ? pActor->GetRawComponent<ActorRenderComponent>() : NULL;
+    return pRender ? pRender->GetZCoord() : 0;
+}
+
+void ActorRenderComponent::PlaceAroundClaw(int32 offset, double feetY)
+{
+    static const int CLAW_FEET = 60;
+    static const int BEHIND_CLAW = 101;
+
+    StrongActorPtr pClaw = g_pApp->GetGameLogic()->GetClawActor();
+    if (!pClaw)
+    {
+        return;
+    }
+
+    // Due punti di tolleranza: sullo stesso pavimento si sta sempre davanti
+    const bool bBehind = pClaw->GetPositionComponent()->GetY() + CLAW_FEET > feetY + 2;
+    SetZCoord((int32)zIndexes::ClawActor + offset - (bBehind ? BEHIND_CLAW : 0));
+}
+
+// Cambia chi sta davanti e chi dietro
+void ActorRenderComponent::SetZCoord(int32 zCoord)
+{
+    if (zCoord == m_ZCoord)
+    {
+        return;
+    }
+    m_ZCoord = zCoord;
+    if (g_pApp->GetHumanView() && g_pApp->GetHumanView()->GetScene())
+    {
+        g_pApp->GetHumanView()->GetScene()->SetActorDepth(m_pOwner->GetGUID(), zCoord);
+    }
+}
+
 shared_ptr<SceneNode> ActorRenderComponent::VCreateSceneNode()
 {
     shared_ptr<PositionComponent> pPositionComponent = m_pOwner->GetPositionComponent();
     if (!pPositionComponent)
     {
-        // can't render without a transform
+        // senza posizione non si puo' disegnare
         return shared_ptr<SceneNode>();
     }
 
     Point pos(pPositionComponent->GetX(), pPositionComponent->GetY());
-    shared_ptr<SceneNode> pActorNode(new SDL2ActorSceneNode(m_pOwner->GetGUID(), this, RenderPass_Actor, pos, m_ZCoord));
+    // Le caselle del livello hanno profondita' zero: chi sta sotto zero va disegnato prima, insieme allo sfondo
+    const RenderPass renderPass = m_ZCoord < 0 ? RenderPass_Background : RenderPass_Actor;
+    shared_ptr<SceneNode> pActorNode(new SDL2ActorSceneNode(m_pOwner->GetGUID(), this, renderPass, pos, m_ZCoord));
 
     return pActorNode;
 }
@@ -347,7 +448,7 @@ void ActorRenderComponent::SetImage(std::string imageName) {
 }
 
 void ActorRenderComponent::UpdateCurrentImage() {
-    // Hack.. only 2, 3, 4
+    // Trucco: solo 2, 3, 4
     /*if (m_pOwner->GetName() == "LEVEL_TORCH2")
     {
         imageName = imageName.substr(7);
@@ -359,7 +460,7 @@ void ActorRenderComponent::UpdateCurrentImage() {
         imageName = imageName.substr(5);
     }*/
 
-    // Hacks
+    // Soluzioni arrangiate
     /*if (m_pOwner->GetName() == "StaticImage")
     {
         LOG("Map:");
@@ -381,14 +482,14 @@ void ActorRenderComponent::UpdateCurrentImage() {
     }
     else
     {
-        // Known... Treasure chest HUD
+        // Caso conosciuto: il forziere in alto sullo schermo
         if (m_CurrentImageName == "frame000")
         {
             return;
         }
         else if (m_pOwner->GetName() == "Level6_GroundBlower")
         {
-            // This actor is missing a frame with empty image
+            // A questo attore manca l'immagine vuota
             SetAlpha(0);
             return;
         }
@@ -402,7 +503,7 @@ void ActorRenderComponent::UpdateCurrentImage() {
         return;
         assert(false);
 
-        // Try 01, 02, 03...
+        // Prova 01, 02, 03...
         std::string newImageName = m_CurrentImageName.substr(6);
         if (m_ImageMap.count(newImageName) > 0)
         {
@@ -431,6 +532,7 @@ void ActorRenderComponent::UpdateCurrentImage() {
     }
 }
 
+// L'immagine che si vede adesso
 weak_ptr<Image> ActorRenderComponent::GetCurrentImage() {
     if (m_IsCachedImageExpired) {
         UpdateCurrentImage();
@@ -441,7 +543,7 @@ weak_ptr<Image> ActorRenderComponent::GetCurrentImage() {
 //=================================================================================================
 // [ActorComponent::BaseRenderComponent::TilePlaneRenderComponent]
 // 
-//      TilePlaneRenderComponent Implementation
+//      TilePlaneRenderComponent
 //
 //=================================================================================================
 
@@ -455,7 +557,7 @@ void TilePlaneRenderComponent::ProcessMainPlaneTiles(const TileList& tileList)
         TileList continuousTiles = GetAllContinuousTiles(tileList, currentTileIdx);
         assert(continuousTiles.size() >= 1);
 
-        // Discard all empty tiles
+        // Salta le caselle vuote
         if (continuousTiles[0] > -1)
         {
             int tileWidth = m_PlaneProperties.tilePixelWidth;
@@ -487,17 +589,17 @@ TileList TilePlaneRenderComponent::GetAllContinuousTiles(const TileList& tileLis
 
     TileList continuousTileList;
 
-    // First tile always belongs in the list
+    // La prima casella va sempre nell'elenco
     TileInfo currentTile = GetTileInfo(tileList, fromTileIdx);
     continuousTileList.push_back(currentTile.tileId);
 
-    // We already have the first tile, check next one
+    // La prima c'e' gia', si passa alla seguente
     int currentTileIdx = fromTileIdx + 1;
 
-    // Continue adding tiles as long as its ID and Y position matches the first tile
+    // Aggiunge caselle finche' numero e Y sono uguali alla prima
     while (true)
     {
-        // Keep track of the idx so we do not step out of bounds
+        // Tiene il conto, per non uscire dall'elenco
         if (currentTileIdx >= tilesCount)
         {
             break;
@@ -519,6 +621,7 @@ TileList TilePlaneRenderComponent::GetAllContinuousTiles(const TileList& tileLis
     return continuousTileList;
 }
 
+// Numero e posizione di un quadretto dello sfondo
 TileInfo TilePlaneRenderComponent::GetTileInfo(const TileList& tileList, int tileIdx)
 {
     assert(tileIdx < (int)tileList.size());
@@ -541,9 +644,7 @@ bool TilePlaneRenderComponent::VDelegateInit(TiXmlElement* pXmlData)
         return false;
     }
 
-    // If anyone knows a better way, tell me
-    //-------------------------------------------------------------------------
-    // Fill plane properties
+    // Dati del piano
     //-------------------------------------------------------------------------
     if (TiXmlElement* node = pPlaneProperties->FirstChildElement("PlaneName"))
     {
@@ -596,7 +697,7 @@ bool TilePlaneRenderComponent::VDelegateInit(TiXmlElement* pXmlData)
     m_PlaneProperties.tilesOnAxisX = m_PlaneProperties.planePixelWidth / m_PlaneProperties.tilePixelWidth;
     m_PlaneProperties.tilesOnAxisY = m_PlaneProperties.planePixelHeight / m_PlaneProperties.tilePixelHeight;
 
-    // Filler tile - for the background plane
+    // Casella di riempimento, per il piano di sfondo
 
     WapPal* pPallette = g_pApp->GetCurrentPalette();
     assert(m_PlaneProperties.fillColor >= 0 && m_PlaneProperties.fillColor <= 255);
@@ -611,7 +712,7 @@ bool TilePlaneRenderComponent::VDelegateInit(TiXmlElement* pXmlData)
     assert(m_pFillImage != nullptr);
 
     //-------------------------------------------------------------------------
-    // Fill plane tiles
+    // Mette le caselle del piano
     //-------------------------------------------------------------------------
 
     TiXmlElement* pTileElements = pXmlData->FirstChildElement("Tiles");
@@ -630,11 +731,11 @@ bool TilePlaneRenderComponent::VDelegateInit(TiXmlElement* pXmlData)
     {
         std::string tileFileName(pTileNode->GetText());
 
-        // Temporarily keep track of the tiles stored
+        // Tiene per un momento le caselle gia' messe
         int32 tileId = std::stoi(tileFileName);
         tileList.push_back(tileId);
 
-        // Convert to three digits, e.g. "2" -> "002" or "15" -> "015"
+        // Porta il numero a tre cifre, per esempio "2" -> "002" o "15" -> "015"
         if (tileFileName.length() == 1) 
         { 
             tileFileName = "00" + tileFileName; 
@@ -654,19 +755,20 @@ bool TilePlaneRenderComponent::VDelegateInit(TiXmlElement* pXmlData)
         {
             m_TileImageList.push_back(NULL);
         }
-        else if (m_PlaneProperties.name == "Background") // Use fill color, only aplicable to background
+        else if (m_PlaneProperties.name == "Background") // Colore di riempimento, solo per lo sfondo
         {
             assert(m_pFillImage != nullptr);
 
             m_TileImageList.push_back(m_pFillImage.get());
         }
-        else if (m_PlaneProperties.name == "Front") // Empty image on front plane most likely. First occurance on level 7
+        else if (m_PlaneProperties.name == "Front") // Quasi sempre un'immagine vuota nel piano davanti. Succede dal livello 7
         {
             m_TileImageList.push_back(NULL);
         }
-        else if (m_PlaneProperties.name == "Action") // Fill image ?. First occurance on level 8
+        else if (m_PlaneProperties.name == "Action") // Immagine di riempimento? Succede dal livello 8
         {
-            m_TileImageList.push_back(m_pFillImage.get());
+            // Il colore di fondo va solo sui riquadri "pieni"; quelli senza immagine non si disegnano
+            m_TileImageList.push_back(tileId == (int32)0xEEEEEEEE ? m_pFillImage.get() : NULL);
         }
         else
         {
@@ -679,6 +781,7 @@ bool TilePlaneRenderComponent::VDelegateInit(TiXmlElement* pXmlData)
 
     if (m_PlaneProperties.isMainPlane)
     {
+        g_pApp->GetGameLogic()->SetLevelSize(Point(m_PlaneProperties.planePixelWidth, m_PlaneProperties.planePixelHeight));
         ProcessMainPlaneTiles(tileList);
     }
 
@@ -688,18 +791,28 @@ bool TilePlaneRenderComponent::VDelegateInit(TiXmlElement* pXmlData)
         return false;
     }
 
+    // I piani che si ripetono sono "infiniti". SDL3 (anche tramite sdl2-compat) rifiuta
+    // i rettangoli che arrivano a INT_MAX / 2: con INT32_MAX SDL_HasIntersection direbbe
+    // sempre di no e il piano non si vedrebbe mai.
+    const int wrappedPlaneSize = 1 << 28;
+
+    // Si ripetono anche in negativo, cosi' si vedono pure a sinistra e sopra l'inizio del livello
+    int planeX = 0;
+    int planeY = 0;
     int planeWidth = m_PlaneProperties.planePixelWidth;
     int planeHeight = m_PlaneProperties.planePixelHeight * 2;
     if (m_PlaneProperties.isWrappedX)
     {
-        planeWidth = INT32_MAX;
+        planeX = -wrappedPlaneSize / 2;
+        planeWidth = wrappedPlaneSize;
     }
     if (m_PlaneProperties.isWrappedY)
     {
-        planeHeight = INT32_MAX;
+        planeY = -wrappedPlaneSize / 2;
+        planeHeight = wrappedPlaneSize;
     }
-    
-    m_PositionRect = { 0, 0, planeWidth, planeHeight };
+
+    m_PositionRect = { planeX, planeY, planeWidth, planeHeight };
 
     return true;
 }
@@ -714,7 +827,7 @@ shared_ptr<SceneNode> TilePlaneRenderComponent::VCreateSceneNode()
     shared_ptr<PositionComponent> pPositionComponent = m_pOwner->GetPositionComponent();
     if (!pPositionComponent)
     {
-        // can't render without a transform
+        // senza posizione non si puo' disegnare
         return shared_ptr<SceneNode>();
     }
 
@@ -751,7 +864,7 @@ void TilePlaneRenderComponent::VCreateInheritedXmlElements(TiXmlElement* pBaseEl
 //=================================================================================================
 // [ActorComponent::BaseRenderComponent::ActorRenderComponent::HUDRenderComponent]
 // 
-//      HUDRenderComponent Implementation
+//      HUDRenderComponent
 //
 //=================================================================================================
 
@@ -786,7 +899,7 @@ bool HUDRenderComponent::VDelegateInit(TiXmlElement* pXmlData)
 
 SDL_Rect HUDRenderComponent::VGetPositionRect()
 {
-    // HACK: Always visible
+    // Trucco: sempre visibile
     return { 0, 0, 1000000, 1000000 };
 }
 
@@ -795,7 +908,7 @@ shared_ptr<SceneNode> HUDRenderComponent::VCreateSceneNode()
     shared_ptr<PositionComponent> pPositionComponent = m_pOwner->GetPositionComponent();
     if (!pPositionComponent)
     {
-        // can't render without a transform
+        // senza posizione non si puo' disegnare
         return shared_ptr<SceneNode>();
     }
 

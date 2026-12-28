@@ -1,4 +1,5 @@
 #include "ClawGameLogic.h"
+#include "Engine/GameApp/TestPlayer.h"
 #include "ClawHumanView.h"
 #include "ClawGameApp.h"
 #include "Engine/Events/EventMgr.h"
@@ -15,6 +16,8 @@
 #include "Engine/Actor/Components/PositionComponent.h"
 #include "Engine/Physics/ClawPhysics.h"
 #include "Engine/GameApp/GameSaves.h"
+#include "Engine/GameApp/Players.h"
+#include "Engine/Network/Race.h"
 
 ClawGameLogic::ClawGameLogic()
 {
@@ -46,6 +49,7 @@ bool ClawGameLogic::VLoadGameDelegate(TiXmlElement* pLevelData)
     return true;
 }
 
+// Eventi che riguardano Claw e che qui si ascoltano
 void ClawGameLogic::RegisterAllDelegates()
 {
     IEventMgr* pGlobalEventManager = IEventMgr::Get();
@@ -55,6 +59,7 @@ void ClawGameLogic::RegisterAllDelegates()
     pGlobalEventManager->VAddListener(MakeDelegate(this, &ClawGameLogic::ActorFireDelegate), EventData_Actor_Fire::sk_EventType);
     pGlobalEventManager->VAddListener(MakeDelegate(this, &ClawGameLogic::ActorFireEndedDelegate), EventData_Actor_Fire_Ended::sk_EventType);
     pGlobalEventManager->VAddListener(MakeDelegate(this, &ClawGameLogic::ActorAttackDelegate), EventData_Actor_Attack::sk_EventType);
+    pGlobalEventManager->VAddListener(MakeDelegate(this, &ClawGameLogic::ActorLiftDelegate), EventData_Actor_Lift::sk_EventType);
     pGlobalEventManager->VAddListener(MakeDelegate(this, &ClawGameLogic::NewLifeDelegate), EventData_New_Life::sk_EventType);
     pGlobalEventManager->VAddListener(MakeDelegate(this, &ClawGameLogic::TeleportActorDelegate), EventData_Teleport_Actor::sk_EventType);
     pGlobalEventManager->VAddListener(MakeDelegate(this, &ClawGameLogic::RequestChangeAmmoTypeDelegate), EventData_Request_Change_Ammo_Type::sk_EventType);
@@ -64,6 +69,7 @@ void ClawGameLogic::RegisterAllDelegates()
     pGlobalEventManager->VAddListener(MakeDelegate(this, &ClawGameLogic::UpdatedPowerupStatusDelegate), EventData_Updated_Powerup_Status::sk_EventType);
 }
 
+// Smette di ascoltare gli eventi di RegisterAllDelegates
 void ClawGameLogic::RemoveAllDelegates()
 {
     IEventMgr* pGlobalEventManager = IEventMgr::Get();
@@ -73,6 +79,7 @@ void ClawGameLogic::RemoveAllDelegates()
     pGlobalEventManager->VRemoveListener(MakeDelegate(this, &ClawGameLogic::ActorFireDelegate), EventData_Actor_Fire::sk_EventType);
     pGlobalEventManager->VRemoveListener(MakeDelegate(this, &ClawGameLogic::ActorFireEndedDelegate), EventData_Actor_Fire_Ended::sk_EventType);
     pGlobalEventManager->VRemoveListener(MakeDelegate(this, &ClawGameLogic::ActorAttackDelegate), EventData_Actor_Attack::sk_EventType);
+    pGlobalEventManager->VRemoveListener(MakeDelegate(this, &ClawGameLogic::ActorLiftDelegate), EventData_Actor_Lift::sk_EventType);
     pGlobalEventManager->VRemoveListener(MakeDelegate(this, &ClawGameLogic::NewLifeDelegate), EventData_New_Life::sk_EventType);
     pGlobalEventManager->VRemoveListener(MakeDelegate(this, &ClawGameLogic::TeleportActorDelegate), EventData_Teleport_Actor::sk_EventType);
     pGlobalEventManager->VRemoveListener(MakeDelegate(this, &ClawGameLogic::RequestChangeAmmoTypeDelegate), EventData_Request_Change_Ammo_Type::sk_EventType);
@@ -83,7 +90,7 @@ void ClawGameLogic::RemoveAllDelegates()
 }
 
 //=====================================================================================================================
-// Claw game specific delegates
+// Risposte agli eventi propri di Claw
 //=====================================================================================================================
 
 void ClawGameLogic::PlayerActorAssignmentDelegate(IEventDataPtr pEventData)
@@ -103,6 +110,7 @@ void ClawGameLogic::PlayerActorAssignmentDelegate(IEventDataPtr pEventData)
     LOG_ERROR("Could not find HumanView to attach actor to!");
 }
 
+// Claw comincia a camminare o cambia velocita'
 void ClawGameLogic::ControlledActorStartMoveDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Actor_Start_Move> pCastEventData = static_pointer_cast<EventData_Actor_Start_Move>(pEventData);
@@ -122,6 +130,7 @@ void ClawGameLogic::ControlledActorStartMoveDelegate(IEventDataPtr pEventData)
     pPhysicsComponent->SetCurrentSpeed(pCastEventData->GetMove());
 }
 
+// Claw si attacca alla scala e sale o scende
 void ClawGameLogic::ControlledActorStartClimbDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Start_Climb> pCastEventData = static_pointer_cast<EventData_Start_Climb>(pEventData);
@@ -141,6 +150,7 @@ void ClawGameLogic::ControlledActorStartClimbDelegate(IEventDataPtr pEventData)
     pPhysicsComponent->RequestClimb(pCastEventData->GetClimbMovement());
 }
 
+// Claw spara
 void ClawGameLogic::ActorFireDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Actor_Fire> pCastEventData = static_pointer_cast<EventData_Actor_Fire>(pEventData);
@@ -161,6 +171,7 @@ void ClawGameLogic::ActorFireDelegate(IEventDataPtr pEventData)
     pControllableComponent->OnFire(true);
 }
 
+// Claw ha smesso di sparare
 void ClawGameLogic::ActorFireEndedDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Actor_Fire_Ended> pCastEventData = static_pointer_cast<EventData_Actor_Fire_Ended>(pEventData);
@@ -182,6 +193,7 @@ void ClawGameLogic::ActorFireEndedDelegate(IEventDataPtr pEventData)
 }
 
 
+// Claw colpisce con la spada o con i pugni
 void ClawGameLogic::ActorAttackDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Actor_Attack> pCastEventData = static_pointer_cast<EventData_Actor_Attack>(pEventData);
@@ -201,6 +213,27 @@ void ClawGameLogic::ActorAttackDelegate(IEventDataPtr pEventData)
     pControllableComponent->OnAttack();
 }
 
+// Claw solleva un oggetto, o tira quello che ha in mano
+void ClawGameLogic::ActorLiftDelegate(IEventDataPtr pEventData)
+{
+    shared_ptr<EventData_Actor_Lift> pCastEventData = static_pointer_cast<EventData_Actor_Lift>(pEventData);
+
+    StrongActorPtr pActor = MakeStrongPtr(VGetActor(pCastEventData->GetActorId()));
+    if (!pActor)
+    {
+        return;
+    }
+
+    shared_ptr<ClawControllableComponent> pControllableComponent =
+        MakeStrongPtr(pActor->GetComponent<ClawControllableComponent>(ClawControllableComponent::g_Name));
+    if (!pControllableComponent)
+    {
+        return;
+    }
+    pControllableComponent->OnLift();
+}
+
+// Aggiunge vite a Claw
 void ClawGameLogic::NewLifeDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_New_Life> pCastEventData = static_pointer_cast<EventData_New_Life>(pEventData);
@@ -222,6 +255,7 @@ void ClawGameLogic::NewLifeDelegate(IEventDataPtr pEventData)
     
 }
 
+// Sposta di colpo un attore in un altro punto
 void ClawGameLogic::TeleportActorDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Teleport_Actor> pCastEventData = static_pointer_cast<EventData_Teleport_Actor>(pEventData);
@@ -238,6 +272,7 @@ void ClawGameLogic::TeleportActorDelegate(IEventDataPtr pEventData)
     pActor->GetPositionComponent()->SetPosition(pCastEventData->GetDestination());
 }
 
+// Passa all'arma successiva
 void ClawGameLogic::RequestChangeAmmoTypeDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Request_Change_Ammo_Type> pCastEventData = static_pointer_cast<EventData_Request_Change_Ammo_Type>(pEventData);
@@ -257,11 +292,13 @@ void ClawGameLogic::RequestChangeAmmoTypeDelegate(IEventDataPtr pEventData)
 
     AmmoType newAmmoType = AmmoType((pAmmoComponent->GetActiveAmmoType() + 1) % AmmoType_Max);
     pAmmoComponent->SetActiveAmmo(newAmmoType);
+    Util::PlaySimpleSound("/GAME/SOUNDS/CLICK.WAV");
 
     shared_ptr<EventData_Updated_Ammo_Type> pEvent(new EventData_Updated_Ammo_Type(pCastEventData->GetActorId(), newAmmoType));
     IEventMgr::Get()->VTriggerEvent(pEvent);
 }
 
+// Cambia punteggio, salute, vite o munizioni di un attore
 void ClawGameLogic::ModifyActorStatDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Modify_Player_Stat> pCastEventData = static_pointer_cast<EventData_Modify_Player_Stat>(pEventData);
@@ -368,6 +405,8 @@ void ClawGameLogic::ModifyActorStatDelegate(IEventDataPtr pEventData)
     }
 }
 
+// Claw ha toccato una bandiera: da ora riparte da qui. Se e' un punto di salvataggio salva la partita.
+// Nei livelli personalizzati e nelle gare non si salva
 void ClawGameLogic::CheckpointReachedDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Checkpoint_Reached> pCastEventData = static_pointer_cast<EventData_Checkpoint_Reached>(pEventData);
@@ -380,7 +419,7 @@ void ClawGameLogic::CheckpointReachedDelegate(IEventDataPtr pEventData)
 
     m_CurrentSpawnPosition = pCastEventData->GetSpawnPoint();
 
-    if (pCastEventData->IsSaveCheckpoint())
+    if (pCastEventData->IsSaveCheckpoint() && !m_pCurrentLevel->IsCustom() && !Race::Get().IsRacing())
     {
         CheckpointSave checkpointSave;
         
@@ -403,14 +442,7 @@ void ClawGameLogic::CheckpointReachedDelegate(IEventDataPtr pEventData)
 
         m_pGameSaveMgr->AddCheckpointSave(m_pCurrentLevel->GetLevelNumber(), checkpointSave);
 
-        // If not in testing mode
-        if (m_pGameSaveMgr->IsSaveSupported() && !g_pApp->GetGlobalOptions()->loadAllLevelSaves)
-        {
-            TiXmlDocument saveGamesDoc;
-            saveGamesDoc.LinkEndChild(m_pGameSaveMgr->ToXml());
-            std::string savesFilePath = g_pApp->GetGameConfig()->userDirectory + g_pApp->GetGameConfig()->savesFile;
-            saveGamesDoc.SaveFile(savesFilePath.c_str());
-        }
+        Players::SaveProgress();
     }
 }
 
@@ -425,11 +457,15 @@ void ClawGameLogic::ClawDiedDelegate(IEventDataPtr pEventData)
     }
 
     IEventMgr* pEventMgr = IEventMgr::Get();
-    pEventMgr->VTriggerEvent(IEventDataPtr(new EventData_Modify_Player_Stat(pCastEventData->GetActorId(), PlayerStat_Lives, -1, true)));
+    // In gara le vite non finiscono mai
+    if (!Race::Get().IsRacing())
+    {
+        pEventMgr->VTriggerEvent(IEventDataPtr(new EventData_Modify_Player_Stat(pCastEventData->GetActorId(), PlayerStat_Lives, -1, true)));
+    }
 
     pEventMgr->VQueueEvent(IEventDataPtr(new EventData_Modify_Player_Stat(pCastEventData->GetActorId(), PlayerStat_Health, 1000, true)));
 
-    // Clamp Claw to the floor when spawning him
+    // Quando nasce, Claw va appoggiato al pavimento
     Point spawnPoint = m_CurrentSpawnPosition;
     Point toPoint = spawnPoint + Point(0, 300);
     RaycastResult raycastDown = m_pPhysics->VRayCast(spawnPoint, toPoint, (CollisionFlag_Solid | CollisionFlag_Ground | CollisionFlag_All));
@@ -456,7 +492,7 @@ void ClawGameLogic::UpdatedPowerupStatusDelegate(IEventDataPtr pEventData)
         return;
     }
 
-    // Clear all existing effects
+    // Toglie gli effetti che ci sono gia'
     shared_ptr<PhysicsComponent> pPhysicsComponent = pActor->GetPhysicsComponent();
     shared_ptr<ActorRenderComponent> pARC =
         MakeStrongPtr(pActor->GetComponent<ActorRenderComponent>());
@@ -465,12 +501,12 @@ void ClawGameLogic::UpdatedPowerupStatusDelegate(IEventDataPtr pEventData)
     
     if (pPhysicsComponent)
     {
-        // Clear Catnip
+        // Toglie l'erba gatta
         pPhysicsComponent->SetMaxJumpHeight((int)g_pApp->GetGlobalOptions()->maxJumpHeight);
     }
     if (pARC)
     {
-        // Clear invisibility
+        // Toglie l'invisibilita'
         pARC->SetAlpha(255);
         m_pPhysics->VChangeCollisionFlag(
             pCastEventData->GetActorId(),
@@ -479,12 +515,12 @@ void ClawGameLogic::UpdatedPowerupStatusDelegate(IEventDataPtr pEventData)
     }
     if (pHealthComponent)
     {
-        // Clear invulnerability
+        // Toglie l'invulnerabilita'
         pHealthComponent->SetInvulnerable(false);
         pARC->SetColorMod(COLOR_WHITE);
     }
 
-    // Apply new effect if applicable
+    // Mette l'effetto nuovo, se serve
     if (pCastEventData->GetPowerupType() == PowerupType_Catnip)
     {
         assert(pPhysicsComponent);

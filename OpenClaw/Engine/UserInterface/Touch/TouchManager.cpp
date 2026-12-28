@@ -2,6 +2,7 @@
 #include <cassert>
 #include "TouchManager.h"
 
+// Un passo di tutti i riconoscitori
 void TouchManager::Update() {
     for (auto &recognizer : m_Recognizers) {
         recognizer->VOnUpdate();
@@ -21,6 +22,7 @@ void TouchManager::Update() {
     }
 }
 
+// Prende il prossimo gesto, falso se non ce ne sono
 bool TouchManager::PollEvent(Touch_Event *evt) {
     if (m_EventQueue.empty() || !evt) {
         return false;
@@ -30,6 +32,7 @@ bool TouchManager::PollEvent(Touch_Event *evt) {
     return true;
 }
 
+// Un riconoscitore ha capito il gesto: gli altri lasciano stare quel dito
 void TouchManager::DetachAllExcept(SDL_FingerID fingerId, AbstractRecognizer *except) {
     auto it = m_AttachedRecognizers.find(fingerId);
     if (it != m_AttachedRecognizers.end()) {
@@ -52,6 +55,7 @@ void TouchManager::QueueEvent(const Touch_Event &evt) {
     m_EventQueue.push_back(evt);
 }
 
+// Un dito tocca lo schermo: chiede a tutti i riconoscitori se gli interessa
 void TouchManager::OnFingerDown(const SDL_TouchFingerEvent &evt) {
     std::vector<AbstractRecognizer*> attached;
     bool stop = false;
@@ -131,16 +135,17 @@ void TouchManager::OnFingerUpOrMotion(const SDL_TouchFingerEvent &evt, bool isUp
                     break;
             }
         }
-        // Little hack.
-        // I didn't test Android but Emscripten use finger index as finger id.
-        // Fast double tap may erase events in recognizers because fingers will have the same finger id.
-        // So we has to process attached recognizers before FINGERDOWN event with the same finger id.
+        // Piccolo trucco.
+        // Nel browser il numero del dito e' la sua posizione nell'elenco (su Android non e' provato),
+        // quindi due tocchi veloci hanno lo stesso numero e il primo andrebbe perso.
+        // Percio' prima di un nuovo FINGERDOWN si finisce il lavoro su quello vecchio.
         if (isUp) {
             ProcessAttachedRecognizers(it->first, it->second);
         }
     }
 }
 
+// Aggiunge dei riconoscitori. Quelli piu' in alto rispondono per primi
 void TouchManager::AddRecognizers(const std::vector<std::shared_ptr<AbstractRecognizer>> &recognizer) {
     if (!recognizer.empty()) {
         m_Recognizers.reserve(m_Recognizers.size() + recognizer.size());
@@ -158,7 +163,7 @@ void TouchManager::RemoveRecognizer(int id) {
                      return recognizer->GetId() == id;
                  });
     if (item != m_Recognizers.end()) {
-        // Remove recognizer pointers in m_AttachedRecognizers
+        // Toglie i riconoscitori da m_AttachedRecognizers
         for (auto attachedRecognizersIt = m_AttachedRecognizers.begin(); attachedRecognizersIt != m_AttachedRecognizers.end();) {
             std::vector<AbstractRecognizer*> &recognizers = attachedRecognizersIt->second;
             for (auto pRecognizerIt = recognizers.begin(); pRecognizerIt != recognizers.end();) {
@@ -188,13 +193,13 @@ void TouchManager::ProcessAttachedRecognizers(SDL_FingerID fingerId,
                                               std::vector<AbstractRecognizer *> &attachedRecognizers) {
     bool isFirst = true;
 
-    // recognizers are ordered by zIndex. If first is ready then take it
+    // i riconoscitori sono in ordine di zIndex: se il primo e' pronto si prende quello
     for (auto it = attachedRecognizers.begin(); it != attachedRecognizers.end();) {
         AbstractRecognizer *recognizer = *it;
         if (recognizer) {
             RecognizerState state = recognizer->VGetState(fingerId);
             if (state == RecognizerState::EventReady && isFirst) {
-                // The first recognizer is ready. Take events, detach other recognizers.
+                // Il primo e' pronto: prende i suoi eventi e stacca gli altri.
                 while (state == RecognizerState::EventReady) {
                     QueueEvent(recognizer->VGetEvent(fingerId));
                     state = recognizer->VGetState(fingerId);
@@ -210,31 +215,31 @@ void TouchManager::ProcessAttachedRecognizers(SDL_FingerID fingerId,
             switch (state) {
                 case RecognizerState::EventReady:
                     assert(!isFirst && "Unknown error !");
-                    // It is not the first recognizer.
-                    // Waiting recognizers with greater zIndex
+                    // Non e' il primo:
+                    // aspetta quelli con zIndex piu' alto
                     ++it;
                     break;
                 case RecognizerState::DoNothing:
                 case RecognizerState::Failed:
                 case RecognizerState::Done:
                     if (state == RecognizerState::Done && isFirst) {
-                        // Event is end. Detach all
+                        // L'evento e' finito: li stacca tutti
                         DetachAllExcept(fingerId, nullptr);
                         return;
                     }
-                    // Detach only this recognizer
+                    // Stacca solo questo
                     recognizer->VFingerDetached(fingerId);
                     it = attachedRecognizers.erase(it);
                     break;
                 case RecognizerState::Hold:
-                    // Detach another recognizers
+                    // Stacca gli altri
                     if (attachedRecognizers.size() != 1) {
                         DetachAllExcept(fingerId, recognizer);
                     }
                     return;
                 case RecognizerState::Recognizing:
-                    // Wait for a recognizer.
-                    // Next will not be the first.
+                    // Aspetta un riconoscitore:
+                    // quelli dopo non saranno i primi.
                     isFirst = false;
                     ++it;
                     break;

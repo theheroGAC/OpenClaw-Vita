@@ -9,12 +9,14 @@
 
 //=====================================================================================================================
 //
-// FollowableComponent Implementation
+// FollowableComponent
 //
 //=====================================================================================================================
 
 const char* FollowableComponent::g_Name = "FollowableComponent";
+FollowableComponent* FollowableComponent::s_pSpeakingEnemy = NULL;
 
+// L'immagine si crea dopo, in VPostInit
 FollowableComponent::FollowableComponent() :
     m_pPositionComponent(NULL),
     m_pTargetPositionComponent(NULL),
@@ -25,10 +27,15 @@ FollowableComponent::FollowableComponent() :
 
 FollowableComponent::~FollowableComponent()
 {
+    if (s_pSpeakingEnemy == this)
+    {
+        s_pSpeakingEnemy = NULL;
+    }
     shared_ptr<EventData_Destroy_Actor> pEvent(new EventData_Destroy_Actor(m_pFollowingActor->GetGUID()));
     IEventMgr::Get()->VQueueEvent(pEvent);
 }
 
+// Legge quale immagine segue l'attore e a che distanza
 bool FollowableComponent::VInit(TiXmlElement* pData)
 {
     assert(pData);
@@ -45,13 +52,15 @@ bool FollowableComponent::VInit(TiXmlElement* pData)
     return true;
 }
 
+// Crea l'immagine che segue l'attore
 void FollowableComponent::VPostInit()
 {
     m_pPositionComponent = m_pOwner->GetPositionComponent().get();
 
     Point ownerPos = m_pPositionComponent->GetPosition();
     m_pFollowingActor = ActorTemplates::CreateRenderedActor(
-        Point(ownerPos.x + m_Offset.x, ownerPos.y + m_Offset.y), m_ImageSet, m_AnimationPath, zIndexes::FollowableComponent).get();
+        Point(ownerPos.x + m_Offset.x, ownerPos.y + m_Offset.y), m_ImageSet, m_AnimationPath,
+        (zIndexes)(ActorRenderComponent::GetDepthOf(m_pOwner) + 1)).get();
     assert(m_pFollowingActor != NULL);
 
     m_pTargetPositionComponent = m_pFollowingActor->GetPositionComponent().get();
@@ -67,15 +76,17 @@ void FollowableComponent::VPostInit()
 
 TiXmlElement* FollowableComponent::VGenerateXml()
 {
-    // TODO: Implement
+    // TODO: da scrivere
     return NULL;
 }
 
+// Tiene l'immagine attaccata all'attore finche' dura
 void FollowableComponent::VUpdate(uint32 msDiff)
 {
     if (m_CurrentMsDuration < m_MsDuration)
     {
         m_CurrentMsDuration += msDiff;
+        m_pTargetRenderComponent->SetZCoord(ActorRenderComponent::GetDepthOf(m_pOwner) + 1);
 
         Point ownerPos = m_pPositionComponent->GetPosition();
         m_pTargetPositionComponent->SetPosition(ownerPos.x + m_Offset.x, ownerPos.y + m_Offset.y);
@@ -90,6 +101,7 @@ void FollowableComponent::VUpdate(uint32 msDiff)
     }
 }
 
+// Mostra l'immagine per il tempo dato
 void FollowableComponent::Activate(int msDuration)
 {
     if (msDuration > 0)
@@ -104,8 +116,13 @@ void FollowableComponent::Activate(int msDuration)
     }
 }
 
+// Nasconde l'immagine
 void FollowableComponent::Deactivate()
 {
+    if (s_pSpeakingEnemy == this)
+    {
+        s_pSpeakingEnemy = NULL;
+    }
     m_MsDuration = -1;
     m_CurrentMsDuration = 0;
     m_pTargetRenderComponent->SetVisible(false);

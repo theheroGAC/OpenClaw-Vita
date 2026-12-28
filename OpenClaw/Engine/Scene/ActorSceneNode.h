@@ -4,6 +4,7 @@
 #include "../SharedDefines.h"
 #include "../Scene/SceneNodes.h"
 
+// Disegna un attore
 class SDL2ActorSceneNode : public SceneNode
 {
 public:
@@ -15,7 +16,7 @@ public:
 
     virtual ~SDL2ActorSceneNode();
 
-    // Interface overrides
+    // Funzioni riscritte
     virtual void VRender(Scene* pScene);
 
 protected:

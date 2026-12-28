@@ -1,7 +1,9 @@
 #include "PositionComponent.h"
+#include "../Actor.h"
 
 const char* PositionComponent::g_Name = "PositionComponent";
 
+// Legge la posizione
 bool PositionComponent::VInit(TiXmlElement* data)
 {
     assert(data != NULL);
@@ -20,6 +22,7 @@ bool PositionComponent::VInit(TiXmlElement* data)
     return true;
 }
 
+// Riscrive la posizione nell'XML
 TiXmlElement* PositionComponent::VGenerateXml()
 {
     TiXmlElement* baseElement = new TiXmlElement(VGetName());
@@ -30,4 +33,16 @@ TiXmlElement* PositionComponent::VGenerateXml()
     baseElement->LinkEndChild(positionElement);
 
     return baseElement;
+}
+
+std::vector<uint32>& PositionComponent::GetMovedSleepers()
+{
+    static std::vector<uint32> s_MovedSleepers;
+    return s_MovedSleepers;
+}
+
+void PositionComponent::ReportMovedSleeper()
+{
+    m_bWatched = false;
+    GetMovedSleepers().push_back(m_pOwner->GetGUID());
 }

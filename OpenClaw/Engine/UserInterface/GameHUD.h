@@ -15,6 +15,7 @@ typedef std::map<std::string, shared_ptr<SDL2HUDSceneNode>> HUDElementsMap;
 
 class Image;
 class CameraNode;
+// La barra in alto: punti, salute, munizioni, vite, orologio
 class ScreenElementHUD : public IScreenElement
 {
 public:
@@ -52,9 +53,18 @@ private:
     void BossHealthChangedDelegate(IEventDataPtr pEvent);
     void BossFightEndedDelegate(IEventDataPtr pEvent);
 
-    void UpdateCameraPosition();
+    void UpdateInfoLine();
+    void RenderMonolith();
 
     bool m_IsVisible;
+    // Le dieci cifre di ogni serie: caricarle per nome a ogni punto guadagnato costava 3 millesimi sulla Vita
+    struct Digits
+    {
+        shared_ptr<Image> images[10];
+    };
+    std::map<std::string, Digits> m_Digits;
+    void SetImageText(uint32 newValue, uint32 divider, shared_ptr<Image>* pField, uint32 fieldSize, const char* pResourcePrefix, int oneOffset = 0);
+
     shared_ptr<Image> m_ScoreNumbers[SCORE_NUMBERS_COUNT];
     shared_ptr<Image> m_HealthNumbers[HEALTH_NUMBERS_COUNT];
     shared_ptr<Image> m_AmmoNumbers[AMMO_NUMBERS_COUNT];
@@ -66,7 +76,8 @@ private:
 
     HUDElementsMap m_HUDElementsMap;
 
-    SDL_Texture* m_pFPSTexture;
+    uint32 m_Fps;
+    std::string m_InfoText;
     SDL_Texture* m_pPositionTexture;
     SDL_Texture* m_pBossBarTexture;
 };

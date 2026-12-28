@@ -8,6 +8,7 @@
 #include <Box2D/Box2D.h>
 
 class PositionComponent;
+// Ascensore che va avanti e indietro, portando chi ci sta sopra
 class KinematicComponent : public ActorComponent
 {
 public:
@@ -36,11 +37,27 @@ public:
     void ClawDiedDelegate(IEventDataPtr pEventData);
 
 private:
-    // XML Data
+    // Dati letti dall'XML
     ElevatorDef m_Properties;
 
-    // Internal state
+    // Stato interno
     Point m_Speed;
+
+    // Ascensori semplici: vanno e vengono seguendo l'orologio del livello
+    double GetClockPosition(double minPos, double maxPos, double speed, double start, bool bBackwards, double& speedNow);
+    void MoveByClock();
+    bool m_bFollowsClock;
+
+    // Quelli a comando avanzano a punti interi ogni 16 millesimi
+    Point m_Place;
+    Point m_Step;
+    uint32 m_StepTime = 0;
+    int m_StartDelay = 0;
+    void Advance(bool bMoving, uint32 msDiff);
+    void ChooseDirection();
+    // Gli altri: vanno verso il massimo o verso il minimo
+    bool m_bToMax;
+    bool m_bStartsToMax;
 
     bool m_bIsTriggered;
     bool m_bIsDone;
@@ -49,10 +66,8 @@ private:
     Point m_LastPosition;
 
     Point m_CurrentSpeed;
-    Point m_LastSpeed;
-    Point m_InitialSpeed;
 
-    // This is to get aroung Box2D's imperfections
+    // Per aggirare un'imprecisione di Box2D
     bool m_bCheckCarriedBodies;
     int m_TimeSinceLastCarriedBodiesCheck;
 

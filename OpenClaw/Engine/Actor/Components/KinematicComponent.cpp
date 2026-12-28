@@ -6,6 +6,7 @@
 #include "RenderComponent.h"
 #include "PositionComponent.h"
 #include "PhysicsComponent.h"
+#include "PlatformMotion.h"
 #include "../../Physics/ClawPhysics.h"
 
 #include "../../Events/EventMgr.h"
@@ -15,6 +16,9 @@ const char* KinematicComponent::g_Name = "KinematicComponent";
 
 KinematicComponent::KinematicComponent()
     :
+    m_bFollowsClock(false),
+    m_bToMax(false),
+    m_bStartsToMax(false),
     m_bIsTriggered(false),
     m_bIsDone(false),
     m_bCheckCarriedBodies(false),
@@ -27,6 +31,8 @@ KinematicComponent::~KinematicComponent()
 {
     IEventMgr::Get()->VRemoveListener(MakeDelegate(this, &KinematicComponent::ClawDiedDelegate), EventData_Claw_Died::sk_EventType);
 }
+
+static const uint32 STEP_TIME = 16;
 
 bool KinematicComponent::VInit(TiXmlElement* pData)
 {
@@ -47,12 +53,18 @@ bool KinematicComponent::VInit(TiXmlElement* pData)
     ParseValueFromXmlElem(&m_Properties.hasStopBehaviour, pData->FirstChildElement("HasStopBehaviour"));
     ParseValueFromXmlElem(&m_Properties.hasOneWayBehaviour, pData->FirstChildElement("HasOneWayBehaviour"));
 
-    double platformSpeedModifier = g_pApp->GetGlobalOptions()->platformSpeedModifier;
-    m_Speed = Point(m_Properties.speed.x * platformSpeedModifier, m_Properties.speed.y * platformSpeedModifier);
+    ParseValueFromXmlElem(&m_Properties.direction, pData->FirstChildElement("Direction"));
+
+    // Da punti al secondo a metri al secondo
+    m_Speed = Point(m_Properties.speed.x / METERS_TO_PIXELS, m_Properties.speed.y / METERS_TO_PIXELS);
+
+    // La parte dopo la virgola si perde a ogni passo: 200 punti al secondo diventano 3 punti a passo, cioe' 187
+    m_Step = Point(floor(m_Properties.speed.x * STEP_TIME / 1000.0), floor(m_Properties.speed.y * STEP_TIME / 1000.0));
 
     return true;
 }
 
+// Ricorda da dove parte
 void KinematicComponent::VPostInit()
 {
     shared_ptr<PositionComponent> pPositionComponent = m_pOwner->GetPositionComponent();
@@ -62,29 +74,15 @@ void KinematicComponent::VPostInit()
 
     m_InitialPosition = m_pPositionComponent->GetPosition();
     m_LastPosition = m_pPositionComponent->GetPosition();
-    m_CurrentSpeed = m_Speed;
+    m_CurrentSpeed = Point(0, 0);
+    m_Place = m_InitialPosition;
 
-    if (m_Properties.hasTriggerBehaviour || m_Properties.hasStartBehaviour)
-    {
-        m_CurrentSpeed = Point(0, 0);
+    m_bFollowsClock = !m_Properties.hasTriggerBehaviour && !m_Properties.hasStartBehaviour &&
+        !m_Properties.hasStopBehaviour && !m_Properties.hasOneWayBehaviour;
 
-        // Precalculate initial speed
-        Point positionDelta = m_Properties.maxPosition - m_Properties.minPosition;
-        Point middlePositionDelta(positionDelta.x / 2.0, positionDelta.y / 2.0);
-        Point middleTrajectoryPosition = m_Properties.minPosition + middlePositionDelta;
-
-        m_LastSpeed = m_Speed;
-        if (m_pPositionComponent->GetPosition().GetX() > middleTrajectoryPosition.x)
-        {
-            m_LastSpeed.SetX(m_Speed.x * -1.0);
-        }
-        if (m_pPositionComponent->GetPosition().GetY() > middleTrajectoryPosition.y)
-        {
-            m_LastSpeed.SetY(m_Speed.y * -1.0);
-        }
-
-        m_InitialSpeed = m_LastSpeed;
-    }
+    const int direction = m_Properties.direction;
+    m_bStartsToMax = direction == 6 || direction == 2 || direction == 3;
+    m_bToMax = m_bStartsToMax;
 }
 
 TiXmlElement* KinematicComponent::VGenerateXml()
@@ -96,62 +94,64 @@ TiXmlElement* KinematicComponent::VGenerateXml()
     return baseElement;
 }
 
+// Dove si trova l'ascensore a questo punto del livello.
+// Va avanti e indietro sempre con lo stesso ritmo, anche quando non si vede
+double KinematicComponent::GetClockPosition(double minPos, double maxPos, double speed, double start, bool bBackwards, double& speedNow)
+{
+    const double range = maxPos - minPos + 1.0;
+    speedNow = 0.0;
+    if (range < 2.0 || speed <= 0.0)
+    {
+        return start;
+    }
+
+    double offset = (std::min)((std::max)(start - minPos, 0.0), range);
+    if (bBackwards)
+    {
+        offset += range;
+    }
+    const double now = g_pApp->GetGameLogic()->GetLevelTime() / 1000.0;
+    const double travelled = fmod(offset + now * speed, range * 2.0);
+    if (travelled > range)
+    {
+        speedNow = -speed / METERS_TO_PIXELS;
+        return maxPos - travelled + range;
+    }
+    speedNow = speed / METERS_TO_PIXELS;
+    return minPos + travelled;
+}
+
+// Porta l'ascensore dove deve essere adesso
+void KinematicComponent::MoveByClock()
+{
+    const int direction = m_Properties.direction;
+    const bool bLeft = direction == 7 || direction == 4 || direction == 1;
+    const bool bUp = direction == 7 || direction == 8 || direction == 9;
+
+    Point speed;
+    Point target;
+    target.x = GetClockPosition(m_Properties.minPosition.x, m_Properties.maxPosition.x, m_Properties.speed.x, m_InitialPosition.x, bLeft, speed.x);
+    target.y = GetClockPosition(m_Properties.minPosition.y, m_Properties.maxPosition.y, m_Properties.speed.y, m_InitialPosition.y, bUp, speed.y);
+    m_CurrentSpeed = speed;
+    FollowTarget(m_pPhysics.get(), m_pOwner.get(), target, speed);
+}
+
 void KinematicComponent::VUpdate(uint32 msDiff)
 {
+    if (m_bFollowsClock)
+    {
+        MoveByClock();
+        return;
+    }
+
     if (m_bIsDone)
     {
+        Advance(false, msDiff);
         return;
     }
 
-    bool directionChanged = false;
-    if (fabs(m_Speed.x) > DBL_EPSILON)
-    {
-        if ((m_CurrentSpeed.x < -1.0 * DBL_EPSILON) && m_pPositionComponent->GetX() < m_Properties.minPosition.x)
-        {
-            m_CurrentSpeed.SetX(m_CurrentSpeed.x * -1.0);
-            directionChanged = true;
-        }
-        else if ((m_CurrentSpeed.x > DBL_EPSILON) && m_pPositionComponent->GetX() > m_Properties.maxPosition.x)
-        {
-            m_CurrentSpeed.SetX(m_CurrentSpeed.x * -1.0);
-            directionChanged = true;
-        }
-    }
-
-    if (fabs(m_Speed.y) > DBL_EPSILON)
-    {
-        if (directionChanged)
-        {
-            m_CurrentSpeed = Point(m_CurrentSpeed.x, m_CurrentSpeed.y * -1.0);
-        }
-        else if ((m_CurrentSpeed.y < -1.0 * DBL_EPSILON) && m_pPositionComponent->GetY() < m_Properties.minPosition.y)
-        {
-            m_CurrentSpeed = Point(m_CurrentSpeed.x, m_CurrentSpeed.y * -1.0);
-            directionChanged = true;
-        }
-        else if ((m_CurrentSpeed.y > DBL_EPSILON) && m_pPositionComponent->GetY() > m_Properties.maxPosition.y)
-        {
-            m_CurrentSpeed = Point(m_CurrentSpeed.x, m_CurrentSpeed.y * -1.0);
-            directionChanged = true;
-        }
-    }
-
-    if (!m_CurrentSpeed.IsZeroXY())
-    {
-        m_LastSpeed = m_CurrentSpeed;
-    }
-
-    if (m_Properties.hasOneWayBehaviour && directionChanged)
-    {
-        m_bIsDone = true;
-        Point zeroSpeed(0, 0);
-        m_pPhysics->VSetLinearSpeedEx(m_pOwner->GetGUID(), zeroSpeed);
-        return;
-    }
-
-    // This is to get aroung Box2D's imperfections
-    // When elevator is going down and Claw stands on it, he gets continuously removed and added making elevator 
-    // go slow
+    // Per aggirare un'imprecisione di Box2D: quando l'ascensore scende,
+    // Claw risulta salito e sceso di continuo
     if (m_bCheckCarriedBodies)
     {
         m_TimeSinceLastCarriedBodiesCheck += msDiff;
@@ -159,28 +159,93 @@ void KinematicComponent::VUpdate(uint32 msDiff)
         {
             m_bCheckCarriedBodies = false;
             m_TimeSinceLastCarriedBodiesCheck = 0;
-
-            if (m_Properties.hasStartBehaviour)
-            {
-                if (m_CarriedBodiesList.empty())
-                {
-                    
-                    m_CurrentSpeed = Point(0, 0);
-                }
-                else
-                {
-                    m_CurrentSpeed = m_LastSpeed;
-                }
-            }
         }
     }
 
-    if (m_Properties.hasStartBehaviour)
+    const bool bCarrying = !m_CarriedBodiesList.empty() || m_bCheckCarriedBodies;
+    if ((m_Properties.hasTriggerBehaviour && !m_bIsTriggered) ||
+        (m_Properties.hasStartBehaviour && !bCarrying) ||
+        (m_Properties.hasStopBehaviour && bCarrying))
     {
-        //LOG("Speed: " + m_CurrentSpeed.ToString());
+        Advance(false, msDiff);
+        return;
     }
 
-    m_pPhysics->VSetLinearSpeedEx(m_pOwner->GetGUID(), m_CurrentSpeed);
+    Advance(true, msDiff);
+}
+
+void KinematicComponent::Advance(bool bMoving, uint32 msDiff)
+{
+    if (!bMoving)
+    {
+        m_StartDelay = 2 * STEP_TIME;
+        const Point position = m_pPositionComponent->GetPosition();
+        if (m_CarriedBodiesList.empty() && (fabs(position.x - m_Place.x) > 0.01 || fabs(position.y - m_Place.y) > 0.01))
+        {
+            m_pPhysics->VSetPosition(m_pOwner->GetGUID(), m_Place);
+            m_pPositionComponent->SetPosition(m_Place);
+        }
+    }
+    else if (m_StartDelay > 0)
+    {
+        // Parte due fotogrammi dopo che Claw ci e' salito
+        m_StartDelay -= msDiff;
+        bMoving = false;
+    }
+
+    m_StepTime = bMoving ? m_StepTime + msDiff : 0;
+    for (; m_StepTime >= STEP_TIME; m_StepTime -= STEP_TIME)
+    {
+        ChooseDirection();
+        m_Place.x += m_CurrentSpeed.x;
+        m_Place.y += m_CurrentSpeed.y;
+    }
+    if (bMoving)
+    {
+        ChooseDirection();
+    }
+    else
+    {
+        m_CurrentSpeed = Point(0, 0);
+    }
+
+    // Da qui in poi la velocita' torna in metri al secondo
+    const Point step = m_CurrentSpeed;
+    const double toSpeed = 1000.0 / STEP_TIME / METERS_TO_PIXELS;
+    const double part = m_StepTime / (double)STEP_TIME;
+    m_CurrentSpeed = Point(step.x * toSpeed, step.y * toSpeed);
+    FollowTarget(m_pPhysics.get(), m_pOwner.get(), Point(m_Place.x + step.x * part, m_Place.y + step.y * part), m_CurrentSpeed);
+}
+
+// Mette in m_CurrentSpeed il prossimo passo, in punti
+void KinematicComponent::ChooseDirection()
+{
+    m_CurrentSpeed = Point(0, 0);
+    if (m_bIsDone)
+    {
+        return;
+    }
+
+    // Cambia verso solo quando e' arrivato sia in orizzontale sia in verticale
+    const Point position = m_Place;
+    for (int i = 0; i < 2; i++)
+    {
+        const Point& end = m_bToMax ? m_Properties.maxPosition : m_Properties.minPosition;
+        const double sign = m_bToMax ? 1.0 : -1.0;
+        m_CurrentSpeed.x = (end.x - position.x) * sign > 0.0 ? m_Step.x * sign : 0.0;
+        m_CurrentSpeed.y = (end.y - position.y) * sign > 0.0 ? m_Step.y * sign : 0.0;
+        if (!m_CurrentSpeed.IsZeroXY())
+        {
+            break;
+        }
+
+        if (m_Properties.hasOneWayBehaviour)
+        {
+            m_bIsDone = true;
+            break;
+        }
+        m_bToMax = !m_bToMax;
+    }
 }
 
 void KinematicComponent::RemoveCarriedBody(b2Body* pBody)
@@ -192,7 +257,7 @@ void KinematicComponent::RemoveCarriedBody(b2Body* pBody)
             if (m_Properties.hasStartBehaviour)
             {
                 //LOG("REMOVING");
-                // TODO: Fix bug with start elevator when it moves in the same direction
+                // TODO: correggere l'ascensore di partenza quando si muove nella stessa direzione
                 //m_Speed = m_CurrentSpeed;
                 //m_CurrentSpeed = Point(0, 0);
                 m_bCheckCarriedBodies = true;
@@ -205,6 +270,7 @@ void KinematicComponent::RemoveCarriedBody(b2Body* pBody)
     }
 }
 
+// Qualcuno e' salito. Alcuni ascensori partono solo ora
 void KinematicComponent::AddCarriedBody(b2Body* pBody)
 {
     if (!m_bIsDone && 
@@ -214,7 +280,6 @@ void KinematicComponent::AddCarriedBody(b2Body* pBody)
         m_bIsTriggered = true;
         m_bCheckCarriedBodies = true;
         m_TimeSinceLastCarriedBodiesCheck = 0;
-        m_CurrentSpeed = m_LastSpeed;
     }
     m_CarriedBodiesList.push_back(pBody);
 }
@@ -230,7 +295,7 @@ void KinematicComponent::OnMoved(Point newPosition)
         return;
     }*/
 
-    // Only necessary if it is moving horizontally and if it carries some bodies with it
+    // Serve solo se si muove in orizzontale e porta qualcuno
     if (/*fabs(m_CurrentSpeed.x) < DBL_EPSILON ||*/ m_CarriedBodiesList.empty())
     {
         m_LastPosition = newPosition;
@@ -257,8 +322,8 @@ void KinematicComponent::OnMoved(Point newPosition)
             
             shared_ptr<PhysicsComponent> pPhysicsComponent = pActor->GetPhysicsComponent();
 
-            // Provide sanity check
-            if (pPhysicsComponent && pPhysicsComponent->GetNumFootContacts() == 0)
+            // Controllo di sicurezza
+            if (pPhysicsComponent && pPhysicsComponent->GetNumFootContacts() == 0 && !pPhysicsComponent->IsSupportedBy(m_pOwner->GetGUID()))
             {
                 RemoveCarriedBody(pCarriedBody);
                 continue;
@@ -290,22 +355,20 @@ void KinematicComponent::OnMoved(Point newPosition)
     m_LastPosition = newPosition;
 }
 
-// After claw dies, set elevators to default position
+// Quando Claw muore gli ascensori tornano al punto di partenza
 void KinematicComponent::ClawDiedDelegate(IEventDataPtr pEventData)
 {
-    if (m_Properties.hasTriggerBehaviour)
+    if (m_bFollowsClock)
     {
-        m_bIsTriggered = false;
-        m_CurrentSpeed = Point(0, 0);
-        
+        m_CarriedBodiesList.clear();
+        return;
     }
-    if (m_Properties.hasStartBehaviour || 
-        m_Properties.hasTriggerBehaviour || 
-        m_Properties.hasStopBehaviour)
-    {
-        m_CurrentSpeed = Point(0.0, 0.0);
-        m_LastSpeed = m_InitialSpeed;
-    }
+
+    m_bIsTriggered = false;
+    m_Place = m_InitialPosition;
+    m_StepTime = 0;
+    m_bToMax = m_bStartsToMax;
+    m_CurrentSpeed = Point(0.0, 0.0);
 
     m_CarriedBodiesList.clear();
     m_bCheckCarriedBodies = false;

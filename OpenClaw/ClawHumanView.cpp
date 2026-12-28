@@ -2,6 +2,7 @@
 #include "ClawGameLogic.h"
 #include "ActorController.h"
 #include "Engine/UserInterface/GameHUD.h"
+#include "Engine/UserInterface/RaceView.h"
 #include "Engine/Resource/Loaders/XmlLoader.h"
 
 //---------------------------------------------------------------------------------------------------------------------
@@ -38,16 +39,20 @@ bool ClawHumanView::VOnEvent(SDL_Event& event)
         return true;
     }
     
-    // Handle game specific events
+    // Eventi propri di questo gioco
     return false;
 }
 
 void ClawHumanView::VOnUpdate(uint32 msDiff)
 {
-    // Update engine, then game specific stuff
+    // Prima il motore, poi le cose proprie del gioco
     HumanView::VOnUpdate(msDiff);
+}
 
-    // Actor controller has higher priority
+// Prima che i personaggi si muovano, cosi' un tasto vale nello stesso fotogramma
+void ClawHumanView::VReadControls(uint32 msDiff)
+{
+    // I comandi del personaggio hanno la precedenza
     if (m_pActorController)
     {
         m_pActorController->OnUpdate(msDiff);
@@ -88,6 +93,7 @@ void ClawHumanView::VSetControlledActor(uint32 actorId)
     m_pCamera->SetTarget(m_pControlledActor);
 }
 
+// Prepara barra in alto e menu di pausa del livello
 bool ClawHumanView::VLoadGameDelegate(TiXmlElement* pLevelXmlElem, LevelData* pLevelData)
 {
     if (!HumanView::VLoadGameDelegate(pLevelXmlElem, pLevelData))
@@ -111,6 +117,8 @@ bool ClawHumanView::VLoadGameDelegate(TiXmlElement* pLevelXmlElem, LevelData* pL
         return false;
     }
 
+    RaceView::OnLevelCreated(m_pScene.get());
+
     m_ScreenElements.push_back(m_pHUD);
     m_ScreenElements.push_back(m_pIngameMenu);
     m_pIngameMenu->VSetVisible(false);
@@ -119,7 +127,7 @@ bool ClawHumanView::VLoadGameDelegate(TiXmlElement* pLevelXmlElem, LevelData* pL
 }
 
 //=====================================================================================================================
-// ClawHumanView: Private implementations
+// ClawHumanView: funzioni interne
 //=====================================================================================================================
 
 void ClawHumanView::RegisterAllDelegates()

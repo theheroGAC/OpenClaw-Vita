@@ -2,6 +2,8 @@
 #include "../../GameApp/BaseGameApp.h"
 #include "../../GameApp/BaseGameLogic.h"
 #include "PositionComponent.h"
+#include "AreaDamageComponent.h"
+#include "EncounterUtil.h"
 
 #include "../../Events/EventMgr.h"
 #include "../../Events/Events.h"
@@ -14,7 +16,12 @@ ExplodeableComponent::ExplodeableComponent()
     :
     m_ExplosionSize(Point(0, 0)),
     m_ExplodingTime(50),
-    m_Damage(50)
+    m_Damage(50),
+    m_ClawDamage(-1),
+    m_Delay(0),
+    m_Offset(Point(0, 40)),
+    m_bRectangle(false),
+    m_bPending(false)
 { }
 
 ExplodeableComponent::~ExplodeableComponent()
@@ -22,6 +29,7 @@ ExplodeableComponent::~ExplodeableComponent()
 
 }
 
+// Legge grandezza, danno e ritardo dell'esplosione
 bool ExplodeableComponent::VInit(TiXmlElement* pData)
 {
     assert(pData != NULL);
@@ -39,6 +47,10 @@ bool ExplodeableComponent::VInit(TiXmlElement* pData)
     {
         m_Damage = std::stoi(pElem->GetText());
     }
+    ParseValueFromXmlElem(&m_ClawDamage, pData->FirstChildElement("ClawDamage"));
+    ParseValueFromXmlElem(&m_Delay, pData->FirstChildElement("Delay"));
+    ParseValueFromXmlElem(&m_bRectangle, pData->FirstChildElement("IsRectangle"));
+    ParseValueFromXmlElem(&m_Offset, pData->FirstChildElement("Offset"), "x", "y");
 
     assert(m_ExplodingTime > 0);
     assert(!m_ExplosionSize.IsZero());
@@ -50,7 +62,7 @@ void ExplodeableComponent::VPostInit()
 {
     shared_ptr<HealthComponent> pHealthComponent =
         MakeStrongPtr(m_pOwner->GetComponent<HealthComponent>(HealthComponent::g_Name));
-    // If there is no health component then the object cannot explode
+    // Senza salute l'oggetto non puo' scoppiare
     assert(pHealthComponent);
     if (pHealthComponent)
     {
@@ -65,19 +77,55 @@ TiXmlElement* ExplodeableComponent::VGenerateXml()
     return baseElement;
 }
 
+// Distrutto, esplode subito o dopo un attimo
 void ExplodeableComponent::VOnHealthBelowZero(DamageType damageType, int sourceActorId)
+{
+    if (m_Delay > 0)
+    {
+        m_bPending = true;
+        return;
+    }
+    Explode();
+}
+
+// Aspetta il ritardo, poi esplode
+void ExplodeableComponent::VUpdate(uint32 msDiff)
+{
+    if (!m_bPending)
+    {
+        return;
+    }
+    m_Delay -= msDiff;
+    if (m_Delay <= 0)
+    {
+        m_bPending = false;
+        EncounterUtil::ShakeCamera(500);
+        Explode();
+    }
+}
+
+// Ferisce chi e' vicino. Claw puo' avere un danno diverso dai nemici
+void ExplodeableComponent::Explode()
 {
     shared_ptr<PositionComponent> pPositionComponent = m_pOwner->GetPositionComponent();
     assert(pPositionComponent);
 
-    ActorTemplates::CreateAreaDamage(
+    StrongActorPtr pExplosion = ActorTemplates::CreateAreaDamage(
         pPositionComponent->GetPosition(), 
         m_ExplosionSize, 
         m_Damage, 
         CollisionFlag_Explosion, 
-        "Circle", 
+        m_bRectangle ? "Rectangle" : "Circle",
         DamageType_Explosion, 
         Direction_None, 
         m_pOwner->GetGUID(),
-        Point(0, 40));
+        m_Offset);
+
+    if (m_ClawDamage >= 0 && pExplosion)
+    {
+        if (shared_ptr<AreaDamageComponent> pAreaDamage = MakeStrongPtr(pExplosion->GetComponent<AreaDamageComponent>()))
+        {
+            pAreaDamage->SetClawDamage(m_ClawDamage);
+        }
+    }
 }

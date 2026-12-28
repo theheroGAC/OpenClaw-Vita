@@ -21,28 +21,70 @@ AnimationComponent::~AnimationComponent()
     _animationMap.clear();
 }
 
+// Un'animazione di un personaggio: quale file, come si chiama, dove sta in memoria dopo la prima volta
+struct AnimationToLoad
+{
+    std::string path;
+    std::string key;
+    std::weak_ptr<ResourceHandle> handle;
+};
+
+// I file dell'archivio non cambiano: l'elenco si prepara una volta per percorso
+static std::vector<AnimationToLoad>& GetAnimationsToLoad(const char* pAnimationsPath)
+{
+    static std::map<std::string, std::vector<AnimationToLoad>> s_KnownPaths;
+    auto known = s_KnownPaths.find(pAnimationsPath);
+    if (known != s_KnownPaths.end())
+    {
+        return known->second;
+    }
+
+    std::vector<AnimationToLoad>& animations = s_KnownPaths[pAnimationsPath];
+    for (const std::string& path : g_pApp->GetResourceCache()->Match(pAnimationsPath))
+    {
+        AnimationToLoad toLoad;
+        toLoad.path = path;
+        toLoad.key = StripPathAndExtension(path);
+        animations.push_back(toLoad);
+    }
+    return animations;
+}
+
+// Prende l'animazione dalla memoria. Se non c'e' la legge e ricorda dove sta per la prossima volta
+static WapAni* GetKnownAni(AnimationToLoad& toLoad)
+{
+    if (shared_ptr<ResourceHandle> pHandle = g_pApp->GetResourceCache()->Reuse(toLoad.handle))
+    {
+        if (shared_ptr<AniResourceExtraData> pData = std::static_pointer_cast<AniResourceExtraData>(pHandle->GetExtraData()))
+        {
+            return pData->GetAni();
+        }
+    }
+
+    WapAni* pAni = AniResourceLoader::LoadAndReturnAni(toLoad.path.c_str());
+    Resource resource(toLoad.path);
+    toLoad.handle = g_pApp->GetResourceCache()->GetHandle(&resource);
+    return pAni;
+}
+
 bool AnimationComponent::VInit(TiXmlElement* data)
 {
     assert(data != nullptr);
 
-    // Loop through all anim paths elements
+    // Scorre i percorsi delle animazioni
     for (TiXmlElement* animPathElem = data->FirstChildElement("AnimationPath");
         animPathElem != nullptr; 
         animPathElem = animPathElem->NextSiblingElement("AnimationPath"))
     {
         const char* animationsPath = animPathElem->GetText();
 
-        // TODO: Rework. Consult with RenderComponent.cpp for proper fast implementation.
-        // Take the algo from there and make it general purpose, dont copy-paste stuff
-        std::vector<std::string> matchingAnimNames =
-            g_pApp->GetResourceCache()->Match(animationsPath);
-
-        for (std::string& animPath : matchingAnimNames)
+        for (AnimationToLoad& toLoad : GetAnimationsToLoad(animationsPath))
         {
-            WapAni* wapAni = AniResourceLoader::LoadAndReturnAni(animPath.c_str());
-            std::string animNameKey = StripPathAndExtension(animPath);
+            const std::string& animPath = toLoad.path;
+            const std::string& animNameKey = toLoad.key;
+            WapAni* wapAni = GetKnownAni(toLoad);
 
-            // Check if we dont already have the animation loaded
+            // Controlla che non sia gia' caricata
             if (_animationMap.count(animNameKey) > 0)
             {
                 LOG_WARNING("Trying to load existing animation: " + animPath);
@@ -113,7 +155,7 @@ void AnimationComponent::VPostInit()
     }
     m_pActorRenderComponent = pRenderComponent;
 
-    // TODO: Get rid of this. Obfuscated, unmaintanable...
+    // TODO: da togliere, e' difficile da capire e da mantenere
     for (const std::string& animType : m_SpecialAnimationRequestList)
     {
         if (animType.find("cycle") != std::string::npos)
@@ -122,7 +164,7 @@ void AnimationComponent::VPostInit()
             cycleDurationStr.erase(0, 5);
             int cycleDuration = std::stoi(cycleDurationStr);
 
-            // If there is only 1 or 0 frames, we do not need to animate it
+            // Con una sola immagine non c'e' niente da animare
             if (pRenderComponent->GetImagesCount() <= 1)
             {
                 //LOG("Skipping creating " + animType + " animation for: " + m_pOwner->GetName());
@@ -136,7 +178,7 @@ void AnimationComponent::VPostInit()
                 continue;
             }
 
-            // Set delay according to X coord
+            // L'attesa dipende dalla coordinata X
             shared_ptr<PositionComponent> pPositionComponent = m_pOwner->GetPositionComponent();
             if (!pPositionComponent)
             {
@@ -144,9 +186,8 @@ void AnimationComponent::VPostInit()
                 continue;
             }
             
-            // HACK: TODO: Make special animation creation somewhat more general
-            // so I dont have to use these hacks
-            // This hack is specific to Toggle pegs which set their on delay
+            // TODO: rendere piu' generale la creazione delle animazioni speciali.
+            // Questo caso vale solo per i pioli che spariscono, che hanno una loro attesa
             if (cycleDuration != 75 && cycleDuration != 50 && cycleDuration != 99)
             {
                 srand(pPositionComponent->GetX());
@@ -168,7 +209,7 @@ void AnimationComponent::VPostInit()
         if (specialAnim.type == "cycle")
         {
 
-            // If there is only 1 or 0 frames, we do not need to animate it
+            // Con una sola immagine non c'e' niente da animare
             if (pRenderComponent->GetImagesCount() <= 1)
             {
                 //LOG("Skipping creating " + animType + " animation for: " + m_pOwner->GetName());
@@ -188,7 +229,7 @@ void AnimationComponent::VPostInit()
 
             if (specialAnim.setPositionDelay)
             {
-                // Set delay according to X coord
+                // L'attesa dipende dalla coordinata X
                 shared_ptr<PositionComponent> pPositionComponent = m_pOwner->GetPositionComponent();
                 if (!pPositionComponent)
                 {
@@ -230,6 +271,7 @@ TiXmlElement* AnimationComponent::VGenerateXml()
     return baseElement;
 }
 
+// Manda avanti l'animazione
 void AnimationComponent::VUpdate(uint32 msDiff)
 {
     if (_currentAnimation)
@@ -263,8 +305,8 @@ bool AnimationComponent::SetAnimation(const std::string& animationName)
     _currentAnimation = pNewAnimation;
     OnAnimationFrameStarted(_currentAnimation->GetCurrentAnimationFrame());
 
-    // If animation has only 1 anim lasting 0 ms, then it is just a placeholder for the image
-    // TODO: Some anims are reliant on this and they set anim delay.... e.g. PatrolStateComponent
+    // Una sola immagine da 0 ms serve solo a tenere il posto.
+    // TODO: qualcuno ci conta e ne cambia la durata, per esempio PatrolStateComponent
     if (_currentAnimation->GetAnimFramesSize() == 1 &&
         _currentAnimation->GetCurrentAnimationFrame()->duration == 0)
     {
@@ -286,30 +328,48 @@ bool AnimationComponent::HasAnimation(std::string& animName)
 
 void AnimationComponent::PauseAnimation()
 {
+    // Chi ha una sola immagine non ha nessuna animazione
+    if (!_currentAnimation)
+    {
+        return;
+    }
+
     _currentAnimation->Pause();
     NotifyAnimationPaused(_currentAnimation.get());
 }
 
+// Riprende un'animazione in pausa
 void AnimationComponent::ResumeAnimation()
 {
+    if (!_currentAnimation)
+    {
+        return;
+    }
+
     _currentAnimation->Resume();
     NotifyAnimationResumed(_currentAnimation.get());
 }
 
+// Fa ricominciare l'animazione
 void AnimationComponent::ResetAnimation()
 {
+    if (!_currentAnimation)
+    {
+        return;
+    }
+
     _currentAnimation->Reset();
 }
 
 //-------------------------------------------------------------------------------------------------
-// Animation listeners
+// Chi segue l'animazione
 //
 
 void AnimationComponent::OnAnimationFrameFinished(AnimationFrame* frame)
 {
     //if (!frame->eventName.empty())
     //{
-        // Raise event
+        // Manda l'evento
     //}
 }
 
@@ -317,10 +377,10 @@ void AnimationComponent::OnAnimationFrameStarted(AnimationFrame* frame)
 {
     //if (!frame->eventName.empty())
     //{
-        // Raise event
+        // Manda l'evento
     //}
 
-    // Notify render component to change frame image
+    // Avvisa chi disegna di cambiare immagine
     shared_ptr<ActorRenderComponent> renderComponent = MakeStrongPtr(m_pActorRenderComponent);
     if (renderComponent)
     {
@@ -347,6 +407,7 @@ void AnimationComponent::OnAnimationLooped()
     NotifyAnimationLooped(_currentAnimation.get());
 }
 
+// Avvisa che l'animazione e' all'ultimo fotogramma. Alcune si fermano li'
 void AnimationComponent::OnAnimationAtLastFrame()
 {
     NotifyAnimationAtLastFrame(_currentAnimation.get());
@@ -367,6 +428,7 @@ void AnimationComponent::SetReverseAnimation(bool reverse)
     _currentAnimation->SetReverseAnim(reverse);
 }
 
+// Aggiunge un'animazione, falso se il nome c'e' gia'
 bool AnimationComponent::AddAnimation(const std::string &animName, std::shared_ptr<Animation> &pAnim)
 {
     if (_animationMap.find(animName) != _animationMap.end())
@@ -380,7 +442,7 @@ bool AnimationComponent::AddAnimation(const std::string &animName, std::shared_p
 }
 
 //=====================================================================================================================
-// AnimationSubject implementation
+// AnimationSubject
 //=====================================================================================================================
 
 AnimationSubject::~AnimationSubject()
@@ -388,6 +450,7 @@ AnimationSubject::~AnimationSubject()
     m_AnimationObservers.clear();
 }
 
+// L'animazione e' arrivata in fondo e ricomincia
 void AnimationSubject::NotifyAnimationLooped(Animation* pAnimation)
 {
     for (AnimationObserver* pSubject : m_AnimationObservers)
@@ -399,6 +462,7 @@ void AnimationSubject::NotifyAnimationLooped(Animation* pAnimation)
     }
 }
 
+// L'animazione e' partita
 void AnimationSubject::NotifyAnimationStarted(Animation* pAnimation)
 {
     for (AnimationObserver* pSubject : m_AnimationObservers)
@@ -410,6 +474,7 @@ void AnimationSubject::NotifyAnimationStarted(Animation* pAnimation)
     }
 }
 
+// E' cambiato il fotogramma
 void AnimationSubject::NotifyAnimationFrameChanged(Animation* pAnimation, AnimationFrame* pLastFrame, AnimationFrame* pNewFrame)
 {
     for (AnimationObserver* pSubject : m_AnimationObservers)
@@ -421,6 +486,7 @@ void AnimationSubject::NotifyAnimationFrameChanged(Animation* pAnimation, Animat
     }
 }
 
+// L'animazione e' in pausa
 void AnimationSubject::NotifyAnimationPaused(Animation* pAnimation)
 {
     for (AnimationObserver* pSubject : m_AnimationObservers)
@@ -432,6 +498,7 @@ void AnimationSubject::NotifyAnimationPaused(Animation* pAnimation)
     }
 }
 
+// L'animazione riparte dopo una pausa
 void AnimationSubject::NotifyAnimationResumed(Animation* pAnimation)
 {
     for (AnimationObserver* pSubject : m_AnimationObservers)
@@ -443,6 +510,7 @@ void AnimationSubject::NotifyAnimationResumed(Animation* pAnimation)
     }
 }
 
+// L'animazione e' all'ultimo fotogramma
 void AnimationSubject::NotifyAnimationAtLastFrame(Animation* pAnimation)
 {
     for (AnimationObserver* pSubject : m_AnimationObservers)
@@ -454,6 +522,7 @@ void AnimationSubject::NotifyAnimationAtLastFrame(Animation* pAnimation)
     }
 }
 
+// Si e' passati a un'altra animazione
 void AnimationSubject::NotifyAnimationChanged(Animation* pOldAnimation, Animation* pNewAnimation)
 {
     for (AnimationObserver* pSubject : m_AnimationObservers)
@@ -465,6 +534,7 @@ void AnimationSubject::NotifyAnimationChanged(Animation* pOldAnimation, Animatio
     }
 }
 
+// E' finita l'attesa prima dell'animazione
 void AnimationSubject::NotifyAnimationEndedDelay(Animation* pOldAnimation)
 {
     for (AnimationObserver* pSubject : m_AnimationObservers)

@@ -6,6 +6,7 @@
 #include "AnimationComponent.h"
 #include "TriggerComponents/TriggerComponent.h"
 
+// Pedana che lancia in alto chi ci salta sopra
 class SpringBoardComponent : public ActorComponent, public AnimationObserver, public TriggerObserver
 {
 public:
@@ -16,6 +17,7 @@ public:
 
     virtual bool VInit(TiXmlElement* pData) override;
     virtual void VPostInit() override;
+    virtual void VUpdate(uint32 msDiff) override;
 
     virtual TiXmlElement* VGenerateXml() override { assert(false && "Unimplemented"); return NULL; }
 
@@ -25,19 +27,23 @@ public:
     virtual void VOnActorEnteredTrigger(Actor* pActorWhoEntered, FixtureType triggerType) override;
     virtual void VOnActorLeftTrigger(Actor* pActorWhoLeft, FixtureType triggerType) override;
 
-    // Internal
+    // Dati interni
     void OnActorBeginContact(Actor* pActor);
     void OnActorEndContact(Actor* pActor);
 
 private:
-    // XML Data
+    void Launch();
+
+    // Dati letti dall'XML
     SpringBoardDef m_Properties;
 
     bool m_bHasIdleAnimation;
 
     ActorList m_StandingActorsList;
 
-    bool m_bIsSteppedOn;
+    // Sta scattando, oppure da quanto tempo c'e' sopra qualcuno
+    bool m_bSpringing;
+    uint32 m_WaitTime;
 
     shared_ptr<IGamePhysics> m_pPhysics;
     AnimationComponent* m_pAnimationComponent;

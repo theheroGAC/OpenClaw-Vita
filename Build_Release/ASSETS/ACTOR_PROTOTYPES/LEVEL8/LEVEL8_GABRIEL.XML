@@ -1,12 +1,12 @@
 <Actor Type="Level8_Gabriel" ActorPrototypeName="ActorPrototype_Level8_Gabriel">
     <PositionComponent>
-        <Position x="-1" y="-1" /> <!-- DEFINED IN CODE -->
+        <Position x="-1" y="-1" /> <!-- LO DECIDE IL CODICE -->
     </PositionComponent>
     <ActorRenderComponent>
         <Visible>true</Visible>
         <Mirrored>false</Mirrored>
         <Inverted>false</Inverted>
-        <ZCoord>2000</ZCoord>
+        <ZCoord>4010</ZCoord>
         <ImagePath>/LEVEL8/IMAGES/GABRIEL/*.PID</ImagePath>
         <Palette>/LEVEL8/PALETTES/MAIN.PAL</Palette>
     </ActorRenderComponent>
@@ -24,55 +24,15 @@
         <LootSoundChance>100</LootSoundChance>
     </LootComponent>
     <EnemyAIComponent>
-        <DeathAnimation>killfall1</DeathAnimation>
-        <Sounds>
-            <Sound SoundType="TakeDamage" SoundName="/LEVEL8/SOUNDS/GABRIEL/00400023.WAV" />
-            <Sound SoundType="Death" SoundName="/LEVEL8/SOUNDS/GABRIEL/00400009.WAV" />
-        </Sounds>
+        <DeathAnimation>killfall4</DeathAnimation>
+        <FallAfterDeath>false</FallAfterDeath>
     </EnemyAIComponent>
     <GabrielAIStateComponent>
         <StatePriority>50</StatePriority>
         <BossDialogAnimation>idle2</BossDialogAnimation>
-        <IdleAnim>idle1</IdleAnim>
-        <ThrowBombAnim>strike7</ThrowBombAnim>
-        <FireCannonAnim>strike3</FireCannonAnim>
-        <SpawnPirateAnim>strike2</SpawnPirateAnim>
-        <ThrowBombAnimFrameIdx>2</ThrowBombAnimFrameIdx>
-        <FireCannonAnimFrameIdx>0</FireCannonAnimFrameIdx>
-        <NumThrownBombs>3</NumThrownBombs>
-        <NumSpawnedPirates>1</NumSpawnedPirates>
-        <BombDamage>0</BombDamage>
-        <ActionMinInterval>2000</ActionMinInterval>
-        <ActionMaxInterval>3500</ActionMaxInterval>
-        <ThrowBombSound>/LEVEL8/SOUNDS/GABRIEL/00400028.WAV</ThrowBombSound>
-        <ThrowBombSound>/LEVEL8/SOUNDS/GABRIEL/00400029.WAV</ThrowBombSound>
-        <SummonPirateSound>/LEVEL8/SOUNDS/GABRIEL/00400022.WAV</SummonPirateSound>
-        <SummonPirateSound>/LEVEL8/SOUNDS/GABRIEL/00400012.WAV</SummonPirateSound>
-        <SummonPirateSound>/LEVEL8/SOUNDS/GABRIEL/00400011.WAV</SummonPirateSound>
-        <FireCannonSound>/LEVEL8/SOUNDS/GABRIEL/00400014.WAV</FireCannonSound>
-        <FireCannonSound>/LEVEL8/SOUNDS/GABRIEL/00400015.WAV</FireCannonSound>
     </GabrielAIStateComponent>
-    <TakeDamageAIStateComponent>
-        <StatePriority>0</StatePriority>
-        <TakeDamageAnimation>hitlow</TakeDamageAnimation>
-        <InvulnerabilityTime>0</InvulnerabilityTime>
-    </TakeDamageAIStateComponent>
-    <ParryEnemyAIStateComponent>
-        <StatePriority>0</StatePriority>
-        <ParryChances>
-            <ParryChance DamageType="DamageType_Bullet" Chance="100" />
-            <ParryChance DamageType="DamageType_Magic" Chance="100" />
-            <ParryChance DamageType="DamageType_Explosion" Chance="100" />
-            <ParryChance DamageType="DamageType_MeleeAttack" Chance="100" />
-        </ParryChances>
-        <ParrySounds>
-            <ParrySound>/LEVEL8/SOUNDS/GABRIEL/00400030.WAV</ParrySound>
-        </ParrySounds>
-        <ParryAnimFrameIdx>0</ParryAnimFrameIdx>
-        <ParryAnimation>blocked</ParryAnimation>
-    </ParryEnemyAIStateComponent>
     <FollowableComponent>
-        <Offset x="-5" y="-92" />
+        <Offset x="0" y="-85" />
         <ImageSet>/GAME/IMAGES/EXCLAMATION/*</ImageSet>
         <AnimationPath></AnimationPath>
     </FollowableComponent>
@@ -84,6 +44,7 @@
         <HasSensorBehaviour>false</HasSensorBehaviour>
         <FixtureType>EnemyAI</FixtureType>
         <PositionOffset x="0" y="0" />
+        <BodyOffsetY>-16</BodyOffsetY>
         <CollisionShape>Rectangle</CollisionShape>
         <CollisionSize width="50" height="100" />
         <GravityScale>1.000000</GravityScale>
@@ -101,7 +62,7 @@
             <FixtureType>EnemyAI</FixtureType>
             <CollisionShape>Rectangle</CollisionShape>
             <IsSensor>true</IsSensor>
-            <!-- OVERRIDEN IN PROTOTYPE -->
+            <!-- LO CAMBIA OGNI MODELLO -->
             <Size width="0" height="0" />
             <Offset x="0" y="0" />
             <CollisionFlag>4</CollisionFlag>

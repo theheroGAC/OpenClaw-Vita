@@ -4,7 +4,7 @@
 
 #include <SDL2/SDL2_gfxPrimitives.h>
 
-// Conversion warnings from Box2D -> SDL2_gfx
+// Avvisi di conversione da Box2D a SDL2_gfx
 #pragma warning(disable: 4244)
 
 PhysicsDebugDrawer::PhysicsDebugDrawer()
@@ -12,6 +12,7 @@ PhysicsDebugDrawer::PhysicsDebugDrawer()
     SetFlags(b2Draw::e_shapeBit);
 }
 
+// Disegna il contorno di un corpo
 void PhysicsDebugDrawer::DrawPolygon(const b2Vec2* vertices, int32 vertexCount, const b2Color& color)
 {
     Point cameraPos = m_pCamera->GetPosition();
@@ -32,10 +33,10 @@ void PhysicsDebugDrawer::DrawPolygon(const b2Vec2* vertices, int32 vertexCount, 
     polygonRGBA(m_pRenderer, vaX.data(), vaY.data(), vertexCount, color.r * 255, color.g * 255, color.b * 255, color.a * 255);
 }
 
-// This is ~20 times more cpu taxing than DrawPolygon
+// Costa circa 20 volte piu' processore di DrawPolygon
 void PhysicsDebugDrawer::DrawSolidPolygon(const b2Vec2* vertices, int32 vertexCount, const b2Color& color)
 {
-    // For now I guess
+    // Per ora va bene cosi'
     DrawPolygon(vertices, vertexCount, color);
 
     /*Point cameraPos = m_pCamera->GetPosition();
@@ -52,6 +53,7 @@ void PhysicsDebugDrawer::DrawSolidPolygon(const b2Vec2* vertices, int32 vertexCo
     filledPolygonRGBA(m_pRenderer, vaX.data(), vaY.data(), vertexCount, color.r * 255, color.g * 255, color.b * 255, (color.a * 255) * 0.5);*/
 }
 
+// Disegna un cerchio
 void PhysicsDebugDrawer::DrawCircle(const b2Vec2& center, float32 radius, const b2Color& color)
 {
     Point cameraPos = m_pCamera->GetPosition();
@@ -83,6 +85,7 @@ void PhysicsDebugDrawer::DrawPoint(const b2Vec2& p, float32 size, const b2Color&
     SDL_RenderDrawPoint(m_pRenderer, p.x, p.y);
 }
 
+// Dove disegnare e da che punto si guarda
 void PhysicsDebugDrawer::PrepareForDraw(SDL_Renderer* pRenderer, std::shared_ptr<CameraNode> pCamera)
 {
     assert(pRenderer);

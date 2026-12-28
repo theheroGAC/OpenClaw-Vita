@@ -1,0 +1,39 @@
+<Actor Type="Level14_Chameleon" Parent="ActorPrototype_BaseEnemy" ActorPrototypeName="ActorPrototype_Level14_Chameleon">
+    <ActorRenderComponent>
+        <ZCoord>4000</ZCoord>
+        <ImagePath>/LEVEL14/IMAGES/CHAMELEON/*</ImagePath>
+        <Palette>/LEVEL14/PALETTES/MAIN.PAL</Palette>
+    </ActorRenderComponent>
+    <AnimationComponent>
+        <AnimationPath>/LEVEL14/ANIS/CHAMELEON/*.ANI</AnimationPath>
+    </AnimationComponent>
+    <HealthComponent>
+        <Health>1</Health>
+        <MaxHealth>1</MaxHealth>
+    </HealthComponent>
+    <EnemyAIComponent>
+        <DeathAnimation>killfall</DeathAnimation>
+        <Sounds>
+            <Sound SoundType="Death" SoundName="/LEVEL14/SOUNDS/CHAMELEON/CHAMELEONDEATH.WAV" />
+            <Sound SoundType="MeleeAttack" SoundName="/LEVEL14/SOUNDS/CHAMELEON/TONGUESTRIKE.WAV" />
+        </Sounds>
+    </EnemyAIComponent>
+    <PatrolEnemyAIStateComponent>
+        <OriginalBrain>
+            <Kind>Chameleon</Kind>
+        </OriginalBrain>
+        <IsAlwaysIdle>false</IsAlwaysIdle>
+        <StatePriority>0</StatePriority>
+        <PatrolSpeed>1.200000</PatrolSpeed>
+        <LeftPatrolBorder>0</LeftPatrolBorder>   <!-- LO DECIDE IL CODICE -->
+        <RightPatrolBorder>0</RightPatrolBorder> <!-- LO DECIDE IL CODICE -->
+        <RetainDirection>false</RetainDirection> 
+        <WalkAction>
+            <Animation>fastadvance</Animation>
+        </WalkAction>
+        <IdleAction>
+            <AnimationDelay>750</AnimationDelay>
+            <Animation>idle</Animation>
+        </IdleAction>
+    </PatrolEnemyAIStateComponent>
+</Actor>

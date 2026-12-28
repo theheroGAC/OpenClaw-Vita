@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <memory>
 #include <map>
+#include <vector>
 
 #include "../SharedDefines.h"
 
@@ -15,6 +16,8 @@ typedef std::map<uint32, StrongActorComponentPtr> ActorComponentsMap;
 class PositionComponent;
 class PhysicsComponent;
 class TiXmlElement;
+// Tutto cio' che sta nel livello: Claw, nemici, oggetti, ascensori.
+// E' un insieme di componenti, uno per ogni cosa che sa fare
 class Actor
 {
 public:
@@ -32,7 +35,7 @@ public:
     inline uint32_t GetGUID() const { return _GUID; }
     inline const std::string& GetName() const { return _name; }
 
-    // Retrieves component from given ID or NULL if component not found
+    // Trova un componente dal numero, NULL se non c'e'
     template <class ComponentType>
     weak_ptr<ComponentType> GetComponent(uint32 id)
     {
@@ -40,15 +43,15 @@ public:
         if (findIter != _components.end())
         {
             StrongActorComponentPtr base(findIter->second);
-            shared_ptr<ComponentType> sub(std::static_pointer_cast<ComponentType>(base));  // cast to subclass version of the pointer
-            weak_ptr<ComponentType> weakSub(sub);  // convert strong pointer to weak pointer
+            shared_ptr<ComponentType> sub(std::static_pointer_cast<ComponentType>(base));  // passa al tipo giusto
+            weak_ptr<ComponentType> weakSub(sub);  // da puntatore forte a debole
             return weakSub;  // return the weak pointer
         }
 
         return weak_ptr<ComponentType>();
     }
 
-    // Retrieves component from given name or NULL if component not found
+    // Trova un componente dal nome, NULL se non c'e'
     template <class ComponentType>
     weak_ptr<ComponentType> GetComponent(const char *name)
     {
@@ -57,8 +60,8 @@ public:
         if (findIter != _components.end())
         {
             StrongActorComponentPtr base(findIter->second);
-            shared_ptr<ComponentType> sub(static_pointer_cast<ComponentType>(base));  // cast to subclass version of the pointer
-            weak_ptr<ComponentType> weakSub(sub);  // convert strong pointer to weak pointer
+            shared_ptr<ComponentType> sub(static_pointer_cast<ComponentType>(base));  // passa al tipo giusto
+            weak_ptr<ComponentType> weakSub(sub);  // da puntatore forte a debole
             return weakSub;  // return the weak pointer
         }
         else
@@ -81,7 +84,7 @@ public:
         if (findIter != _components.end())
         {
             StrongActorComponentPtr base(findIter->second);
-            shared_ptr<ComponentType> sub(static_pointer_cast<ComponentType>(base));  // cast to subclass version of the pointer
+            shared_ptr<ComponentType> sub(static_pointer_cast<ComponentType>(base));  // passa al tipo giusto
             return sub.get();
         }
         
@@ -99,27 +102,60 @@ public:
 
     void OnWorldFinishedLoading();
 
+    // Lontano dalla telecamera l'oggetto dorme: resta com'e' e riprende da li'
+    bool HasZone() const { return m_ZoneWidth > 0; }
+    int GetZoneWidth() const { return m_ZoneWidth; }
+    int GetZoneHeight() const { return m_ZoneHeight; }
+    bool IsInZone(double cameraX, double cameraY);
+    bool IsSleeping() const { return m_bSleeping; }
+    void SetSleeping(bool bSleeping);
+    // Nato in anticipo e ancora nascosto (vedi BaseGameLogic::HoldActor)
+    bool IsHeld() const { return m_bHeld; }
+    void SetHeld(bool bHeld) { m_bHeld = bHeld; }
+
+    // Piattaforma su cui Claw puo' stare: bordo sinistro, riga di sopra e bordo destro attorno al suo punto
+    bool HasPlatform() const { return m_bHasPlatform; }
+    int GetPlatformLeft() const { return m_PlatformLeft; }
+    int GetPlatformTop() const { return m_PlatformTop; }
+    int GetPlatformRight() const { return m_PlatformRight; }
+    // Claw non lo tocca con la fisica: ci poggia con la regola delle piattaforme o con le caselle
+    bool IsIgnoredByClaw() const { return m_bHasPlatform || m_bIsPlank; }
+    static const std::vector<Actor*>& GetPlatforms() { return s_Platforms; }
+
     //=========================================================================
-    // Some components are accessed REALLY often so it makes sense to just
-    // put them here and dont use the templated GetComponent method
+    // Alcuni componenti si usano di continuo: tenerli qui pronti
+    // e' piu' veloce che cercarli ogni volta con GetComponent
     //=========================================================================
 
     inline shared_ptr<PositionComponent> GetPositionComponent() { return m_pPositionComponent; }
     inline shared_ptr<PhysicsComponent> GetPhysicsComponent() { return m_pPhysicsComponent; }
 
 private:
+    static std::vector<Actor*> s_Platforms;
+    bool m_bHeld = false;
+    bool m_bHasPlatform = false;
+    bool m_bIsPlank = false;
+    int m_PlatformLeft = 0;
+    int m_PlatformTop = 0;
+    int m_PlatformRight = 0;
+    int m_ZoneWidth = 0;
+    int m_ZoneHeight = 0;
+    bool m_bSleeping = false;
+    bool m_bHadActiveBody = false;
+
     friend class ActorFactory;
 
     uint32_t _GUID;
     std::string _name;
 
     ActorComponentsMap _components;
+    std::vector<ActorComponent*> m_UpdatedComponents;   // Solo quelli che hanno qualcosa da fare a ogni fotogramma
 
-    // Resource from which this actor was loaded
+    // File da cui e' stato caricato questo attore
     std::string _resource;
 
     shared_ptr<PositionComponent> m_pPositionComponent;
-    shared_ptr<PhysicsComponent> m_pPhysicsComponent; // Cached because physics objects sync every frame
+    shared_ptr<PhysicsComponent> m_pPhysicsComponent; // Tenuto pronto, perche' la fisica lo aggiorna a ogni fotogramma
 };
 
 #endif

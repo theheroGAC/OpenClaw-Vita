@@ -10,7 +10,7 @@
 		<AnimationPath>/LEVEL6/ANIS/GROUNDBLOWER.ANI</AnimationPath>
 	</AnimationComponent>
 	<SpringBoardComponent>
-        <SpringFrameIdx>2</SpringFrameIdx>
+        <SpringFrameIdx>0</SpringFrameIdx>
         <SpringDelay>0</SpringDelay>
         <IdleAnimName>groundblower</IdleAnimName>
         <SpringAnimName>groundblower</SpringAnimName>
@@ -19,7 +19,7 @@
         <FixtureType>Trigger</FixtureType>
         <HasSensorBehaviour>true</HasSensorBehaviour>
         <PositionOffset x="0" y="40" />
-        <CollisionSize width="40" height="20" />
+        <CollisionSize width="34" height="20" />
         <CollisionFlag>16384</CollisionFlag>
         <CollisionMask>1048578</CollisionMask>
     </PhysicsComponent>

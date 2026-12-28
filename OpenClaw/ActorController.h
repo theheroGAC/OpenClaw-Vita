@@ -3,8 +3,10 @@
 
 #include "Engine/Interfaces.h"
 #include "Engine/SharedDefines.h"
+#include "Engine/UserInterface/KeyBindings.h"
 
 class SceneNode;
+// Trasforma tasti, mouse, joypad e tocchi in comandi per Claw
 class ActorController : public IKeyboardHandler, public IPointerHandler, public ITouchHandler
 {
 public:
@@ -14,7 +16,7 @@ public:
     void OnUpdate(uint32 msDiff);
     void HandleAction(ActionType actionType);
 
-    // Interface
+    // Funzioni pubbliche
     bool VOnKeyDown(SDL_Keycode key);
     bool VOnKeyUp(SDL_Keycode key);
 
@@ -26,6 +28,13 @@ public:
     bool VOnTouch(const Touch_Event &evt) override;
 
 private:
+    void ReleaseAllActions();
+    bool OnActionDown(KeyBindingAction action);
+    bool OnActionUp(KeyBindingAction action);
+    // I tasti 1, 2 e 3: scelgono l'arma e la usano
+    void FireWith(AmmoType ammoType);
+    void SetThrowButtonDown(KeyBindingAction action, bool bDown);
+
     bool OnTap(int id, const Touch_TapEvent &evt);
     bool OnJoystick(int id, const Touch_JoystickEvent &evt);
     bool OnSwipe(int id, const Touch_SwipeEvent &evt, bool start);
@@ -34,9 +43,10 @@ private:
     shared_ptr<SceneNode> m_pControlledObject;
     float m_Speed;
 
-    std::map<int, bool> m_InputKeys;
+    // Movimento e salto tenuti premuti
+    bool m_ActionPressed[KeyBindingAction_Count];
 
-    // SDL_Scancode array
+    // Stato di ogni tasto, secondo il suo SDL_Scancode
     const uint8* m_pKeyStates;
 
     bool m_MouseLeftButtonDown;

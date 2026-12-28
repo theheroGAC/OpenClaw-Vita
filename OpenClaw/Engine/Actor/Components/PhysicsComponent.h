@@ -7,6 +7,7 @@
 #include "../Actor.h"
 
 class ControllableComponent;
+// Movimento di un attore: velocita', salti, cadute, scale e piattaforme
 class PhysicsComponent : public ActorComponent
 {
 public:
@@ -41,7 +42,15 @@ public:
 
     void SetGravityScale(float gravityScale) { m_pPhysics->VSetGravityScale(m_pOwner->GetGUID(), gravityScale); }
     float GetGravityScale() { return m_GravityScale; }
-    void RestoreGravityScale() { m_pPhysics->VSetGravityScale(m_pOwner->GetGUID(), m_GravityScale); }
+    // Se Claw e' gia' appoggiato a terra la gravita' resta spenta: accesa per un solo fotogramma, sulle
+    // macchine lente bastava a farlo scendere sotto il bordo del pavimento e cadere per sempre
+    void RestoreGravityScale()
+    {
+        if (!m_bOnTileFloor && m_SupportId == 0 && !m_bOnEdge)
+        {
+            m_pPhysics->VSetGravityScale(m_pOwner->GetGUID(), m_GravityScale);
+        }
+    }
     float GetFriction() { return m_Friction; }
     float GetDensity() { return m_Density; }
 
@@ -58,6 +67,7 @@ public:
 
     void OnBeginFootContact();
     void OnEndFootContact();
+    void OnCeilingHitSolid();
     void OnStartFalling();
     void OnStartJumping();
 
@@ -65,13 +75,19 @@ public:
     void OnDetachedFromRope();
 
     int32 GetNumFootContacts() { return m_NumFootContacts; }
-    bool IsOnGround() { return m_NumFootContacts > 0; }
+    bool IsOnGround() { return m_NumFootContacts > 0 || m_bOnEdge || m_bOnTileFloor || m_SupportId != 0; }
+    bool IsSupportedBy(uint32 actorId) const { return actorId != 0 && m_SupportId == actorId; }
+    void FollowSupport();
     bool IsInAir() { return m_IsFalling || m_IsJumping; }
     bool IsFalling() { return m_IsFalling; }
     bool IsJumping() { return m_IsJumping; }
+    bool GetIgnoreJump() const { return m_IgnoreJump; }
     bool IsClimbing() { return m_IsClimbing; }
     bool IsOnLadder() { return m_OverlappingLaddersList.size() > 0; }
     Point GetClimbingSpeed() { return m_ClimbingSpeed; }
+    Point GetCurrentSpeed() const { return m_CurrentSpeed; }
+    uint32 GetRunningSpeedTimerMs() const { return m_RunningSpeedTimerMs; }
+    Direction GetRunSpeedDirection() const { return m_RunSpeedDirection; }
 
     void SetFalling(bool falling);
     void SetJumping(bool jumping);
@@ -79,6 +95,13 @@ public:
     void AddJumpHeight(float deltaHeight) { m_HeightInAir += deltaHeight; }
     float GetHeightInAir() { return m_HeightInAir; }
     void SetHeightInAir(float heightInAir) { m_HeightInAir = heightInAir; }
+
+    // Falso se il salto e' arrivato in cima da solo: allora Claw tiene l'animazione del salto anche scendendo
+    bool HasHitCeiling() const { return m_bHitCeiling; }
+    // In aria Claw segue MoveClaw
+    bool FollowsTiles() const { return m_bFollowsTiles; }
+    bool IsMovedInAir() const { return m_AirState != AirState_None; }
+    bool IsRunSpeed() const { return m_RunningSpeedTimerMs >= 1500; }
 
     void AddFallHeight(float deltaFallHeight) { m_FallHeight += deltaFallHeight; }
     void SetFallHeight(float fallHeight) { m_FallHeight = fallHeight; }
@@ -93,7 +116,7 @@ public:
     void SetExternalSourceSpeed(const Point& externalSpeed) { m_ExternalSourceSpeed = externalSpeed; }
     void SetMovingPlatformContact(b2Contact* pContact) { m_pMovingPlatformContact = pContact; }
 
-    // Communication with IGamePhysics
+    // Per parlare con IGamePhysics
     Point GetVelocity() { return m_pPhysics->VGetVelocity(m_pOwner->GetGUID()); }
     void SetVelocity(Point velocity) { m_pPhysics->VSetLinearSpeed(m_pOwner->GetGUID(), velocity); }
     
@@ -120,7 +143,7 @@ public:
     void SetExternalConveyorBeltSpeed(const Point& extSpeed) { m_ExternalConveyorBeltSpeed = extSpeed; }
 
 private:
-    // Configurable data read from XML
+    // Dati letti dall'XML
     bool m_CanClimb;
     bool m_CanBounce;
     bool m_CanJump;
@@ -132,10 +155,21 @@ private:
     Point m_BodySize;
     int32 m_NumFootContacts;
 
+    // Regge Claw quando ha solo un piede sul terreno
+    void UpdateEdgeSupport();
+    bool m_bOnEdge;
+    double m_LastFeetY;
+
     bool m_IsClimbing;
     bool m_IsStopped;
     bool m_IsRunning;
     Direction m_Direction;
+
+    // Da quanto tempo Claw va nella stessa direzione, e quale: dopo un po' passa dal passo alla corsa.
+    // Un salto non deve azzerare il conto, quindi non si puo' usare m_IsRunning, che in aria
+    // e' sempre falso: si guarda m_CurrentSpeed.x
+    uint32 m_RunningSpeedTimerMs;
+    Direction m_RunSpeedDirection;
 
     bool m_IsFalling;
     bool m_IsJumping;
@@ -152,7 +186,7 @@ private:
 
     Point m_ClimbingSpeed;
 
-    // Hackerino to prevent loop jumping with space pressed
+    // Con spazio tenuto premuto non deve saltare di continuo
     bool m_IgnoreJump;
 
     ControllableComponent* m_pControllableComponent;
@@ -161,12 +195,56 @@ private:
 
     int m_DoNothingTimeout;
 
-    // Actor body definition for physics body creation
+    // Dati per creare il corpo
     ActorBodyDef m_ActorBodyDef;
     bool m_bClampToGround;
 
-    // Spring caused us to go up
+    // E' stata una molla a lanciarlo
     bool m_bIsForcedUp;
+    // Movimento di Claw
+    enum AirState { AirState_None, AirState_Jump, AirState_Fall };
+    void MoveClaw(uint32 msDiff);
+    void StartJump(int height, int holdMs);
+    void StartFall();
+    void LeaveAir();
+    void Land();
+    // Muri, soffitti e terra. Claw occupa da -16 a 16 e da -52 a 60 attorno al suo punto
+    bool IsWallAt(int x, int y);
+    bool HasTileFloor(int x, int y);
+    bool DieOnDeathTile(int x, int y);
+    bool m_bDiedOnTile = false;
+    void MoveThroughTiles(int& x, int& y, int targetX, int targetY);
+    void StepThroughTiles(int& x, int& y, int targetX, int targetY);
+    void HoldOnTiles(uint32 msDiff);
+    // Piattaforme: Claw ci poggia sopra senza contatti fisici
+    void SetSupport(Actor* pPlatform);
+    void UpdateSupport();
+    bool IsOverPlatform(Actor* pPlatform, int x, int& standY);
+    void LandOnPlatform(int x, int oldY, int& newY, uint32 msDiff);
+    uint32 m_SupportId = 0;
+    Point m_SupportPosition;
+    bool m_bFollowsTiles = false;
+    bool m_bOnTileFloor = false;
+    bool m_bLanded = false;
+    bool m_bHeadBlocked = false;
+    bool m_bOnActorFloor = false;
+    AirState m_AirState = AirState_None;
+    double m_AirY = 0;              // Altezza senza arrotondamenti
+    double m_AirSpeed = 0;
+    double m_ExpectedY = 0;         // Dove dovrebbe trovarsi: se e' piu' in basso ha battuto la testa
+    double m_JumpStartY;
+    double m_JumpTargetY = 0;
+    int m_JumpHoldMs = 0;
+    double m_RestX = 0;
+    double m_RestY = 0;
+    int m_BounceHeight = 0;
+    bool m_bHitCeiling = true;
+    bool m_bLeaveLadder = false;
+    bool m_bJumpHeld = false;
+    int m_LastWantedSide = 0;
+    bool m_bDownHeld = false;
+    bool m_bDownHeldBefore = false;
+    bool m_bJumpPressed = false;
     int m_ForcedUpHeight;
 
     b2Contact* m_pTopLadderContact;

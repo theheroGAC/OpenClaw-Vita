@@ -8,14 +8,19 @@
 #include "../ControllableComponent.h"
 #include "../RenderComponent.h"
 #include "../PositionComponent.h"
+#include "../EncounterUtil.h"
+#include "../../../Graphics2D/Image.h"
 #include "../GlitterComponent.h"
 
 #include "../../../GameApp/BaseGameApp.h"
 #include "../../../UserInterface/HumanView.h"
 #include "../../../Scene/SceneNodes.h"
+#include "../../../SoundStrings.h"
 
+#include "../LootComponent.h"
 #include "../../../Events/EventMgr.h"
 #include "../../../Events/Events.h"
+#include "../../../Network/Race.h"
 
 const char* PickupComponent::g_Name = "PickupComponent";
 const char* TreasurePickupComponent::g_Name = "TreasurePickupComponent";
@@ -24,11 +29,12 @@ const char* HealthPickupComponent::g_Name = "HealthPickupComponent";
 const char* TeleportPickupComponent::g_Name = "TeleportPickupComponent";
 const char* PowerupPickupComponent::g_Name = "PowerupPickupComponent";
 const char* AmmoPickupComponent::g_Name = "AmmoPickupComponent";
+const char* CursePickupComponent::g_Name = "CursePickupComponent";
 const char* EndLevelPickupComponent::g_Name = "EndLevelPickupComponent";
 
 //=====================================================================================================================
 //
-// PickupComponent Implementation
+// PickupComponent
 //
 //=====================================================================================================================
 
@@ -68,27 +74,84 @@ void PickupComponent::VPostInit()
         MakeStrongPtr(m_pOwner->GetComponent<TriggerComponent>(TriggerComponent::g_Name));
     assert(pTriggerComponent);
 
-    pTriggerComponent->AddObserver(this);
+    if (!VUsesPickupArea())
+    {
+        pTriggerComponent->AddObserver(this);
+        return;
+    }
+
+    ActorRenderComponent* pRender = m_pOwner->GetRawComponent<ActorRenderComponent>();
+    shared_ptr<Image> pImage = pRender ? MakeStrongPtr(pRender->GetCurrentImage()) : nullptr;
+    if (pImage)
+    {
+        m_PickupArea = { pImage->GetOffsetX() - pImage->GetWidth() / 2, pImage->GetOffsetY() - pImage->GetHeight() / 2,
+            pImage->GetWidth(), pImage->GetHeight() };
+    }
+
+    // Vita, munizioni, erba gatta e pezzi di mappa messi nel livello si prendono solo toccandoli davvero.
+    // Tutto il resto, e quello che salta fuori dalle casse, da un po' piu' lontano.
+    const bool bTouchOnly = dynamic_cast<HealthPickupComponent*>(this) || dynamic_cast<EndLevelPickupComponent*>(this) ||
+        (dynamic_cast<AmmoPickupComponent*>(this) && m_PickupType != PickupType_Ammo_Dynamite) ||
+        m_PickupType == PickupType_Powerup_Catnip_1 || m_PickupType == PickupType_Powerup_Catnip_2;
+    m_bIsWide = !bTouchOnly || m_pOwner->GetRawComponent<BouncingPickupComponent>() != NULL;
+}
+
+// Il corpo di Claw contro l'immagine, allargata di 6 punti ai lati, 10 sopra e 2 sotto se m_bIsWide
+bool PickupComponent::IsClawTouching()
+{
+    if (m_PickupArea.w <= 0 || !EncounterUtil::IsClawAlive())
+    {
+        return false;
+    }
+    SDL_Rect claw = EncounterUtil::GetClawRect();
+    if (m_bIsWide)
+    {
+        claw.x -= 6;
+        claw.w += 12;
+        claw.y -= 2;
+        claw.h += 12;
+    }
+    const Point position = m_pOwner->GetPositionComponent()->GetPosition();
+    SDL_Rect area = m_PickupArea;
+    area.x += (int)position.x;
+    area.y += (int)position.y;
+    return SDL_HasIntersection(&claw, &area) == SDL_TRUE;
+}
+
+// Controlla se Claw tocca l'oggetto. Se non puo' prenderlo adesso, alcuni riprovano finche' resta li'
+void PickupComponent::VUpdate(uint32 msDiff)
+{
+    if (m_bPicked || !VUsesPickupArea())
+    {
+        return;
+    }
+    const bool bWasInside = m_bClawInside;
+    m_bClawInside = IsClawTouching();
+    if (m_bClawInside && (!bWasInside || VRetriesWhileInside()))
+    {
+        VOnActorEnteredTrigger(EncounterUtil::GetClaw().get(), FixtureType_Trigger);
+    }
 }
 
 TiXmlElement* PickupComponent::VGenerateXml()
 {
-    // TODO: Implement
+    // TODO: da scrivere
     return NULL;
 }
 
 void PickupComponent::VOnActorEnteredTrigger(Actor* pActorWhoEntered, FixtureType triggerType)
 {
-    // Check if pickup was really "picked up"
-    // Note: Actor is not destroyed here. subclasses need to handle it.
+    // Guarda se e' stato raccolto davvero.
+    // L'attore non viene tolto qui: ci pensano le classi derivate
     if (VOnApply(pActorWhoEntered))
     {
+        m_bPicked = true;
         if (m_PickupType != PickupType_None)
         {
             IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Item_Picked_Up(m_PickupType)));
         }
 
-        // TODO: Is this necessary ?
+        // TODO: serve davvero?
         shared_ptr<TriggerComponent> pTriggerComponent =
             MakeStrongPtr(m_pOwner->GetComponent<TriggerComponent>(TriggerComponent::g_Name));
         if (pTriggerComponent)
@@ -97,7 +160,7 @@ void PickupComponent::VOnActorEnteredTrigger(Actor* pActorWhoEntered, FixtureTyp
             pTriggerComponent->Destroy();
         }
 
-        // Play pickup sound if applicable
+        // Suono della raccolta, se c'e'
         if (m_PickupSound.length() > 0)
         {
             SoundInfo soundInfo(m_PickupSound);
@@ -115,7 +178,7 @@ void PickupComponent::VOnActorEnteredTrigger(Actor* pActorWhoEntered, FixtureTyp
 
 //=====================================================================================================================
 //
-// TreasurePickupComponent Implementation
+// TreasurePickupComponent
 //
 //=====================================================================================================================
 
@@ -126,6 +189,7 @@ TreasurePickupComponent::TreasurePickupComponent()
 {
 }
 
+// Legge quanti punti vale il tesoro
 bool TreasurePickupComponent::VDelegateInit(TiXmlElement* data)
 {
     assert(data);
@@ -138,6 +202,7 @@ bool TreasurePickupComponent::VDelegateInit(TiXmlElement* data)
     return true;
 }
 
+// Prende immagine e posizione, che servono quando il tesoro vola via
 void TreasurePickupComponent::VPostInit()
 {
     PickupComponent::VPostInit();
@@ -163,7 +228,7 @@ bool TreasurePickupComponent::VOnApply(Actor* pActorWhoPickedThis)
 
         m_IsPickedUp = true;
 
-        // Destroy glitter if possible
+        // Toglie il luccichio, se c'e'
         shared_ptr<GlitterComponent> pGlitterComponent =
             MakeStrongPtr(m_pOwner->GetComponent<GlitterComponent>(GlitterComponent::g_Name));
         if (pGlitterComponent)
@@ -179,42 +244,47 @@ bool TreasurePickupComponent::VOnApply(Actor* pActorWhoPickedThis)
     return false;
 }
 
+// Il tesoro raccolto vola al forziere in alto a sinistra e ci arriva sempre in 400 ms
 void TreasurePickupComponent::VUpdate(uint32 msDiff)
 {
-    if (m_IsPickedUp)
+    if (!m_IsPickedUp)
     {
-        // I want it to disappear after ~900ms
-        Point moveDelta(-(800 / 900.0 * msDiff), -(800 / 900.0f * msDiff));
-        m_pPositionComponent->SetPosition(m_pPositionComponent->GetX() + moveDelta.x, m_pPositionComponent->GetY() + moveDelta.y);
+        PickupComponent::VUpdate(msDiff);
+        return;
+    }
 
-        // This feels like a hack
-        if (HumanView* pHumanView = g_pApp->GetHumanView())
+    static const int FLY_TIME = 400;
+    m_FlyFrame++;
+    if (m_FlyFrame == 1)
+    {
+        HumanView* pHumanView = g_pApp->GetHumanView();
+        shared_ptr<CameraNode> pCamera = pHumanView ? pHumanView->GetCamera() : nullptr;
+        if (!pCamera)
         {
-            shared_ptr<CameraNode> pCamera = pHumanView->GetCamera();
-            if (pCamera)
-            {
-                shared_ptr<EventData_Move_Actor> pEvent(new EventData_Move_Actor(m_pOwner->GetGUID(), m_pPositionComponent->GetPosition()));
-                IEventMgr::Get()->VTriggerEvent(pEvent);
-
-                SDL_Rect renderRect = m_pRenderComponent->VGetPositionRect();
-                SDL_Rect cameraRect = pCamera->GetCameraRect();
-                if (!SDL_HasIntersection(&renderRect, &cameraRect))
-                {
-                    shared_ptr<EventData_Destroy_Actor> pEvent(new EventData_Destroy_Actor(m_pOwner->GetGUID()));
-                    IEventMgr::Get()->VQueueEvent(pEvent);
-                }
-            }
-            else
-            {
-                LOG_ERROR("Could not retrieve camera");
-            }
+            LOG_ERROR("Could not retrieve camera");
+            return;
         }
+        const SDL_Rect camera = pCamera->GetCameraRect();
+        m_FlySpeedX = ((int)m_pPositionComponent->GetX() - camera.x - 20) * 1000 / FLY_TIME;
+        m_FlySpeedY = ((int)m_pPositionComponent->GetY() - camera.y + 40) * 1000 / FLY_TIME;
+        m_FlyTime = FLY_TIME;
+        return;
+    }
+
+    m_FlyTime -= (int)msDiff;
+    m_pPositionComponent->SetPosition(
+        m_pPositionComponent->GetX() - (int)msDiff * m_FlySpeedX / 1000,
+        m_pPositionComponent->GetY() - (int)msDiff * m_FlySpeedY / 1000);
+    IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Move_Actor(m_pOwner->GetGUID(), m_pPositionComponent->GetPosition())));
+    if (m_FlyTime <= 0)
+    {
+        IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Destroy_Actor(m_pOwner->GetGUID())));
     }
 }
 
 //=====================================================================================================================
 //
-// LifePickupComponent Implementation
+// LifePickupComponent
 //
 //=====================================================================================================================
 
@@ -240,6 +310,7 @@ void LifePickupComponent::VCreateInheritedXmlElements(TiXmlElement* pBaseElement
 
 }
 
+// Claw prende una vita
 bool LifePickupComponent::VOnApply(Actor* pActorWhoPickedThis)
 {
     shared_ptr<LifeComponent> pLifeComponent =
@@ -261,7 +332,7 @@ bool LifePickupComponent::VOnApply(Actor* pActorWhoPickedThis)
 
 //=====================================================================================================================
 //
-// HealthPickupComponent Implementation
+// HealthPickupComponent
 //
 //=====================================================================================================================
 
@@ -287,6 +358,7 @@ void HealthPickupComponent::VCreateInheritedXmlElements(TiXmlElement* pBaseEleme
 
 }
 
+// Claw prende della salute, se non e' gia' al massimo
 bool HealthPickupComponent::VOnApply(Actor* pActorWhoPickedThis)
 {
     shared_ptr<HealthComponent> pHealthComponent =
@@ -311,14 +383,15 @@ bool HealthPickupComponent::VOnApply(Actor* pActorWhoPickedThis)
 
 //=====================================================================================================================
 //
-// TeleportPickupComponent Implementation
+// TeleportPickupComponent
 //
 //=====================================================================================================================
 
 TeleportPickupComponent::TeleportPickupComponent()
     :
     m_Destination(Point(0, 0)),
-    m_bIsBossWarp(false)
+    m_bIsBossWarp(false),
+    m_bIsPermanent(false)
 { }
 
 bool TeleportPickupComponent::VDelegateInit(TiXmlElement* data)
@@ -337,6 +410,11 @@ bool TeleportPickupComponent::VDelegateInit(TiXmlElement* data)
     }
 
     ParseValueFromXmlElem(&m_bIsBossWarp, data->FirstChildElement("IsBossWarp"));
+    ParseValueFromXmlElem(&m_bIsPermanent, data->FirstChildElement("IsPermanent"));
+    if (m_bIsBossWarp)
+    {
+        s_pBossWarp = this;
+    }
 
     if (m_Destination.x <= 0 || m_Destination.y <= 0)
     {
@@ -352,12 +430,34 @@ void TeleportPickupComponent::VCreateInheritedXmlElements(TiXmlElement* pBaseEle
 
 }
 
+TeleportPickupComponent* TeleportPickupComponent::s_pBossWarp = NULL;
+
+// Se era il passaggio verso il capo, non c'e' piu'
+TeleportPickupComponent::~TeleportPickupComponent()
+{
+    if (s_pBossWarp == this)
+    {
+        s_pBossWarp = NULL;
+    }
+}
+
+// Dove porta il passaggio verso il capo, falso se non c'e'
+bool TeleportPickupComponent::GetBossWarpDestination(Point& destination)
+{
+    if (s_pBossWarp == NULL)
+    {
+        return false;
+    }
+    destination = s_pBossWarp->m_Destination;
+    return true;
+}
+
 bool TeleportPickupComponent::VOnApply(Actor* pActorWhoPickedThis)
 {
     shared_ptr<EventData_Teleport_Actor> pTeleportEvent(new EventData_Teleport_Actor(pActorWhoPickedThis->GetGUID(), m_Destination, true));
     IEventMgr::Get()->VQueueEvent(pTeleportEvent);
 
-    // HACK: ...
+    // TODO: arrangiato
     if (m_bIsBossWarp)
     {
         SoundInfo soundInfo(m_PickupSound);
@@ -372,6 +472,18 @@ bool TeleportPickupComponent::VOnApply(Actor* pActorWhoPickedThis)
         IEventMgr::Get()->VTriggerEvent(pEvent);
     }
 
+    if (m_bIsPermanent)
+    {
+        // Falso: per il gioco non e' stato raccolto, quindi il suono lo fa qui
+        if (!m_bIsBossWarp && !m_PickupSound.empty())
+        {
+            SoundInfo soundInfo(m_PickupSound);
+            IEventMgr::Get()->VTriggerEvent(IEventDataPtr(
+                new EventData_Request_Play_Sound(soundInfo)));
+        }
+        return false;
+    }
+
     shared_ptr<EventData_Destroy_Actor> pEvent(new EventData_Destroy_Actor(m_pOwner->GetGUID()));
     IEventMgr::Get()->VQueueEvent(pEvent);
 
@@ -384,7 +496,7 @@ bool TeleportPickupComponent::VOnApply(Actor* pActorWhoPickedThis)
 
 //=====================================================================================================================
 //
-// PowerupPickupComponent Implementation
+// PowerupPickupComponent
 //
 //=====================================================================================================================
 
@@ -441,7 +553,25 @@ bool PowerupPickupComponent::VOnApply(Actor* pActorWhoPickedThis)
         MakeStrongPtr(pActorWhoPickedThis->GetComponent<PowerupComponent>(PowerupComponent::g_Name));
     if (pPowerupComponent)
     {
+        const bool bRenewed = pPowerupComponent->HasPowerup(m_PowerupType);
         pPowerupComponent->ApplyPowerup(m_PowerupType, m_PowerupDuration);
+
+        // Chi riceve un potere nuovo lo dice a voce: per le spade e' l'unico suono
+        std::string voice;
+        if (m_PickupSound.find("/CLAW/") == 0)
+        {
+            voice = m_PickupSound;
+            m_PickupSound = "";
+        }
+        else if (m_PowerupType == PowerupType_Invisibility || m_PowerupType == PowerupType_Invulnerability)
+        {
+            voice = SOUND_CLAW_YES_SHORT;
+        }
+        ClawControllableComponent* pClaw = pActorWhoPickedThis->GetRawComponent<ClawControllableComponent>();
+        if (pClaw && !bRenewed && !voice.empty())
+        {
+            pClaw->Say(100, voice);
+        }
 
         shared_ptr<EventData_Destroy_Actor> pEvent(new EventData_Destroy_Actor(m_pOwner->GetGUID()));
         IEventMgr::Get()->VQueueEvent(pEvent);
@@ -454,7 +584,7 @@ bool PowerupPickupComponent::VOnApply(Actor* pActorWhoPickedThis)
 
 //=====================================================================================================================
 //
-// AmmoPickupComponent Implementation
+// AmmoPickupComponent
 //
 //=====================================================================================================================
 
@@ -497,6 +627,7 @@ void AmmoPickupComponent::VCreateInheritedXmlElements(TiXmlElement* pBaseElement
 
 }
 
+// Claw prende delle munizioni
 bool AmmoPickupComponent::VOnApply(Actor* pActorWhoPickedThis)
 {
     shared_ptr<AmmoComponent> pAmmoComponent =
@@ -519,7 +650,32 @@ bool AmmoPickupComponent::VOnApply(Actor* pActorWhoPickedThis)
 
 //=====================================================================================================================
 //
-// EndLevelPickupComponent Implementation
+// CursePickupComponent
+//
+//=====================================================================================================================
+
+void CursePickupComponent::VUpdate(uint32 msDiff)
+{
+    // Quando la prende un avversario sparisce per tutti
+    if (!m_bPicked && Race::Get().IsCurseTaken(m_pOwner->GetPositionComponent()->GetPosition()))
+    {
+        m_bPicked = true;
+        IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Destroy_Actor(m_pOwner->GetGUID())));
+        return;
+    }
+    PickupComponent::VUpdate(msDiff);
+}
+
+bool CursePickupComponent::VOnApply(Actor* pActorWhoPickedThis)
+{
+    Race::Get().OnCurseTaken(m_PickupType, m_pOwner->GetPositionComponent()->GetPosition());
+    IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Destroy_Actor(m_pOwner->GetGUID())));
+    return true;
+}
+
+//=====================================================================================================================
+//
+// EndLevelPickupComponent
 //
 //=====================================================================================================================
 
@@ -540,33 +696,34 @@ void EndLevelPickupComponent::VCreateInheritedXmlElements(TiXmlElement* pBaseEle
 
 bool EndLevelPickupComponent::VOnApply(Actor* pActorWhoPickedThis)
 {
-    // Only Claw should be able to pick this
+    // Solo Claw puo' raccoglierlo
     shared_ptr<ClawControllableComponent> pClawComponent = MakeStrongPtr(pActorWhoPickedThis->GetComponent<ClawControllableComponent>());
     assert(pClawComponent != nullptr && "Only claw should be able to pick end level item !");
 
     shared_ptr<EventData_Finished_Level> pEvent(new EventData_Finished_Level());
     IEventMgr::Get()->VQueueEvent(pEvent);
 
-    // Play sound here
+    // Qui parte il suono
     assert(!m_PickupSound.empty());
     SoundInfo soundInfo(m_PickupSound);
     IEventMgr::Get()->VTriggerEvent(IEventDataPtr(
         new EventData_Request_Play_Sound(soundInfo)));
 
-    // TODO: This is hack. But it suffices.
+    // TODO: arrangiato, ma basta
 
-    // Lets wait a bit
-    int waitDuration = 1500;
+    // Aspetta un momento.
+    // In gara no: gli altri vanno avanti
+    int waitDuration = Race::Get().IsRacing() ? 0 : 1500;
     SDL_Event evt;
     while (waitDuration > 0)
     {
-        // Eat events
+        // Assorbe gli eventi
         while (SDL_PollEvent(&evt));
         SDL_Delay(10);
         waitDuration -= 10;
     }
 
-    // We already played it
+    // Gia' suonato
     m_PickupSound = "";
 
     return true;

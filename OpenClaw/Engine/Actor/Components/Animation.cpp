@@ -20,9 +20,9 @@ Animation::Animation() :
 
 Animation::~Animation()
 {
-    _animationFrames.clear();
 }
 
+// Animazione presa da un file ANI del gioco
 std::shared_ptr<Animation> Animation::CreateAnimation(WapAni* wapAni, const char* animationName, const char* resourcePath, AnimationComponent* owner)
 {
     std::shared_ptr<Animation> animation{new Animation()};
@@ -34,6 +34,7 @@ std::shared_ptr<Animation> Animation::CreateAnimation(WapAni* wapAni, const char
     return animation;
 }
 
+// Animazione fatta con un elenco di fotogrammi
 std::shared_ptr<Animation> Animation::CreateAnimation(const std::vector<AnimationFrame> &animFrames, const char* animName, AnimationComponent* owner)
 {
     std::shared_ptr<Animation> animation{new Animation()};
@@ -45,6 +46,7 @@ std::shared_ptr<Animation> Animation::CreateAnimation(const std::vector<Animatio
     return animation;
 }
 
+// Animazione con fotogrammi numerati, tutti della stessa durata
 std::shared_ptr<Animation> Animation::CreateAnimation(int numAnimFrames, int animFrameTime, const char* animName, AnimationComponent* owner)
 {
     std::shared_ptr<Animation> animation{new Animation()};
@@ -61,10 +63,20 @@ bool Animation::Initialize(WapAni* wapAni, const char* animationName, const char
     _name = animationName;
     m_pOwner = owner;
 
-    // Load animation frame from WapAni
+    // Lo stesso file da' sempre gli stessi fotogrammi: si leggono la prima volta e poi si usano in comune
+    static std::map<std::string, std::shared_ptr<std::vector<AnimationFrame>>> s_KnownFrames;
+    auto known = s_KnownFrames.find(resourcePath);
+    if (known != s_KnownFrames.end())
+    {
+        m_pFrames = known->second;
+        _currentAnimationFrame = (*m_pFrames)[0];
+        return true;
+    }
+
+    // Carica un'immagine dell'animazione dal file ANI
     uint32 numAnimFrames = wapAni->animationFramesCount;
     AniAnimationFrame* aniAnimFrames = wapAni->animationFrames;
-    _animationFrames.reserve(numAnimFrames);
+    m_pFrames->reserve(numAnimFrames);
     for (uint32 frameIdx = 0; frameIdx < numAnimFrames; ++frameIdx)
     {
         AnimationFrame animFrame;
@@ -72,23 +84,26 @@ bool Animation::Initialize(WapAni* wapAni, const char* animationName, const char
         animFrame.imageId = aniAnimFrames[frameIdx].imageFileId;
         animFrame.imageName = "frame" + Util::ConvertToThreeDigitsString(animFrame.imageId);
         animFrame.duration = aniAnimFrames[frameIdx].duration;
+        animFrame.command = aniAnimFrames[frameIdx].command;
+        animFrame.isStrike = aniAnimFrames[frameIdx].signal == 1;
+        animFrame.signal = aniAnimFrames[frameIdx].signal;
          
-        // if pWapAni->unk0 == 1, then skip all sounds in this animation
+        // Con questo segno l'animazione e' muta
         if (aniAnimFrames[frameIdx].eventFilePath != NULL &&
-            wapAni->unk0 != 1)
+            wapAni->isMuted != 1)
         {
             std::string resourcePathStr(resourcePath);
             std::string soundPath(aniAnimFrames[frameIdx].eventFilePath);
 
             std::replace(soundPath.begin(), soundPath.end(), '_', '/');
 
-            // If the sound path from ANI has "LEVEL" in it, then take the level number
-            // from the animation resource path
+            // Se nel percorso del suono c'e' "LEVEL", il numero del livello
+            // si prende dal percorso dell'animazione
             if (soundPath.find("LEVEL/") != std::string::npos)
             {
                 soundPath = soundPath.substr(soundPath.find("/"));
 
-                // Remove "/" at the beginning
+                // Toglie la "/" iniziale
                 resourcePathStr.erase(0, 1);
                 std::string rootDir = resourcePathStr.substr(0, resourcePathStr.find("/"));
 
@@ -96,7 +111,7 @@ bool Animation::Initialize(WapAni* wapAni, const char* animationName, const char
             }
             else
             {
-                // Else just replace it with /[game|state|claw]/sounds/
+                // Altrimenti diventa /[game|state|claw]/sounds/
                 soundPath.insert(soundPath.find("/"), "/sounds");
                 soundPath.insert(0, "/");
                 soundPath += ".wav";
@@ -115,26 +130,23 @@ bool Animation::Initialize(WapAni* wapAni, const char* animationName, const char
             animFrame.eventName = "";
         }
 
-        // HACK: For specific reason, dynamite jump throw takes too long
-        if (_name == "jumpdynamite")
-        {
-            animFrame.duration = 60;
-        }
 
-        _animationFrames.push_back(animFrame);
+        m_pFrames->push_back(animFrame);
     }
 
-    if (_animationFrames.empty())
+    if (m_pFrames->empty())
     {
         LOG_ERROR("Animation: " + _name + " has no animation frames");
         return false;
     }
+    s_KnownFrames[resourcePath] = m_pFrames;
 
-    _currentAnimationFrame = _animationFrames[0];
+    _currentAnimationFrame = (*m_pFrames)[0];
 
     return true;
 }
 
+// Prepara l'animazione con i fotogrammi dati
 bool Animation::Initialize(const std::vector<AnimationFrame> &animFrames, const char* animationName, AnimationComponent* owner)
 {
     if (animFrames.empty())
@@ -145,16 +157,17 @@ bool Animation::Initialize(const std::vector<AnimationFrame> &animFrames, const 
 
     _name = animationName;
     m_pOwner = owner;
-    _animationFrames = animFrames;
+    (*m_pFrames) = animFrames;
 
-    _currentAnimationFrame = _animationFrames[0];
+    _currentAnimationFrame = (*m_pFrames)[0];
 
     return true;
 }
 
+// Prepara i fotogrammi numerati, tutti della stessa durata
 bool Animation::Initialize(int numAnimFrames, int animFrameTime, const char* animName, AnimationComponent* owner)
 {
-    _animationFrames.reserve(numAnimFrames);
+    m_pFrames->reserve(numAnimFrames);
     for (int frameIdx = 0; frameIdx < numAnimFrames; ++frameIdx)
     {
         AnimationFrame animFrame;
@@ -165,23 +178,34 @@ bool Animation::Initialize(int numAnimFrames, int animFrameTime, const char* ani
         animFrame.hasEvent = false;
         animFrame.eventName = "";
 
-        _animationFrames.push_back(animFrame);
+        m_pFrames->push_back(animFrame);
     }
     _name = animName;
     m_pOwner = owner;
 
-    if (_animationFrames.empty())
+    if (m_pFrames->empty())
     {
         LOG_ERROR("Animation: " + _name + " has no animation frames");
         return false;
     }
 
-    _currentAnimationFrame = _animationFrames[0];
+    _currentAnimationFrame = (*m_pFrames)[0];
 
     return true;
 }
 
 void Animation::Update(uint32 msDiff)
+{
+    // A ogni immagine il conto dei millisecondi riparte da zero: cosi' 25 ms
+    // sono sempre due sessantesimi. Se il gioco va piu' piano si fanno piu' passi, per non rallentare.
+    const uint32 steps = (std::max)(1u, (msDiff + 8) / 17);
+    for (uint32 i = 0; i < steps; i++)
+    {
+        Advance(msDiff / steps + (i < msDiff % steps ? 1 : 0));
+    }
+}
+
+void Animation::Advance(uint32 msDiff)
 {
     if (_paused)
     {
@@ -203,21 +227,35 @@ void Animation::Update(uint32 msDiff)
         }
     }
 
-    // Hack for now
-    if (_currentAnimationFrame.hasEvent)
+    // Il suono della prima immagine parte qui, una volta sola. Quando l'animazione finisce e torna
+    // all'inizio si aspetta il giro dopo: spesso chi la usa la cambia subito
+    if (_firstFrameSound)
     {
-        if (_currentAnimationFrame.idx == 0 && _currentTime == 0)
+        _firstFrameSound = false;
+        if (_currentAnimationFrame.idx == 0 && _currentAnimationFrame.hasEvent)
         {
             PlayFrameSound(_currentAnimationFrame.eventName);
         }
     }
 
+    // La prima immagine si vede adesso, il suo tempo parte dal prossimo fotogramma
+    if (_justStarted)
+    {
+        _justStarted = _extraFrame;
+        _extraFrame = false;
+        return;
+    }
+
     _currentTime += msDiff;
 
-    int32 currentFrameDuration = _currentAnimationFrame.duration;
+    // Questo fotogramma dura un solo passo, qualunque tempo ci sia scritto nel file,
+    // poi l'animazione riparte dal secondo
+    int32 currentFrameDuration =
+        _currentAnimationFrame.command == ANI_FRAME_LOOP_TO_SECOND
+            ? 0 : _currentAnimationFrame.duration;
     if (_currentTime >= currentFrameDuration)
     {
-        _currentTime = _currentTime - currentFrameDuration;
+        _currentTime = 0;
 
         if (m_pOwner)
         {
@@ -228,23 +266,27 @@ void Animation::Update(uint32 msDiff)
     }
 }
 
+// Torna al primo fotogramma
 void Animation::Reset()
 {
-    _currentAnimationFrame = _animationFrames[0];
+    _currentAnimationFrame = (*m_pFrames)[0];
     _delay = 0;
     _currentTime = 0;
     _paused = false;
+    _justStarted = true;
+    _extraFrame = false;
+    _firstFrameSound = true;
 }
 
 void Animation::SetNextFrame()
 {
-    uint32 countAnimationFrames = _animationFrames.size();
+    uint32 countAnimationFrames = m_pFrames->size();
 
     bool looped = false;
-    // Certain animations play in loop while being reversed - e.g.: 0,1,2,3,4,3,2,1,0,1,....
+    // Alcune animazioni vanno avanti e indietro: 0,1,2,3,4,3,2,1,0,1...
     if (_reversed)
     {
-        if (_currentAnimationFrame.idx == (_animationFrames.size() - 1))
+        if (_currentAnimationFrame.idx == (m_pFrames->size() - 1))
         {
             _isBeingReversed = true;
             looped = true;
@@ -261,8 +303,8 @@ void Animation::SetNextFrame()
         {
             looped = true;
         }
-        // If next frame will be last
-        else if (_currentAnimationFrame.idx + 2 == _animationFrames.size())
+        // Se la prossima immagine e' l'ultima
+        else if (_currentAnimationFrame.idx + 2 == m_pFrames->size())
         {
             m_pOwner->OnAnimationAtLastFrame();
         }
@@ -271,8 +313,19 @@ void Animation::SetNextFrame()
     int32 delta = 0;
     _isBeingReversed ? delta-- : delta++;
 
-    AnimationFrame* lastAnimFrame = &_animationFrames[_currentAnimationFrame.idx];
-    _currentAnimationFrame = _animationFrames[(_currentAnimationFrame.idx + delta) % countAnimationFrames];    
+    uint32 nextFrameIdx = (_currentAnimationFrame.idx + delta) % countAnimationFrames;
+
+    // Si riparte dal secondo fotogramma: il primo serve solo da ingresso e si vede una volta.
+    // E' cosi' che Claw, quando cade, resta a sventolare senza rifare l'inizio
+    if (!_reversed && countAnimationFrames > 1 &&
+        _currentAnimationFrame.command == ANI_FRAME_LOOP_TO_SECOND)
+    {
+        nextFrameIdx = 1;
+        looped = true;
+    }
+
+    AnimationFrame* lastAnimFrame = &(*m_pFrames)[_currentAnimationFrame.idx];
+    _currentAnimationFrame = (*m_pFrames)[nextFrameIdx];
 
     m_pOwner->OnAnimationFrameStarted(&_currentAnimationFrame);
 
@@ -282,7 +335,8 @@ void Animation::SetNextFrame()
         m_pOwner->OnAnimationLooped();
     }
 
-    if (_currentAnimationFrame.idx != 0 && _currentAnimationFrame.hasEvent)
+    _firstFrameSound = _currentAnimationFrame.idx == 0;
+    if (!_firstFrameSound && _currentAnimationFrame.hasEvent)
     {
         PlayFrameSound(_currentAnimationFrame.eventName);
     }
@@ -290,13 +344,16 @@ void Animation::SetNextFrame()
 
 void Animation::PlayFrameSound(const std::string& sound)
 {
+    if (_muted)
+    {
+        return;
+    }
     assert(m_pOwner && m_pOwner->m_pOwner && m_pOwner->m_pOwner->GetPositionComponent());
 
     //LOG("Sound: " + sound + ", Owner: " + m_pOwner->m_pOwner->GetName());
 
+    // Senza posizione: si sente sempre al centro, finche' chi lo fa e' sveglio
     SoundInfo soundInfo(sound);
-    soundInfo.setDistanceEffect = true;
-    soundInfo.soundSourcePosition = m_pOwner->m_pOwner->GetPositionComponent()->GetPosition();
     IEventMgr::Get()->VTriggerEvent(IEventDataPtr(
         new EventData_Request_Play_Sound(soundInfo)));
 }

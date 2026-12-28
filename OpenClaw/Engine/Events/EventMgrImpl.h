@@ -8,6 +8,7 @@
 
 const unsigned int EVENTMANAGER_NUM_QUEUES = 2;
 
+// Riceve gli eventi del gioco e li consegna a chi li ascolta
 class EventMgr : public IEventMgr
 {
 public:
@@ -33,7 +34,7 @@ private:
 
     EventListenerMap m_EventListeners;
     EventQueue m_Queues[EVENTMANAGER_NUM_QUEUES];
-    int m_ActiveQueue;  // index of actively processing queue; events enque to the opposing queue
+    int m_ActiveQueue;  // coda che si sta elaborando; gli eventi nuovi vanno nell'altra
     bool m_bIsUpdating;
 
     //ThreadSafeEventQueue m_realtimeEventQueue;

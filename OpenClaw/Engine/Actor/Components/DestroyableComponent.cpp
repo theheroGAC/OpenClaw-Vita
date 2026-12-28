@@ -25,6 +25,7 @@ DestroyableComponent::~DestroyableComponent()
 
 }
 
+// Legge cosa succede quando l'oggetto si rompe: suoni, attesa, lampeggio
 bool DestroyableComponent::VInit(TiXmlElement* pData)
 {
     assert(pData != NULL);
@@ -89,6 +90,7 @@ TiXmlElement* DestroyableComponent::VGenerateXml()
     return baseElement;
 }
 
+// Dopo la rottura lampeggia per un po' e poi sparisce
 void DestroyableComponent::VUpdate(uint32 msDiff)
 {
     if (m_bIsDead && m_bBlinkOnDestruction)
@@ -143,11 +145,11 @@ void DestroyableComponent::VOnHealthBelowZero(DamageType damageType, int sourceA
 
     if (!m_PossibleDestructionSounds.empty())
     {
-        // Pick random death sound
-        srand((long)this + (long)&m_PossibleDestructionSounds);
+        // Sceglie a caso il suono della morte
+        srand((long)(intptr_t)this + (long)(intptr_t)&m_PossibleDestructionSounds);
         int soundToPlayIdx = rand() % m_PossibleDestructionSounds.size();
 
-        // And play it
+        // E lo fa partire
         SoundInfo soundInfo(m_PossibleDestructionSounds[soundToPlayIdx]);
         IEventMgr::Get()->VTriggerEvent(IEventDataPtr(
             new EventData_Request_Play_Sound(soundInfo)));
@@ -177,6 +179,7 @@ void DestroyableComponent::VOnHealthBelowZero(DamageType damageType, int sourceA
     }
 }
 
+// Finita l'animazione della rottura, l'oggetto sparisce o resta li' rotto
 void DestroyableComponent::VOnAnimationAtLastFrame(Animation* pAnimation)
 {
     if (!m_bIsDead)

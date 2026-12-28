@@ -10,9 +10,11 @@
 class BaseEnemyAIStateComponent;
 class PositionComponent;
 class ActorRenderComponent;
+class EnemyBrain;
 
 typedef std::map<std::string, BaseEnemyAIStateComponent*> EnemyStateMap;
 
+// Sceglie cosa fa un nemico: pattuglia, attacca, para, viene colpito
 class EnemyAIComponent : public ActorComponent, public HealthObserver
 {
 public:
@@ -38,6 +40,8 @@ public:
 
     // bool TryFindClosestHostileActorOffset(Point& outOffset);
 
+    // Si vede, o manca al massimo "margin" punti per vederlo
+    bool IsOnScreen(int margin = 0);
     bool TryPlaySpeechSound(int chance, const SoundList& speechSounds);
 
     //void OnStateCanFinish();
@@ -51,6 +55,15 @@ public:
 
     BaseEnemyAIStateComponent* GetCurrentState();
 
+    // Quando Claw lo tiene in alto il nemico non pensa: non entra in nessuno stato
+    void SetLifted(bool bLifted);
+    bool IsLifted() const { return m_bLifted; }
+    bool IsDead() const { return m_bDead; }
+
+    // Chi ha un EnemyBrain decide tutto li', danni compresi
+    void SetBrain(EnemyBrain* pBrain) { m_pBrain = pBrain; }
+    EnemyBrain* GetBrain() const { return m_pBrain; }
+
 private:
     void LeaveAllStates(BaseEnemyAIStateComponent* pNextState);
     bool HasState(const std::string &stateName);
@@ -63,16 +76,26 @@ private:
 
     bool m_bInitialized;
     bool m_bDead;
+    Point m_DeathSpeed;     // Punti al secondo
     bool m_bHasStateLock;
+    bool m_bLifted;
     EnemyStateMap m_StateMap;
+    EnemyBrain* m_pBrain;
 
-    int m_TimeSinceLastSpeechSound;
-    int m_MinTimeIntervalForSpeechSound;
 
     std::string m_DeathAnimation;
+    // Falso: resta dov'e' a eseguire l'animazione di morte invece di cadere fuori dallo schermo
+    bool m_bFallAfterDeath;
 
     shared_ptr<PositionComponent> m_pPositionComponent;
     shared_ptr<ActorRenderComponent> m_pRenderComponent;
+
+    // Davanti o dietro a Claw, secondo chi ha i piedi piu' in basso
+    void UpdateDepth();
+    bool m_bDepthFollowsClaw;
+    int m_DepthOffset;
+
+    void PlayHitSounds(DamageType damageType);
 
     SoundList m_TakeDamageSounds;
     SoundList m_MeleeAttackSounds;

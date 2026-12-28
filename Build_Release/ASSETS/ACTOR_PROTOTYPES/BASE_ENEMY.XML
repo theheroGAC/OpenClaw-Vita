@@ -1,19 +1,19 @@
 <Actor Type="BaseEnemy" ActorPrototypeName="ActorPrototype_BaseEnemy">
     <PositionComponent>
-        <Position x="-1" y="-1" /> <!-- DEFINED IN CODE -->
+        <Position x="-1" y="-1" /> <!-- LO DECIDE IL CODICE -->
     </PositionComponent>
     <ActorRenderComponent>
         <Visible>true</Visible>
         <Mirrored>false</Mirrored>
         <Inverted>false</Inverted>
-        <ZCoord>4000</ZCoord>
-        <!-- OVERRIDEN IN PROTOTYPE -->
+        <ZCoord>4010</ZCoord>
+        <!-- LO CAMBIA OGNI MODELLO -->
         <ImagePath>NONE</ImagePath>
-        <!-- OVERRIDEN IN PROTOTYPE -->
+        <!-- LO CAMBIA OGNI MODELLO -->
         <Palette>NONE</Palette>
     </ActorRenderComponent>
     <AnimationComponent>
-        <!-- OVERRIDEN IN PROTOTYPE -->
+        <!-- LO CAMBIA OGNI MODELLO -->
         <AnimationPath>NONE</AnimationPath>
         <PauseOnStart>false</PauseOnStart>
     </AnimationComponent>
@@ -21,27 +21,27 @@
         <TriggerFinitedTimes>1000</TriggerFinitedTimes>
     </TriggerComponent>
     <HealthComponent>
-        <!-- OVERRIDEN IN PROTOTYPE -->
+        <!-- LO CAMBIA OGNI MODELLO -->
         <Health>0</Health>
         <MaxHealth>0</MaxHealth>
     </HealthComponent>
     <LootComponent>
         <LootSoundChance>100</LootSoundChance>
-        <!-- DEFINED IN CODE -->
+        <!-- LO DECIDE IL CODICE -->
     </LootComponent>
     <EnemyAIComponent>
         <MinTimeIntervalForSpeechSound>3000</MinTimeIntervalForSpeechSound>
-        <!-- OVERRIDEN IN PROTOTYPE -->
+        <!-- LO CAMBIA OGNI MODELLO -->
         <DeathAnimation>fall</DeathAnimation>
     </EnemyAIComponent>
     <TakeDamageAIStateComponent>
         <StatePriority>0</StatePriority>
-        <!-- OVERRIDEN IN PROTOTYPE -->
+        <!-- LO CAMBIA OGNI MODELLO -->
         <TakeDamageAnimation>NONE</TakeDamageAnimation>
         <InvulnerabilityTime>0</InvulnerabilityTime>
     </TakeDamageAIStateComponent>
     <FollowableComponent>
-        <Offset x="-5" y="-92" />
+        <Offset x="0" y="-92" />
         <ImageSet>/GAME/IMAGES/EXCLAMATION/*</ImageSet>
         <AnimationPath></AnimationPath>
     </FollowableComponent>
@@ -70,7 +70,7 @@
             <FixtureType>EnemyAI</FixtureType>
             <CollisionShape>Rectangle</CollisionShape>
             <IsSensor>true</IsSensor>
-            <!-- OVERRIDEN IN PROTOTYPE -->
+            <!-- LO CAMBIA OGNI MODELLO -->
             <Size width="0" height="0" />
             <Offset x="0" y="0" />
             <CollisionFlag>4</CollisionFlag>

@@ -10,6 +10,7 @@
 #include "../SharedDefines.h"
 #include "ZipFile.h"
 
+// Il nome di un file dentro gli archivi
 class Resource
 {
 public:
@@ -22,7 +23,7 @@ protected:
 };
 
 //-------------------------------------------------------------------------------------------------
-// Interfaces
+// Interfacce
 //-------------------------------------------------------------------------------------------------
 
 class IResourceExtraData
@@ -31,8 +32,8 @@ public:
     virtual std::string VToString() = 0;
 };
 
-// This would work well in a perfect universe witihout any code repetition but not all
-// resources have this simple LoadAndReturn routine
+// Comodo per non ripetere codice, ma non tutte le risorse
+// si caricano con un semplice LoadAndReturn
 /*template <typename T>
 class IResourceExtraData
 {
@@ -74,6 +75,7 @@ public:
 };
 
 class ResourceHandle;
+// Legge un tipo di file e lo prepara per il gioco
 class IResourceLoader
 {
 public:
@@ -81,6 +83,8 @@ public:
     virtual bool VUseRawFile() = 0;
     virtual bool VDiscardRawBufferAfterLoad() = 0;
     virtual bool VAddNullZero() { return false; }
+    // Vero se quello che serve finisce tutto negli ExtraData: una seconda copia sarebbe memoria sprecata
+    virtual bool VKeepsOnlyExtraData() { return false; }
     virtual uint32 VGetLoadedResourceSize(char* rawBuffer, uint32 rawSize) = 0;
     virtual bool VLoadResource(char* buffer, uint32 rawSize, std::shared_ptr<ResourceHandle> handle) = 0;
 };
@@ -93,7 +97,7 @@ public:
     ResourceRezArchive(const std::string rezArchiveFileName);
     virtual ~ResourceRezArchive();
 
-    // Interface
+    // Funzioni pubbliche
     virtual bool VOpen();
     virtual std::string VGetName() const { return _rezArchiveFileName; }
     virtual int32 VGetRawResourceSize(Resource* r);
@@ -108,6 +112,7 @@ private:
     std::string _rezArchiveFileName;
 };
 
+// I file del nostro archivio ASSETS.ZIP
 class ResourceZipArchive : public IResourceFile
 {
 public:
@@ -131,6 +136,7 @@ private:
 //------------------------------------------------------------------------------------------------
 
 class ResourceCache;
+// Una risorsa in memoria. Si libera quando nessuno la usa piu'
 class ResourceHandle
 {
 public:
@@ -153,12 +159,16 @@ protected:
     ResourceCache* _resourceCache;
 
 private:
+    friend class ResourceCache;
+    bool m_bInCache = false;                                            // Falso se la cache l'ha gia' scartata
+    std::list<std::shared_ptr<ResourceHandle>>::iterator m_Place;       // Dove sta nella lista della cache
 };
 
 typedef std::list<std::shared_ptr<ResourceHandle>> ResourceHandleList;
 typedef std::list<std::shared_ptr<IResourceLoader>> ResourceLoaderList;
-typedef std::map<std::string, std::shared_ptr<ResourceHandle>> ResourceHandleMap;
+typedef std::map<std::string, ResourceHandleList::iterator> ResourceHandleMap;
 
+// Tiene in memoria i file gia' letti. Quando non c'e' posto toglie i meno usati
 class ResourceCache
 {
 public:
@@ -172,12 +182,18 @@ public:
     void RegisterLoader(std::shared_ptr<IResourceLoader> loader);
 
     std::shared_ptr<ResourceHandle> GetHandle(Resource* r);
+    // Come GetHandle per chi ce l'aveva gia', senza cercarlo per nome. Vuoto se nel frattempo e' stato scartato
+    std::shared_ptr<ResourceHandle> Reuse(const std::weak_ptr<ResourceHandle>& known);
 
     int32 Preload(const std::string pattern, void(*progressCallback)(int32, bool &));
     std::vector<std::string> Match(const std::string pattern);
     std::vector<std::string> GetAllFilesInDirectory(const char* directoryPath);
 
     void Flush();
+    // Butta via quello che serve a un solo livello e tiene suoni e immagini di Claw e del gioco,
+    // altrimenti verrebbero riletti dalla scheda in piena partita
+    void FlushLevel();
+    uint64 GetAllocatedSize() const { return _allocated; }
 
     bool IsUsingDevelopmentDirectories() { assert(_resourceFile != NULL); return _resourceFile->VIsUsingDevelopmentDIrectories(); }
 
@@ -185,7 +201,7 @@ public:
 
 protected:
     bool MakeRoom(uint32 size);
-    char* Allocate(uint32 size);
+    char* Allocate(uint32 size, bool bOnlyCount = false);
     void Free(std::shared_ptr<ResourceHandle> gonner);
 
     std::shared_ptr<ResourceHandle> Load(Resource* r);
@@ -204,6 +220,9 @@ private:
     ResourceHandleList _lruList;
     ResourceLoaderList _resourceLoaderList;
     ResourceHandleMap _resourceMap;
+    std::vector<std::string> m_LowerNames;                            // Tutti i nomi dell'archivio
+    std::vector<int32> m_SortedNames;                                 // Le loro posizioni, in ordine alfabetico
+    std::map<std::string, std::vector<std::string>> m_MatchedNames;   // Ricerche gia' fatte
 };
 
 #endif

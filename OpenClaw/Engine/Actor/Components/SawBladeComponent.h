@@ -4,9 +4,9 @@
 #include "../../SharedDefines.h"
 #include "../ActorComponent.h"
 
-#include "AnimationComponent.h"
+#include "TimedFrames.h"
 
-class DamageAuraComponent;
+// Lame che escono, girano e rientrano a tempo
 class SawBladeComponent : public ActorComponent, public AnimationObserver
 {
 public:
@@ -20,22 +20,21 @@ public:
     virtual void VPostPostInit() override;
 
     virtual void VOnAnimationLooped(Animation* pAnimation) override;
-    virtual void VOnAnimationFrameChanged(Animation* pAnimation, AnimationFrame* pLastFrame, AnimationFrame* pNewFrame) override;
+    virtual void VUpdate(uint32 msDiff) override;
 
 private:
-    // XML Data
+    // Dati letti dall'XML
     std::string m_UpAnimName;
     std::string m_DownAnimName;
     std::string m_SpinAnimName;
-    int m_ActiveFrameIdx;
-    int m_DeactivateFrameIdx;
-    int m_TimeOff;
-    int m_StartDelay;
+    TimedCycle m_Cycle;
 
-    // State
+    enum State { State_Down, State_Rising, State_Up, State_Lowering };
+
+    // Stato
     AnimationComponent* m_pAnimationComponent;
-    DamageAuraComponent* m_pDamageAuraComponent;
-    int m_CurrTimeOff;
+    int m_Left, m_Top, m_Right, m_Bottom;
+    State m_State;
 };
 
 #endif

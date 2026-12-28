@@ -1,15 +1,22 @@
 #include "AreaDamageComponent.h"
+#include "PowderKegComponent.h"
+#include "PositionComponent.h"
 #include "../../GameApp/BaseGameApp.h"
 #include "../../GameApp/BaseGameLogic.h"
 
 #include "../../Events/EventMgr.h"
 #include "../../Events/Events.h"
 
+#include "ControllableComponent.h"
+#include "EnemyAI/EnemyAIComponent.h"
+#include "EnemyAI/EnemyBrain.h"
+
 const char* AreaDamageComponent::g_Name = "AreaDamageComponent";
 
 AreaDamageComponent::AreaDamageComponent()
     :
     m_Damage(50),
+    m_ClawDamage(-1),
     m_Duration(50),
     m_ActiveTime(0),
     m_HitDirection(Direction_None),
@@ -69,9 +76,28 @@ bool AreaDamageComponent::VOnApply(Actor* pActorWhoPickedThis)
     if (pHealthComponent)
     {
         
-        // This is a hacky part
+        // Questa parte e' un po' arrangiata
         SDL_Rect areaDamageAABB = g_pApp->GetGameLogic()->VGetGamePhysics()->VGetAABB(m_pOwner->GetGUID(), false);
         SDL_Rect actorAABB = g_pApp->GetGameLogic()->VGetGamePhysics()->VGetAABB(pActorWhoPickedThis->GetGUID(), true);
+
+        // I barili sentono solo proiettili ed esplosioni: la spada non li fa scoppiare
+        if (m_DamageType == DamageType_MeleeAttack && MakeStrongPtr(pActorWhoPickedThis->GetComponent<PowderKegComponent>()))
+        {
+            return false;
+        }
+
+        // I corpi fisici dei nemici sono un po' larghi: gli scoppi guardano la misura vera
+        EnemyAIComponent* pEnemy = pActorWhoPickedThis->GetRawComponent<EnemyAIComponent>();
+        if (m_DamageType == DamageType_Explosion && pEnemy && pEnemy->GetBrain())
+        {
+            int left, right, feet;
+            const int x = (int)floor(pActorWhoPickedThis->GetPositionComponent()->GetX() + 0.5);
+            if (pEnemy->GetBrain()->GetBody(left, right, feet) && left < 0 &&
+                (areaDamageAABB.x > x + right || areaDamageAABB.x + areaDamageAABB.w < x + left))
+            {
+                return false;
+            }
+        }
 
         SDL_Rect impactRect;
         Point contactPoint;
@@ -94,12 +120,22 @@ bool AreaDamageComponent::VOnApply(Actor* pActorWhoPickedThis)
             }
         }
         
-        pHealthComponent->AddHealth(-m_Damage, m_DamageType, contactPoint, m_SourceActorId);
+        // La stella del colpo nasce all'altezza del centro della zona che ferisce
+        contactPoint.y = areaDamageAABB.y + areaDamageAABB.h / 2;
+
+        int32 damage = m_Damage;
+        if (m_ClawDamage >= 0 && MakeStrongPtr(pActorWhoPickedThis->GetComponent<ClawControllableComponent>()))
+        {
+            damage = m_ClawDamage;
+        }
+
+        pHealthComponent->AddHealth(-damage, m_DamageType, contactPoint, m_SourceActorId);
     }
 
     return false;
 }
 
+// Passato il suo tempo la zona di danno sparisce
 void AreaDamageComponent::VUpdate(uint32 msDiff)
 {
     m_ActiveTime += msDiff;

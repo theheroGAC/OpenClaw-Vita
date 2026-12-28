@@ -5,6 +5,7 @@
 #include "../SharedDefines.h"
 #include "../GameApp/BaseGameApp.h"
 #include "../Process/ProcessMgr.h"
+#include "CheatCodes.h"
 #include "Console.h"
 #include "GameHUD.h"
 
@@ -16,13 +17,15 @@ typedef std::list<shared_ptr<IGameView>> GameViewList;
 class LevelData;
 class Scene;
 class CameraNode;
+// Tutto quello che vede e sente chi gioca
 class HumanView : public IGameView
 {
 public:
+    static int GetGameAreaBorder();
     HumanView(SDL_Renderer* renderer);
     virtual ~HumanView();
 
-    // Interface
+    // Funzioni pubbliche
     virtual void VOnRender(uint32 msDiff);
     virtual void VOnLostDevice();
     virtual GameViewType VGetType() { return GameView_Human; }
@@ -32,7 +35,7 @@ public:
     virtual bool VOnEvent(SDL_Event& evt);
     virtual void VOnUpdate(uint32 msDiff);
 
-    // Virtual methods to control layering of interface elements
+    // Ordine degli elementi sullo schermo
     virtual void VPushElement(shared_ptr<IScreenElement> element);
     virtual void VRemoveElement(shared_ptr<IScreenElement> element);
 
@@ -53,6 +56,7 @@ public:
 
     void SetRendering(bool rendering) { m_bRendering = rendering; }
     bool IsRendering() { return m_bRendering; }
+    void StartLevelMusic();
     void SetPostponeRenderPresent(bool postpone) { m_bPostponeRenderPresent = postpone; }
 
     void SetCurrentLevelMusic(const std::string& music) { m_CurrentLevelMusic = music; }
@@ -60,7 +64,7 @@ public:
 protected:
     virtual bool VLoadGameDelegate(TiXmlElement* pLevelXmlElem, LevelData* pLevelData) { VPushElement(m_pScene); return true; }
 
-    // Delegates
+    // Risposte agli eventi
     void NewHUDElementDelegate(IEventDataPtr pEventData);
     void ScoreUpdatedDelegate(IEventDataPtr pEventData);
     void LivesUpdatedDelegate(IEventDataPtr pEventData);
@@ -74,6 +78,9 @@ protected:
     void LoadGameDelegate(IEventDataPtr pEventData);
     void SetVolumeDelegate(IEventDataPtr pEventData);
     void SoundEnabledChangedDelegate(IEventDataPtr pEventData);
+    void FullscreenChangedDelegate(IEventDataPtr pEventData);
+    void ChangeMenuOptionDelegate(IEventDataPtr pEventData);
+    void RestoreDefaultKeyBindingsDelegate(IEventDataPtr pEventData);
     void ClawDiedDelegate(IEventDataPtr pEventData);
     void TeleportActorDelegate(IEventDataPtr pEventData);
     void EnterMenuDelegate(IEventDataPtr pEventData);
@@ -81,6 +88,10 @@ protected:
     void ActorEnteredBossAreaDelegate(IEventDataPtr pEventData);
     void BossFightEndedDelegate(IEventDataPtr pEventData);
     void IngameMenuEndGameDelegate(IEventDataPtr pEventData);
+    void PlayCutsceneDelegate(IEventDataPtr pEventData);
+    void ShowMessageDelegate(IEventDataPtr pEventData);
+
+    void RenderMessage(SDL_Renderer* pRenderer);
 
     uint32 m_ViewId;
     uint32 m_ActorId;
@@ -92,6 +103,9 @@ protected:
     bool m_RunFullSpeed;
 
     shared_ptr<ScreenElementMenu> m_pMenu;
+    bool m_bRecreateMenu = false;
+    // Lingua o formato dello schermo cambiati
+    void RecreateMenu();
     shared_ptr<ScreenElementScene> m_pScene;
     shared_ptr<ScreenElementHUD> m_pHUD;
     shared_ptr<CameraNode> m_pCamera;
@@ -109,19 +123,21 @@ protected:
 
     std::string m_CurrentLevelMusic;
 
+    // Breve messaggio sopra a tutto, vedi ShowMessageDelegate
+    CheatCodes m_CheatCodes;
+    SDL_Texture* m_pMessageTexture;
+    int m_MessageTimeLeftMs;
+
 private:
     void RegisterAllDelegates();
     void RemoveAllDelegates();
 };
 
-// TODO: Make generic way of making new special effects
-// Should be constructed from 1 parameter - struct SpecialEffectDef
-// This should contain all informations about transitions (could be like 20 transitions) -
-// - struct SpecialEffectTransitionDef or struct SfxTransitionDef - duration, what to do in this
-// transition etc.
+// TODO: rendere generale la creazione degli effetti.
+// Basterebbe una struttura SpecialEffectDef con l'elenco dei passaggi,
+// e per ognuno la durata e che cosa succede.
 //
-// Right now I am only interested in death and teleport special effects so this is fine albeit
-// unflexible
+// Per ora servono solo la morte e il teletrasporto, quindi va bene cosi'
 
 class SpecialEffectProcess : public Process
 {
@@ -136,6 +152,7 @@ public:
     virtual void VRender(uint32 msDiff) = 0;
 };
 
+// Quando Claw muore lo schermo si chiude intorno a lui, poi si riapre
 class DeathFadeInOutProcess : public SpecialEffectProcess
 {
 public:
@@ -168,7 +185,30 @@ private:
     Point m_FadeOutSpeed;
 };
 
+// All'inizio del livello la prima immagine si srotola da sinistra a destra, con il gioco fermo
+class LevelUnrollProcess : public SpecialEffectProcess
+{
+public:
+    LevelUnrollProcess();
+    virtual ~LevelUnrollProcess();
+
+    static bool IsRunning() { return s_bRunning; }
+
+    virtual void VOnUpdate(uint32 msDiff) override;
+    virtual void VRender(uint32 msDiff) override;
+    virtual void VRestoreStates() override;
+
+private:
+    bool TakePicture();
+
+    static bool s_bRunning;
+
+    SDL_Texture* m_pPicture;
+    int m_CurrentTime;
+};
+
 class PrimeSearch;
+// Una fila di quadretti neri che appaiono o spariscono a caso
 class FadingLine
 {
 public:
@@ -200,6 +240,7 @@ private:
     std::vector<bool> m_FadedFragments;
 };
 
+// Entrando in un passaggio lo schermo si chiude a quadretti e poi si riapre
 class TeleportFadeInOutProcess : public SpecialEffectProcess
 {
 public:

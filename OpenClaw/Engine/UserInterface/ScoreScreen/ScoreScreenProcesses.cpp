@@ -5,7 +5,7 @@
 #include "../../Actor/Components/RenderComponent.h"
 
 //=================================================================================================
-// DelayedProcess implementation
+// DelayedProcess
 //=================================================================================================
 
 DelayedProcess::DelayedProcess(int delay)
@@ -16,6 +16,7 @@ DelayedProcess::DelayedProcess(int delay)
 
 }
 
+// Aspetta il tempo dato, poi finisce
 void DelayedProcess::VOnUpdate(uint32 msDiff)
 {
     m_Delay -= msDiff;
@@ -27,7 +28,7 @@ void DelayedProcess::VOnUpdate(uint32 msDiff)
 
 
 //=================================================================================================
-// ImageSpawnProcess implementation
+// ImageSpawnProcess
 //=================================================================================================
 
 ImageSpawnProcess::ImageSpawnProcess(const std::string& imagePath, const Point& position, const AnimationDef& aniDef)
@@ -47,7 +48,7 @@ void ImageSpawnProcess::VOnUpdate(uint32 msDiff)
 }
 
 //=================================================================================================
-// PlaySoundProcess implementation
+// PlaySoundProcess
 //=================================================================================================
 
 PlaySoundProcess::PlaySoundProcess(const SoundInfo& sound)
@@ -64,7 +65,7 @@ void PlaySoundProcess::VOnUpdate(uint32 msDiff)
 }
 
 //=================================================================================================
-// FireEventProcess implementation
+// FireEventProcess
 //=================================================================================================
 
 FireEventProcess::FireEventProcess(IEventDataPtr pEvent, bool isTriggered)
@@ -82,7 +83,7 @@ void FireEventProcess::VOnUpdate(uint32 msDiff)
 }
 
 //=================================================================================================
-// SpawnScoreRowProcess implementation
+// SpawnScoreRowProcess
 //=================================================================================================
 
 SpawnScoreRowProcess::SpawnScoreRowProcess(const ScoreRowDef& scoreRowDef)
@@ -95,7 +96,7 @@ SpawnScoreRowProcess::SpawnScoreRowProcess(const ScoreRowDef& scoreRowDef)
         m_CurrentScore(0),
         Process()
 {
-    // Initialize the actor category -> actor list map
+    // Prepara gli elenchi di attori divisi per gruppo
     m_ActorCategoryToActorListMap[ScoreRowActorType_Numbers_ItemsPickedUp] = {};
     m_ActorCategoryToActorListMap[ScoreRowActorType_Numbers_ScorePointsFromThisRow] = {};
     m_ActorCategoryToActorListMap[ScoreRowActorType_MovingScoreItems] = {};
@@ -103,6 +104,7 @@ SpawnScoreRowProcess::SpawnScoreRowProcess(const ScoreRowDef& scoreRowDef)
     m_ScoreItemDefaultSpeed = 300.0;
 }
 
+// Toglie dallo schermo la fila di tesori
 SpawnScoreRowProcess::~SpawnScoreRowProcess()
 {
     for (Actor* pActor : m_ChildrenActorList)
@@ -136,7 +138,7 @@ void SpawnScoreRowProcess::VOnInit()
 }
 
 //-----------------------------------------------------------------------------
-// VOnUpdate() - Handle states as described in header, FSM
+// VOnUpdate() - Segue i passi descritti nel file .h
 //-----------------------------------------------------------------------------
 void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
 {
@@ -145,10 +147,10 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
     if (m_State == ScoreRowState_SpawnInitialScoreItem)
     {
         //=========================================================================
-        // STEP 1) - Spawn initial element
+        // PASSO 1 - Crea il primo tesoro
         //=========================================================================
 
-        // Same Y as row and not yet visible, left to the screen
+        // Stessa altezza della riga, ma ancora nascosto a sinistra dello schermo
         Point initialPosition(-50, m_ScoreRowDef.rowStartPosition.y);
 
         StrongActorPtr pInitialScoreItemActor = SpawnImageActor(
@@ -160,20 +162,20 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
 
         m_ChildrenActorList.push_back(pInitialScoreItemActor.get());
 
-        // Change state
+        // Cambia stato
         m_State = ScoreRowState_MoveInitialScoreItem;
     }
     else if (m_State == ScoreRowState_MoveInitialScoreItem)
     {
         //=========================================================================
-        // STEP 2) - Move initial score item to its destination
+        // PASSO 2 - Porta il primo tesoro al suo posto
         //=========================================================================
 
-        // Only the treasure is present at the moment
+        // Per ora c'e' solo il tesoro
         assert(m_ChildrenActorList.size() == 1);
         assert(m_pInitialScoreItemActor != NULL);
 
-        // Update its position
+        // Lo sposta
         Point scoreItemSpeed(m_ScoreItemDefaultSpeed, 0);
 
         Point updatedPos = CalculateUpdatedPosition(
@@ -181,20 +183,20 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
             scoreItemSpeed,
             m_pInitialScoreItemActor->GetPositionComponent()->GetPosition());
 
-        // Check if it arrived at its destination
+        // Guarda se e' arrivato
         if (updatedPos.x > m_ScoreRowDef.rowStartPosition.x)
         {
             IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Move_Actor(
                 m_pInitialScoreItemActor->GetGUID(), 
                 m_ScoreRowDef.rowStartPosition)));
 
-            // Change state
+            // Cambia stato
             m_State = ScoreRowState_SpawnScoreRowImages;
             return;
         }
         else
         {
-            // If not, update its position
+            // Se non e' arrivato, lo sposta
             IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Move_Actor(
                 m_pInitialScoreItemActor->GetGUID(),
                 updatedPos)));
@@ -203,20 +205,20 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
     else if (m_State == ScoreRowState_SpawnScoreRowImages)
     {
         //=========================================================================
-        // STEP 3) - Spawn all score row children - numbers, symbols
+        // PASSO 3 - Mette tutto il resto della riga: numeri e simboli
         //=========================================================================
 
         SoundInfo sound(m_ScoreRowDef.scoreItemPickupSound);
         IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Request_Play_Sound(sound)));
 
-        // TODO: Is it okay to just keep the magic constants here ?
-        // It is done after the original score screen...
+        // TODO: vanno bene questi numeri scritti qui?
+        // Sono quelli della schermata del gioco...
 
-        // This all can be data driven, but I see no point at all, since it is exactly the same
-        // in every level's score screen
+        // Si potrebbe leggere da un file, ma non serve:
+        // e' uguale in tutti i livelli
 
         //
-        // NUMBERS: Total collected items
+        // NUMERI: quanti ne sono stati presi
         //
         {
             Point totalCollectedItemsRowOffset(40, 0);
@@ -229,10 +231,10 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
         }
 
         //
-        // SYMBOL: "OF" image
+        // SIMBOLO: "OF"
         //
         {
-            Point ofSymbolRowOffset(111, 4);
+            Point ofSymbolRowOffset(110, 4);
             std::string symbolImagePath = "/STATES/BOOTY/IMAGES/SYMBOLS/OF1.PID";
 
             StrongActorPtr pOfSymbolImageActor = SpawnImageActor(
@@ -243,10 +245,10 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
         }
 
         //
-        // NUMBERS: Total count of these items in level
+        // NUMERI: quanti ce n'erano nel livello
         //
         {
-            Point totalMapItemsRowOffset(155, 0);
+            Point totalMapItemsRowOffset(150, 0);
 
             AddNumberImageActors(
                 m_ScoreRowDef.countOfMapScoreItems,
@@ -256,10 +258,10 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
         }
 
         //
-        // SYMBOL: "X" image
+        // SIMBOLO: "X"
         //
         {
-            Point xSymbolRowOffset(220, 4);
+            Point xSymbolRowOffset(215, 4);
             std::string symbolImagePath = "/STATES/BOOTY/IMAGES/SYMBOLS/TIMES2.PID";
 
             StrongActorPtr pXSymbolImageActor = SpawnImageActor(
@@ -273,7 +275,7 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
         // NUMBERS: Score per score item number
         //
         {
-            Point scorePerScoreNumberItemOffset(238, 0);
+            Point scorePerScoreNumberItemOffset(233, 0);
 
             AddNumberImageActors(
                 m_ScoreRowDef.scoreItemPointsWorth,
@@ -283,10 +285,10 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
         }
 
         //
-        // SYMBOL: "=" image
+        // SIMBOLO: "="
         //
         {
-            Point equalsSymbolRowOffset(312, 2);
+            Point equalsSymbolRowOffset(299, 0);
             std::string symbolImagePath = "/STATES/BOOTY/IMAGES/SYMBOLS/EQUALS3.PID";
 
             StrongActorPtr pEqualsSymbolImageActor = SpawnImageActor(
@@ -297,10 +299,10 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
         }
 
         //
-        // NUMBERS: Total score number
+        // NUMERI: punti in tutto
         //
         {
-            Point totalScoreNumberRowOffset(338, 0);
+            Point totalScoreNumberRowOffset(321, 0);
 
             AddNumberImageActors(
                 0,
@@ -309,20 +311,20 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
                 ScoreRowActorType_Numbers_ScorePointsFromThisRow);
         }
 
-        // Change state
+        // Cambia stato
         m_State = ScoreRowState_SpawnCollectedItems;
     }
     else if (m_State == ScoreRowState_SpawnCollectedItems)
     {
         //=========================================================================
-        // STEP 4) - Spawn number of collected score items one by one
+        // PASSO 4 - Fa arrivare uno a uno i tesori presi
         //=========================================================================
 
-        // Check if we already spawned all collected score items for this row
+        // Guarda se sono gia' usciti tutti
         if (m_CountOfSpawnedScoreItems == m_ScoreRowDef.countOfPickedUpScoreItems &&
             m_ActorCategoryToActorListMap[ScoreRowActorType_MovingScoreItems].empty())
         {
-            // CHANGE STATE
+            // CAMBIO DI STATO
             m_State = ScoreRowState_FinalizeScoreRowLoading;
             return;
         }
@@ -332,13 +334,13 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
 
         UpdateSpawnedScoreItemPositions(msDiff, spawnedScoreItemSpeed);
 
-        // Check if we can spawn a new one
+        // Guarda se puo' uscirne un altro
         m_TimeSinceLastSpawnedItem += msDiff;
         if ((m_CountOfSpawnedScoreItems < m_ScoreRowDef.countOfPickedUpScoreItems) &&
             (m_TimeSinceLastSpawnedItem > spawnInterval))
         {
             std::string spawnedImagePath = m_ScoreRowDef.scoreItemImagePath;
-            // Check if can choose from multiple images
+            // Guarda se ci sono piu' immagini tra cui scegliere
             if (m_ScoreRowDef.alternativeImagesList.size() > 0)
             {
                 spawnedImagePath = Util::GetRandomValueFromVector(m_ScoreRowDef.alternativeImagesList);
@@ -356,10 +358,10 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
     else if (m_State == ScoreRowState_FinalizeScoreRowLoading)
     {
         //=========================================================================
-        // STEP 5) - Spawn sparkle animation and signalize that this row is loaded
+        // PASSO 5 - Fa comparire la scintilla e avvisa che la riga e' completa
         //=========================================================================
 
-        // TODO: Spawn sparkles
+        // TODO: creare le scintille
 
         IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Finished_Loading_Row()));
         m_State = ScoreRowState_FinishedLoading;
@@ -367,7 +369,7 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
     else if (m_State == ScoreRowState_FinishedLoading)
     {
         //=========================================================================
-        // STEP 6) - Do nothing until this row needs to be destroyed
+        // PASSO 6 - Non fa niente finche' la riga non va tolta
         //=========================================================================
     }
     else
@@ -378,17 +380,17 @@ void SpawnScoreRowProcess::VOnUpdate(uint32 msDiff)
 }
 
 //-----------------------------------------------------------------------------
-// ForceSpawnImmediately() - Forces row to finish loading
+// ForceSpawnImmediately() - Completa subito la riga
 //-----------------------------------------------------------------------------
 void SpawnScoreRowProcess::ForceSpawnImmediately()
 {
-    // Nothing to do if already loaded
+    // Se e' gia' completa non c'e' niente da fare
     if (m_State == ScoreRowState_FinishedLoading)
     {
         return;
     }
 
-    // Do all the steps
+    // Fa tutti i passi
     if (m_State == ScoreRowState_None)
     {
         m_State = ScoreRowState_SpawnInitialScoreItem;
@@ -404,7 +406,7 @@ void SpawnScoreRowProcess::ForceSpawnImmediately()
             m_pInitialScoreItemActor->GetGUID(),
             m_ScoreRowDef.rowStartPosition)));
 
-        // Change state
+        // Cambia stato
         m_State = ScoreRowState_SpawnScoreRowImages;
     }
     if (m_State == ScoreRowState_SpawnScoreRowImages)
@@ -417,7 +419,7 @@ void SpawnScoreRowProcess::ForceSpawnImmediately()
         SetScore(m_ScoreRowDef.countOfPickedUpScoreItems * m_ScoreRowDef.scoreItemPointsWorth);
         SetCollectedSpawnedScoreItems(m_ScoreRowDef.countOfPickedUpScoreItems);
 
-        // If we already spawned some moving items, destroy them
+        // I tesori ancora in movimento si distruggono
         for (auto iter = m_ActorCategoryToActorListMap[ScoreRowActorType_MovingScoreItems].begin();
             iter != m_ActorCategoryToActorListMap[ScoreRowActorType_MovingScoreItems].end();
             /*iter++*/)
@@ -441,11 +443,11 @@ void SpawnScoreRowProcess::ForceSpawnImmediately()
 
 //=============================================================================
 //
-// Private methods
+// Funzioni interne
 //
 //=============================================================================
 
-// Calculated new position from current position, speed and elapsed time
+// Posizione nuova, dalla posizione di ora, dalla velocita' e dal tempo passato
 Point SpawnScoreRowProcess::CalculateUpdatedPosition(uint32 msDiff, const Point& speed, const Point& currentPosition)
 {
     double secondsDiff = (double)msDiff / 1000.0;
@@ -455,8 +457,8 @@ Point SpawnScoreRowProcess::CalculateUpdatedPosition(uint32 msDiff, const Point&
 }
 
 //-----------------------------------------------------------------------------
-// CalculateSpawnedScoreItemSpeed() - Calculates speed of spawned items
-//   the more spawned items, the faster
+// CalculateSpawnedScoreItemSpeed() - Velocita' dei tesori in arrivo:
+//   piu' ne sono usciti, piu' vanno veloci
 //-----------------------------------------------------------------------------
 Point SpawnScoreRowProcess::CalculateSpawnedScoreItemSpeed()
 {
@@ -468,7 +470,7 @@ Point SpawnScoreRowProcess::CalculateSpawnedScoreItemSpeed()
 
     double speed = m_ScoreItemDefaultSpeed + speedIncrement;
 
-    // Clamp to maximum value
+    // Non oltre il massimo
     if (speed > 3 * m_ScoreItemDefaultSpeed)
     {
         speed = 3 * m_ScoreItemDefaultSpeed;
@@ -478,8 +480,8 @@ Point SpawnScoreRowProcess::CalculateSpawnedScoreItemSpeed()
 }
 
 //-----------------------------------------------------------------------------
-// CalculateScoreItemSpawnInterval() - Calculates spawn time of next score item
-//   the more past spawned items, the lower the interval is
+// CalculateScoreItemSpawnInterval() - Attesa prima del prossimo tesoro:
+//   piu' ne sono usciti, piu' e' breve
 //-----------------------------------------------------------------------------
 int SpawnScoreRowProcess::CalculateScoreItemSpawnInterval()
 {
@@ -488,7 +490,7 @@ int SpawnScoreRowProcess::CalculateScoreItemSpawnInterval()
     double spawnFactor = (double)m_CountOfSpawnedScoreItems / 15.0;
     double intervalDecrement = spawnFactor * spawnInterval / 2;
 
-    // Clamp to maximum value
+    // Non oltre il massimo
     if (intervalDecrement > 175)
     {
         intervalDecrement = 175;
@@ -500,7 +502,7 @@ int SpawnScoreRowProcess::CalculateScoreItemSpawnInterval()
 void SpawnScoreRowProcess::UpdateSpawnedScoreItemPositions(uint32 msDiff, const Point& speed)
 {
     auto findIt = m_ActorCategoryToActorListMap.find(ScoreRowActorType_MovingScoreItems);
-    // Has to be present
+    // Deve esserci
     assert(findIt != m_ActorCategoryToActorListMap.end());
 
     ActorList& movingSpawnedScoreItemsList = findIt->second;
@@ -515,10 +517,10 @@ void SpawnScoreRowProcess::UpdateSpawnedScoreItemPositions(uint32 msDiff, const 
             speed,
             pSpawnedElem->GetPositionComponent()->GetPosition());
 
-        // Check if the spawned score item reached its destination
+        // Guarda se il tesoro e' arrivato
         if (updatedPos.x > (m_ScoreRowDef.rowStartPosition.x - 10))
         {
-            // Play the yolo sound
+            // Fa partire il suono
             SoundInfo sound("/STATES/BOOTY/SOUNDS/BOUNCE1.WAV");
             IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Request_Play_Sound(sound)));
             IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Destroy_Actor(pSpawnedElem->GetGUID())));
@@ -556,7 +558,7 @@ void SpawnScoreRowProcess::AddNumberImageActors(int numberToDisplay, int futureM
         int digit = DigitCharToInt(charDigit);
         std::string numberImagePath;
 
-        // If the displayed number will never change, it does not need all loaded digits
+        // Se il numero non cambia mai non serve tenere pronte tutte le cifre
         if (numberType == ScoreRowActorType_None)
         {
             numberImagePath = "/STATES/BOOTY/IMAGES/SCORENUMBERS/" +
@@ -580,7 +582,7 @@ void SpawnScoreRowProcess::AddNumberImageActors(int numberToDisplay, int futureM
             dynamicNumberImagesList.push_back(pNumberActor.get());
         }
 
-        const Point numberOffset(12, 0);
+        const Point numberOffset(11, 0);
 
         position += numberOffset;
     }
@@ -605,17 +607,18 @@ void SpawnScoreRowProcess::SetScore(int score)
 
     UpdateScoreImageNumbers(m_CurrentScore, totalScoreImageNumberList);
 
-    // Notify everyone who cares about this
+    // Avvisa chi deve saperlo
     IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_ScoreScreen_Level_Score_Added(scoreDiff)));
 }
 
-// This looks pretty much redundant
+// Sembra di troppo
 void SpawnScoreRowProcess::IncrementCollectedSpawnedScoreItems()
 {
     m_CountOfCollectedSpawnedScoreItems++;
     SetCollectedSpawnedScoreItems(m_CountOfCollectedSpawnedScoreItems);
 }
 
+// Aggiorna quanti tesori sono stati contati
 void SpawnScoreRowProcess::SetCollectedSpawnedScoreItems(int newCount)
 {
     m_CountOfCollectedSpawnedScoreItems = newCount;

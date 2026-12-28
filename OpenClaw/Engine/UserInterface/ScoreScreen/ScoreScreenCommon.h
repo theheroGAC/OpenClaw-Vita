@@ -7,7 +7,7 @@
 #include "../../Events/EventMgr.h"
 
 //=================================================================================================
-// Common structs
+// Strutture in comune
 //=================================================================================================
 
 struct ScoreRowDef
@@ -33,7 +33,7 @@ struct ScoreRowDef
 };
 
 //=================================================================================================
-// Events bound to ScoreScreen
+// Eventi della schermata dei punti
 //=================================================================================================
 
 class EventData_Finished_Loading_Row : public BaseEventData
@@ -54,6 +54,7 @@ public:
     virtual const char* GetName(void) const { return "EventData_Finished_Loading_Row"; }
 };
 
+// Un tesoro contato: i suoi punti vanno nel totale
 class EventData_ScoreScreen_Level_Score_Added : public BaseEventData
 {
 public:
@@ -78,7 +79,7 @@ private:
 };
 
 //=================================================================================================
-// Common functions
+// Funzioni in comune
 //=================================================================================================
 
 StrongActorPtr SpawnImageActor(const std::string& imagePath, const Point& position, const AnimationDef& aniDef = AnimationDef());

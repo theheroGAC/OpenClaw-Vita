@@ -2,6 +2,7 @@
 #define __CONVERTERS_H__
 
 #include <algorithm>
+#include <set>
 #include <libwap.h>
 #include "../SharedDefines.h"
 #include "../Actor/ActorTemplates.h"
@@ -10,7 +11,7 @@
 
 //
 //
-// TODO TODO TODO: Somehow refactor this, delete unneeded ones and use everything from Actor/ActorTemplates.cpp
+// TODO: da riordinare: togliere le funzioni che non servono e usare quelle di Actor/ActorTemplates.cpp
 //
 //
 
@@ -29,6 +30,7 @@ TiXmlElement* WwdToXml(WapWwd* wapWwd, int levelNumber);
    XML_ADD_2_PARAM_ELEMENT("CollisionSize", "width", width, "height", height, elem); \
 } \
 
+// Scrive in XML la posizione di un attore
 inline TiXmlElement* CreatePositionComponent(int x, int y)
 {
     TiXmlElement* elem = new TiXmlElement("PositionComponent");
@@ -37,6 +39,7 @@ inline TiXmlElement* CreatePositionComponent(int x, int y)
     return elem;
 }
 
+// Scrive in XML le misure di un attore
 inline TiXmlElement* CreateCollisionComponent(int width, int height)
 {
     TiXmlElement* elem = new TiXmlElement("CollisionComponent");
@@ -45,6 +48,7 @@ inline TiXmlElement* CreateCollisionComponent(int width, int height)
     return elem;
 }
 
+// Scrive in XML la fisica di un attore
 inline TiXmlElement* CreatePhysicsComponent(bool canClimb, bool canBounce, bool canJump, int maxJumpHeight, int width, int height, double gravityScale, double friction, double density)
 {
     TiXmlElement* elem = new TiXmlElement("PhysicsComponent");
@@ -61,6 +65,7 @@ inline TiXmlElement* CreatePhysicsComponent(bool canClimb, bool canBounce, bool 
     return elem;
 }
 
+// Scrive in XML che l'attore si comanda, e se lo e' da subito
 inline TiXmlElement* CreateControllableComponent(bool active)
 {
     TiXmlElement* elem = new TiXmlElement("ClawControllableComponent");
@@ -70,6 +75,7 @@ inline TiXmlElement* CreateControllableComponent(bool active)
     return elem;
 }
 
+// Scrive in XML l'animazione di un attore
 inline TiXmlElement* CreateAnimationComponent(const char* aniPath)
 {
     TiXmlElement* elem = new TiXmlElement("AnimationComponent");
@@ -79,6 +85,7 @@ inline TiXmlElement* CreateAnimationComponent(const char* aniPath)
     return elem;
 }
 
+// Scrive in XML l'immagine di un attore
 inline TiXmlElement* CreateActorRenderComponent(const char* imagesPath, int32 zCoord, bool visible = true)
 {
     TiXmlElement* elem = new TiXmlElement("ActorRenderComponent");
@@ -124,8 +131,27 @@ inline TiXmlElement* EyeCandyToXml(WwdObject* pWwdObject)
     return NULL;
 }
 
-// @moveType: Left/Right/LeftTop/... or stop for a certain time only 1-9 are valid
-// @value: pixel distance or milisecond stop
+// @moveType: sinistra, destra, in alto a sinistra... oppure fermo per un po'. Valgono solo da 1 a 9
+// @value: punti da percorrere o millesimi di attesa
+// Quello che nemici e statue lasciano cadere: fino a nove cose, in quest'ordine
+inline std::vector<PickupType> GetLoot(const WwdObject* pWwdObject)
+{
+    const WwdRect& first = pWwdObject->userRect1;
+    const WwdRect& second = pWwdObject->userRect2;
+
+    std::vector<PickupType> loot;
+    for (int item : { (int)pWwdObject->powerup,
+        (int)first.left, (int)first.right, (int)first.top, (int)first.bottom,
+        (int)second.left, (int)second.right, (int)second.top, (int)second.bottom })
+    {
+        if (item > 0 && item < PickupType_Max)
+        {
+            loot.push_back(PickupType(item));
+        }
+    }
+    return loot;
+}
+
 inline ElevatorStepDef GetElevatorStepDef(int moveType, int value)
 {
     assert(moveType >= 1 && moveType <= 9);
@@ -149,7 +175,7 @@ inline ElevatorStepDef GetElevatorStepDef(int moveType, int value)
 
     ElevatorStepDef def;
 
-    // Stop for given amount of milis
+    // Resta fermo per quei millesimi
     if (dir == Direction_None)
     {
         def.isWaiting = true;
@@ -164,6 +190,77 @@ inline ElevatorStepDef GetElevatorStepDef(int moveType, int value)
     return def; 
 }
 
+// Trappole, camaleonti e boss degli ultimi livelli
+inline bool IsHazardLogic(const std::string& logic)
+{
+    static const std::set<std::string> HAZARD_LOGICS =
+    {
+        "Laser", "Shake", "Stalactite", "AquatisStalactite", "AquatisCrack", "AquatisDynamite", "Tentacle", "Aquatis",
+        "RedTail", "RedTailWind", "RedTailSpikes",
+        "LavaGeyser", "LavaMouth", "LavaHand", "Omar"
+    };
+    return HAZARD_LOGICS.count(logic) > 0;
+}
+
+// Scrive in XML un riquadro
+inline XmlNodeOverride RectToXmlOverride(const std::string& path, int left, int top, int right, int bottom)
+{
+    XmlNodeOverride rectOverride(path, "left", left, "top", top);
+    rectOverride.AddValue("right", right);
+    rectOverride.AddValue("bottom", bottom);
+    return rectOverride;
+}
+
+// Dal pericolo del livello originale all'attore: posizione, verso e profondita'
+inline TiXmlElement* HazardToXml(WwdObject* wwdObject, const std::string& logic, ActorPrototype actorProto, const std::string& imagePath)
+{
+    std::vector<XmlNodeOverride> overrides;
+    overrides.push_back(XmlNodeOverride("Actor.PositionComponent.Position", "x", wwdObject->x, "y", wwdObject->y));
+    overrides.push_back(XmlNodeOverride("Actor.ActorRenderComponent.Mirrored", (wwdObject->drawFlags & WAP_OBJECT_DRAW_FLAG_MIRROR) != 0));
+    if (logic != "Shake" && logic != "RedTailWind")
+    {
+        overrides.push_back(XmlNodeOverride("Actor.ActorRenderComponent.ImagePath", imagePath));
+        if (wwdObject->z != 0 && logic != "RedTail")
+        {
+            overrides.push_back(XmlNodeOverride("Actor.ActorRenderComponent.ZCoord", wwdObject->z));
+        }
+    }
+
+    if (logic == "Laser")
+    {
+        overrides.push_back(XmlNodeOverride("Actor.TimedTrapComponent.StartDelay", wwdObject->counter));
+        overrides.push_back(XmlNodeOverride("Actor.TimedTrapComponent.RepeatDelay", wwdObject->counter));
+    }
+    else if (logic == "LavaGeyser" || logic == "LavaMouth")
+    {
+        overrides.push_back(XmlNodeOverride("Actor.TimedTrapComponent.StartDelay", wwdObject->speed));
+    }
+    else if (logic == "LavaHand")
+    {
+        overrides.push_back(RectToXmlOverride("Actor.LavaHandComponent.TriggerArea",
+            wwdObject->minX, wwdObject->minY, wwdObject->maxX, wwdObject->maxY));
+        overrides.push_back(XmlNodeOverride("Actor.LavaHandComponent.Interval", wwdObject->speed));
+        overrides.push_back(XmlNodeOverride("Actor.LavaHandComponent.ThrowCount", wwdObject->smarts));
+    }
+    else if (logic == "Shake")
+    {
+        const WwdRect& area = wwdObject->attackRect;
+        overrides.push_back(RectToXmlOverride("Actor.EarthquakeComponent.TriggerArea", area.left, area.top, area.right, area.bottom));
+    }
+    else if (logic == "Stalactite")
+    {
+        const WwdRect& area = wwdObject->userRect1;
+        overrides.push_back(RectToXmlOverride("Actor.StalactiteComponent.TriggerArea", area.left, area.top, area.right, area.bottom));
+        overrides.push_back(XmlNodeOverride("Actor.StalactiteComponent.FallDelay", wwdObject->speed));
+    }
+    else if (logic == "AquatisStalactite")
+    {
+        overrides.push_back(XmlNodeOverride("Actor.StalactiteComponent.Order", wwdObject->smarts));
+    }
+
+    return ActorTemplates::CreateXmlData_Actor(actorProto, overrides);
+}
+
 inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRootPath, int levelNumber)
 {
     TiXmlElement* pActorElem = new TiXmlElement("Actor");
@@ -176,9 +273,9 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
     bool bIsInverted = wwdObject->drawFlags & WAP_OBJECT_DRAW_FLAG_INVERT;
     bool bIsVisible = !(wwdObject->drawFlags & WAP_OBJECT_DRAW_FLAG_NO_DRAW);
 
-    // Common components for all actors
+    // Componenti di tutti gli attori
 
-    // Position component
+    // Posizione
     INSERT_POSITION_COMPONENT(wwdObject->x, wwdObject->y, pActorElem);
 
     // ActorRenderComponent
@@ -186,7 +283,7 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
     TiXmlElement* actorRenderComponent = new TiXmlElement("ActorRenderComponent");
     pActorElem->LinkEndChild(actorRenderComponent);
 
-    // For debug
+    // Per le prove
     XML_ADD_TEXT_ELEMENT("imgpath", wwdObject->imageSet, actorRenderComponent);
 
     XML_ADD_TEXT_ELEMENT("Visible", ToStr(true).c_str(), actorRenderComponent);
@@ -200,14 +297,14 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
 
     if (tmpImageSet.find("LEVEL_") == 0)
     {
-        // Remove "LEVEL_" from tmpImageSet, e.g. "LEVEL_SOLDIER" -> "SOLDIER"
+        // Toglie "LEVEL_" da tmpImageSet, per esempio "LEVEL_SOLDIER" -> "SOLDIER"
         tmpImageSet.erase(0, strlen("LEVEL_"));
         tmpImagesRootPath = "/LEVEL" + ToStr(levelNumber) + "/IMAGES/";
         imageSetValid = true;
     }
     else if (tmpImageSet.find("GAME_") == 0)
     {
-        // Remove "GAME_" from tmpImageSet, e.g. "GAME_TREASURE_COINS" -> "TREASURE_COINS"
+        // Toglie "GAME_" da tmpImageSet, per esempio "GAME_TREASURE_COINS" -> "TREASURE_COINS"
         tmpImageSet.erase(0, strlen("GAME_"));
         tmpImagesRootPath = std::string("/GAME/IMAGES/");
         std::replace(tmpImageSet.begin(), tmpImageSet.end(), '_', '/');
@@ -227,24 +324,35 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
         tmpImageSet = tmpImagesRootPath + tmpImageSet;
     }
 
-    // DoNothing logic only has one single frame which has to be assigned
-    // We cant use general wildcard here
-    // Example: We want "/LEVEL1/IMAGES/ARCHESFRONT/*1.PID"
+    // DoNothing ha una sola immagine, che va indicata con precisione:
+    // qui l'asterisco non basta.
+    // Esempio: serve "/LEVEL1/IMAGES/ARCHESFRONT/*1.PID"
     if (logic == "DoNothing" || logic == "DoNothingNormal")
     {
-        // Unfortunately, this hack IS NOT ENOUGH, index "i" == -1 means "i" should be 1
-        // I really have no clue how could Claw's level parsing code should be sane by any
-        // means. Ok, enough of my crying.
+        // Purtroppo non basta ancora: quando "i" vale -1 bisogna usare 1.
+        // Nei livelli del gioco e' cosi', anche se sembra strano.
         if (wwdObject->i == -1)
         {
             wwdObject->i = 1;
         }
         tmpImageSet += ToStr(wwdObject->i) + ".PID";
     }
+    else if ((logic == "BehindCandy" || logic == "FrontCandy") && wwdObject->i >= 0)
+    {
+        // Anche qui il livello puo' chiedere un'immagine precisa: i capitelli del livello 1 e i cartelli
+        // dei ricercati. Lo zero e' l'immagine senza numero, WANTEDJACK
+        tmpImageSet += wwdObject->i == 0 ? "JACK.PID" : ToStr(wwdObject->i) + ".PID";
+    }
 
-    // Level 9 and 10 SHOOTERS_PUFFDARTLEFT is screwed
-    if ((levelNumber == 9 || levelNumber == 10 || levelNumber == 13) &&
+    // Nei livelli 9 e 10 SHOOTERS_PUFFDARTLEFT e' sbagliato
+    if ((levelNumber == 9 || levelNumber == 10 || levelNumber == 13 || levelNumber == 14) &&
             tmpImageSet.find("SHOOTERS") != std::string::npos)
+    {
+        std::replace(tmpImageSet.begin(), tmpImageSet.end(), '_', '/');
+    }
+
+    // Livello 12: LEVEL_PROJECTILES_STALACTITE
+    if (tmpImageSet.find("PROJECTILES_") != std::string::npos)
     {
         std::replace(tmpImageSet.begin(), tmpImageSet.end(), '_', '/');
     }
@@ -252,7 +360,7 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
     XML_ADD_TEXT_ELEMENT("ImagePath", tmpImageSet.c_str(), actorRenderComponent);
 
     std::string aniPath;
-    // We probably should have valid animation frames in order to create an animation :d
+    // Per fare un'animazione servono immagini valide
     if (imageSetValid)
     {
         aniPath = tmpImageSet;
@@ -260,15 +368,22 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
     }
 
     //=========================================================================
-    // Specific logics to XML
+    // Dagli oggetti del livello all'XML
     //=========================================================================
 
     ActorPrototype actorProto = ClawLevelUtil::ActorLogicToActorPrototype(levelNumber, logic);
+    // I livelli personalizzati hanno ascensori anche dove il gioco non li mette
+    const bool bGenericElevator = actorProto == ActorPrototype_None && logic.find("Elevator") != std::string::npos;
+    if (bGenericElevator)
+    {
+        actorProto = logic == "PathElevator" ? ActorPrototype_BasePathElevator : ActorPrototype_BaseElevator;
+    }
+    const std::string levelPalette = "/LEVEL" + ToStr(levelNumber) + "/PALETTES/MAIN.PAL";
     const Point actorPosition = Point(wwdObject->x, wwdObject->y);
 
     std::vector<XmlNodeOverride> xmlOverrideList;
 
-    // Defaults
+    // Valori di partenza
     xmlOverrideList.push_back(XmlNodeOverride("Actor.ActorRenderComponent.ImagePath", tmpImageSet));
     xmlOverrideList.push_back(XmlNodeOverride("Actor.ActorRenderComponent.Visible", bIsVisible));
     xmlOverrideList.push_back(XmlNodeOverride("Actor.ActorRenderComponent.Mirrored", bIsMirrored));
@@ -282,170 +397,60 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
         return ActorTemplates::CreateXmlData_Actor(actorProto, xmlOverrideList);
     }
 
+    if (IsHazardLogic(logic))
+    {
+        SAFE_DELETE(pActorElem);
+        return actorProto != ActorPrototype_None ? HazardToXml(wwdObject, logic, actorProto, tmpImageSet) : NULL;
+    }
+
     //LOG("Logic: " + logic);
     if (logic.find("AmbientSound") != std::string::npos)
     {
-        std::string sound = wwdObject->sound;
-        int soundVolume = wwdObject->damage;
-        if (soundVolume == 0)
+        // GlobalAmbientSound si sente ovunque, AmbientSound in una o due zone, SpotAmbientSound attorno a un punto
+        AmbientSoundDef def;
+        def.sound = wwdObject->sound;
+        def.volume = wwdObject->damage > 0 ? wwdObject->damage : 100;
+        def.bIsSpot = logic == "SpotAmbientSound";
+        def.bIsGlobal = logic == "GlobalAmbientSound";
+        def.position = Point(wwdObject->x, wwdObject->y);
+        if (!def.bIsSpot)
         {
-            soundVolume = 100;
-        }
-
-        if (logic == "GlobalAmbientSound")
-        {
-            int minTimeOff = wwdObject->moveRect.right;
-            int maxTimeOff = wwdObject->moveRect.bottom;
-            int minTimeOn = wwdObject->moveRect.left;
-            int maxTimeOn = wwdObject->moveRect.top;
-            bool isLooping = minTimeOn == 0;
-
-            // Level 2/3/4 global sounds are SO DAMN LOUD
-            if ((levelNumber == 2 || levelNumber == 3 || levelNumber == 4) && isLooping)
+            const auto& hit = wwdObject->hitRect;
+            const auto& attack = wwdObject->attackRect;
+            const auto& times = wwdObject->moveRect;
+            if (wwdObject->minX > 0 || wwdObject->maxX > 0)
             {
-                soundVolume /= 5;
-            }
-            // Also non-looping sounds require tweaks
-            if ((levelNumber == 1 || levelNumber == 2 || levelNumber == 3 || levelNumber == 4) && !isLooping)
-            {
-                //soundVolume = (int)((float)soundVolume / 1.5f);
-            }
-            if (levelNumber == 13)
-            {
-                if (sound == "LEVEL_TRIGGER_BIRDSCALL5")
-                {
-                    sound = "/LEVEL13/SOUNDS/TRIGGER/BIRDCALL5.WAV";
-                }
-            }
-
-            SAFE_DELETE(pActorElem);
-            return ActorTemplates::CreateXmlData_GlobalAmbientSoundActor(
-                sound,
-                soundVolume,
-                minTimeOff,
-                maxTimeOff,
-                minTimeOn,
-                maxTimeOn,
-                isLooping);
-        }
-        else if (logic == "SpotAmbientSound" || 
-                 logic == "AmbientSound")
-        {
-            /*if (pWwdObject->maxX != 0 && pWwdObject->maxY != 0)
-            {
-                pAmbientSoundElem->LinkEndChild(CreatePlayAreaElement(pWwdObject->minX, pWwdObject->minY,
-                    pWwdObject->maxX - pWwdObject->minX, pWwdObject->maxY - pWwdObject->minY));
-            }*/
-
-            /*assert(wwdObject->maxX != 0);
-            assert(wwdObject->maxY != 0);*/
-
-            // Claw guys seem to have some typos in image set names...
-            if (sound == "LEVEL_AMBIENT_ANGVIL")
-            {
-                sound = "LEVEL_AMBIENT_ANVIL";
-                // This had to be some kind of a mistake on their part
-                soundVolume = 0;
-            }
-
-            /*Point center(
-                (wwdObject->minX + wwdObject->maxX) / 2,
-                (wwdObject->minY + wwdObject->maxY) / 2);*/
-
-            Point center(wwdObject->x, wwdObject->y);
-            Point size;
-
-            if (wwdObject->maxX == 0 && wwdObject->maxY == 0)
-            {
-                assert(wwdObject->hitRect.left != 0);
-                assert(wwdObject->hitRect.right != 0);
-                assert(wwdObject->hitRect.top != 0);
-                assert(wwdObject->hitRect.bottom != 0);
-
-                center.Set(
-                    (wwdObject->hitRect.right + wwdObject->hitRect.left) / 2,
-                    (wwdObject->hitRect.bottom + wwdObject->hitRect.top) / 2);
-                size.Set(
-                    (wwdObject->hitRect.right - wwdObject->hitRect.left),
-                    (wwdObject->hitRect.bottom - wwdObject->hitRect.top));
+                def.area = { (int)wwdObject->minX, (int)wwdObject->minY,
+                    (int)(wwdObject->maxX - wwdObject->minX), (int)(wwdObject->maxY - wwdObject->minY) };
             }
             else
             {
-                size.Set(
-                    wwdObject->maxX - wwdObject->minX,
-                    wwdObject->maxY - wwdObject->minY);
+                def.area = { (int)hit.left, (int)hit.top, (int)(hit.right - hit.left), (int)(hit.bottom - hit.top) };
             }
-
-            assert(!center.IsZeroXY());
-            assert(!size.IsZeroXY());
-            
-            if (size.y > size.x)
+            if (attack.top > 0)
             {
-                size.y = size.x;
+                def.secondArea = { (int)attack.left, (int)attack.top, (int)(attack.right - attack.left), (int)(attack.bottom - attack.top) };
             }
-
-            LocalAmbientSoundDef soundDef;
-            soundDef.sound = ActorTemplates::GetSoundPathFromClawPath(sound);
-            soundDef.volume = soundVolume;
-            soundDef.soundAreaSize = size;
-
-            SAFE_DELETE(pActorElem);
-            return ActorTemplates::CreateXmlData_LocalAmbientSound(
-                ActorPrototype_LocalAmbientSound,
-                center,
-                soundDef);
-        }
-        else
-        {
-            LOG("Not created ambient sound logic: " + logic);
-            Point pos(wwdObject->x, wwdObject->y);
-            LOG("Position: " + pos.ToString());
+            if (times.top > 0)
+            {
+                def.minTimeOn = times.left;
+                def.maxTimeOn = times.top;
+                def.minTimeOff = times.right;
+                def.maxTimeOff = times.bottom;
+            }
         }
 
-        //pActorElem->LinkEndChild(AmbientSoundToXml(wwdObject));
+        SAFE_DELETE(pActorElem);
+        return ActorTemplates::CreateXmlData_AmbientSoundActor(def);
     }
     else if (logic.find("SoundTrigger") != std::string::npos)
     {
-        std::string sound = wwdObject->sound;
-        if (true)//sound == "LEVEL_TRIGGER_PUDDLE2")
-        {
-            SDL_Rect predefinedPosition;
-            predefinedPosition.x = wwdObject->minX;
-            predefinedPosition.y = wwdObject->minY;
-            predefinedPosition.w = wwdObject->maxX;
-            predefinedPosition.h = wwdObject->maxY;
+        // Zero vuol dire senza limite. Se il suono non esiste nel gioco la zona resta muta
+        const std::string sound = wwdObject->sound;
+        const int enterCount = wwdObject->smarts == 0 ? 99999 : wwdObject->smarts;
 
-            int enterCount = wwdObject->smarts;
-            // TODO: ...
-            if (enterCount == 0)
-            {
-                enterCount = 1;
-            }
-
-            if ((levelNumber == 3) && (sound == "LEVEL_TRIGGER_BIRDCALL2"))
-            {
-                sound = "LEVEL_AMBIENT_BIRDCALL2";
-            }
-            if ((levelNumber == 3) && (sound == "LEVEL_TRIGGER_1013"))
-            {
-                sound = "/LEVEL10/SOUNDS/TRIGGER/1013.WAV";
-            }
-            if ((levelNumber == 12))
-            {
-                if (sound == "LEVEL_TRIGGER_1044")
-                {
-                    sound = "/LEVEL11/SOUNDS/TRIGGER/1044.WAV";
-                } 
-                else if (sound == "LEVEL_TRIGGER_1005")
-                {
-                    sound = "/LEVEL11/SOUNDS/TRIGGER/1005.WAV";
-                }
-            }
-
-            SAFE_DELETE(pActorElem);
-            return ActorTemplates::CreateXmlData_SoundTriggerActor(sound, logic, Point(wwdObject->x, wwdObject->y), predefinedPosition, enterCount);
-        }
-        //pActorElem->LinkEndChild(SoundTriggerToXml(wwdObject));
+        SAFE_DELETE(pActorElem);
+        return ActorTemplates::CreateXmlData_SoundTriggerActor(sound, logic, Point(wwdObject->x, wwdObject->y), enterCount);
     }
     else if (logic.find("StackedCrates") != std::string::npos)
     {
@@ -454,19 +459,15 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
     }
     else if (logic.find("Crate") != std::string::npos)
     {
+        // La cassa singola tiene una cosa sola
         std::vector<PickupType> loot;
         if (wwdObject->powerup > 0) { loot.push_back(PickupType(wwdObject->powerup)); }
-        if (wwdObject->userRect1.left > 0) { loot.push_back(PickupType(wwdObject->userRect1.left)); }
-        if (wwdObject->userRect1.right > 0) { loot.push_back(PickupType(wwdObject->userRect1.right)); }
-        if (wwdObject->userRect1.bottom > 0) { loot.push_back(PickupType(wwdObject->userRect1.bottom)); }
-        if (wwdObject->userRect1.top > 0) { loot.push_back(PickupType(wwdObject->userRect1.top)); }
-        if (wwdObject->userRect2.left > 0) { loot.push_back(PickupType(wwdObject->userRect2.left)); }
-        if (wwdObject->userRect2.right > 0) { loot.push_back(PickupType(wwdObject->userRect2.right)); }
-        if (wwdObject->userRect2.bottom > 0) { loot.push_back(PickupType(wwdObject->userRect2.bottom)); }
-        if (wwdObject->userRect2.top > 0) { loot.push_back(PickupType(wwdObject->userRect2.top)); }
 
         SAFE_DELETE(pActorElem);
-        return ActorTemplates::CreateXmlData_CrateActor(tmpImageSet, Point(wwdObject->x, wwdObject->y), loot, 5, wwdObject->z);
+        // Un colpo qualsiasi la rompe, anche il piu' debole
+        // Senza profondita' indicata se ne usa una fissa
+        const int crateZ = wwdObject->z != 0 ? wwdObject->z : (logic == "FrontCrate" ? 5000 : 1100);
+        return ActorTemplates::CreateXmlData_CrateActor(tmpImageSet, Point(wwdObject->x, wwdObject->y), loot, 1, crateZ);
     }
     else if (logic.find("Statue") != std::string::npos)
     {
@@ -476,16 +477,7 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             return NULL;
         }
 
-        std::vector<PickupType> loot;
-        if (wwdObject->powerup > 0) { loot.push_back(PickupType(wwdObject->powerup)); }
-        if (wwdObject->userRect1.left > 0) { loot.push_back(PickupType(wwdObject->userRect1.left)); }
-        if (wwdObject->userRect1.right > 0) { loot.push_back(PickupType(wwdObject->userRect1.right)); }
-        if (wwdObject->userRect1.bottom > 0) { loot.push_back(PickupType(wwdObject->userRect1.bottom)); }
-        if (wwdObject->userRect1.top > 0) { loot.push_back(PickupType(wwdObject->userRect1.top)); }
-        if (wwdObject->userRect2.left > 0) { loot.push_back(PickupType(wwdObject->userRect2.left)); }
-        if (wwdObject->userRect2.right > 0) { loot.push_back(PickupType(wwdObject->userRect2.right)); }
-        if (wwdObject->userRect2.bottom > 0) { loot.push_back(PickupType(wwdObject->userRect2.bottom)); }
-        if (wwdObject->userRect2.top > 0) { loot.push_back(PickupType(wwdObject->userRect2.top)); }
+        const std::vector<PickupType> loot = GetLoot(wwdObject);
 
         return ActorTemplates::CreateXmlData_LootContainer(
             ActorPrototype_Level5_LootStatue, 
@@ -510,7 +502,8 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             return NULL;
         }
 
-        return ActorTemplates::CreateXmlData_CrumblingPeg(actorProto, actorPosition, tmpImageSet, 0);
+        return ActorTemplates::CreateXmlData_CrumblingPeg(actorProto, actorPosition, tmpImageSet,
+            wwdObject->speedX > 0 ? wwdObject->speedX : 25);
     }
     else if (logic.find("Elevator") != std::string::npos &&
              logic != "PathElevator")
@@ -523,47 +516,25 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
 
         std::string logic = wwdObject->logic;
 
-        Point speed(0, 0);
-        bool hasHorizontalMovement = false;
-        bool hasVerticalMovement = false;
-        if (wwdObject->minX > 0 && wwdObject->maxX > 0)
+        const bool bSimple = logic == "Elevator";
+        Point speed(wwdObject->speedX > 0 ? wwdObject->speedX : 125, wwdObject->speedY > 0 ? wwdObject->speedY : 125);
+        if (!bSimple)
         {
-            hasHorizontalMovement = true;
-        }
-        if (wwdObject->minY > 0 && wwdObject->maxY > 0)
-        {
-            hasVerticalMovement = true;
-        }
+            // Con una sola direzione si muove solo da quella parte
+            const int direction = wwdObject->direction;
+            if (direction == 6 || direction == 4) { speed.y = 0; }
+            if (direction == 8 || direction == 2) { speed.x = 0; }
 
-        if (hasHorizontalMovement)
-        {
-            if (wwdObject->speedX > 0)
-            {
-                speed.x = wwdObject->speedX;
-            }
-            else
-            {
-                speed.x = 125;
-            }
-        }
-        if (hasVerticalMovement)
-        {
-            if (wwdObject->speedY > 0)
-            {
-                speed.y = wwdObject->speedY;
-            }
-            else if (wwdObject->speedX > 0)
-            {
-                speed.y = wwdObject->speedX;
-            }
-            else
-            {
-                speed.y = 125;
-            }
+            // Un limite non scritto e' il punto di partenza
+            if (wwdObject->minX == 0) { wwdObject->minX = wwdObject->x; }
+            if (wwdObject->maxX == 0) { wwdObject->maxX = wwdObject->x; }
+            if (wwdObject->minY == 0) { wwdObject->minY = wwdObject->y; }
+            if (wwdObject->maxY == 0) { wwdObject->maxY = wwdObject->y; }
         }
 
         ElevatorDef elevatorDef;
         elevatorDef.speed = speed;
+        elevatorDef.direction = wwdObject->direction;
         elevatorDef.minPosition.Set(wwdObject->minX, wwdObject->minY);
         elevatorDef.maxPosition.Set(wwdObject->maxX, wwdObject->maxY);
         elevatorDef.hasTriggerBehaviour = logic.find("Trigger") != std::string::npos;
@@ -573,7 +544,13 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
 
         Point position(wwdObject->x, wwdObject->y);
 
-        return ActorTemplates::CreateXmlData_ElevatorActor(actorProto, position, tmpImageSet, elevatorDef);
+        TiXmlElement* pElevatorElem = ActorTemplates::CreateXmlData_ElevatorActor(actorProto, position, tmpImageSet, elevatorDef);
+        AddXmlTextElement("Direction", elevatorDef.direction, GetTiXmlElementFromPath(pElevatorElem, "Actor.KinematicComponent"));
+        if (bGenericElevator)
+        {
+            DO_AND_CHECK(SetTiXmlNodeValue(pElevatorElem, "Actor.ActorRenderComponent.Palette", levelPalette));
+        }
+        return pElevatorElem;
     }
     else if (logic.find("TogglePeg") != std::string::npos)
     {
@@ -610,7 +587,8 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             LOG_WARNING("Unknown TogglePeg: " + logic)
         }
 
-        if (wwdObject->speed > 0)
+        // Solo quelli senza numero leggono il ritardo dal livello
+        if (logic == "TogglePeg" && wwdObject->speed > 0)
         {
             togglePegDef.delay = wwdObject->speed;
         }
@@ -634,7 +612,7 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             timeOff = 1500;
         }
 
-        if (wwdObject->smarts & 0x1)
+        if (wwdObject->smarts == 1)
         {
             togglePegDef.isAlwaysOn = true;
         }
@@ -644,7 +622,7 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             togglePegDef.timeOff = timeOff;
         }
 
-        // 2 different TogglePegs 
+        // 2 tipi di TogglePeg
         if (levelNumber == 8)
         {
             if (imageSet == "LEVEL_PEG")
@@ -657,10 +635,13 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             }
         }
 
-        return ActorTemplates::CreateXmlData_TogglePegActor(
+        TiXmlElement* pPegElem = ActorTemplates::CreateXmlData_TogglePegActor(
             actorProto,
             actorPosition,
             togglePegDef);
+        SetTiXmlNodeValue(pPegElem, "Actor.ActorRenderComponent.ImagePath", tmpImageSet);
+        SetTiXmlNodeValue(pPegElem, "Actor.ActorRenderComponent.ZCoord", wwdObject->z > 0 ? wwdObject->z : 2000);
+        return pPegElem;
     }
     else if (logic.find("Checkpoint") != std::string::npos)
     {
@@ -690,7 +671,8 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
     {
         //pActorElem->LinkEndChild(PowderKegToXml(wwdObject));
         SAFE_DELETE(pActorElem);
-        return ActorTemplates::CreateXmlData_PowderKegActor(tmpImageSet, Point(wwdObject->x, wwdObject->y), 50, wwdObject->z);
+        // Danno del barile
+        return ActorTemplates::CreateXmlData_PowderKegActor(tmpImageSet, Point(wwdObject->x, wwdObject->y), 20, wwdObject->z);
     }
     else if (logic == "CrabNest")
     {
@@ -700,31 +682,16 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             return NULL;
         }
         
-        Point spawnAreaPosition((wwdObject->minX + wwdObject->maxX) / 2, (wwdObject->minY + wwdObject->maxY) / 2);
-        Point spawnAreaSize(wwdObject->maxX - wwdObject->minX, wwdObject->maxY - wwdObject->minY);
-        Point spawnAreaOffset((spawnAreaPosition.x - actorPosition.x) / 2, (spawnAreaPosition.y - actorPosition.y));
-
-        int numCrabs = wwdObject->userValue1;
-        std::vector<ActorSpawnInfo> spawnedActorInfoList;
-        spawnedActorInfoList.reserve(numCrabs);
-        for (int i = 0; i < numCrabs; i++)
-        {
-            ActorSpawnInfo actorSpawnInfo;
-            actorSpawnInfo.actorProto = ActorPrototype_Level7_HermitCrab;
-            actorSpawnInfo.spawnPositionOffset = Point(0, -10);
-
-            double randVelocityX = (double)Util::GetRandomNumber(-1000, 1000) / 1000.0;
-            actorSpawnInfo.initialVelocity = Point(randVelocityX, -5);
-
-            spawnedActorInfoList.push_back(actorSpawnInfo);
-        }
-
-        return ActorTemplates::CreateXmlData_ActorSpawner(
-            actorProto,
-            actorPosition,
-            spawnAreaOffset,
-            spawnAreaSize,
-            spawnedActorInfoList);
+        TiXmlElement* pNestElem = ActorTemplates::CreateXmlData_Actor(actorProto, actorPosition);
+        TiXmlElement* pNest = pNestElem->FirstChildElement("CrabNestComponent");
+        TiXmlElement* pArea = new TiXmlElement("Area");
+        pArea->SetAttribute("left", wwdObject->minX);
+        pArea->SetAttribute("top", wwdObject->minY);
+        pArea->SetAttribute("right", wwdObject->maxX);
+        pArea->SetAttribute("bottom", wwdObject->maxY);
+        pNest->LinkEndChild(pArea);
+        XML_ADD_TEXT_ELEMENT("CrabCount", ToStr(wwdObject->userValue1).c_str(), pNest);
+        return pNestElem;
     }
     else if (logic == "Officer" ||
              logic == "Soldier" ||
@@ -738,6 +705,7 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
              logic == "RedTailPirate" ||
              logic == "BearSailor" ||
              logic == "HermitCrab" ||
+             logic == "Chameleon" ||
              logic == "Raux" ||
              logic == "Katherine" ||
              logic == "Wolvington" ||
@@ -747,8 +715,7 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
              logic == "Mercat" ||
              logic == "Siren" ||
              logic == "Fish" ||
-             logic == "Aquatis" ||
-             logic == "RedTail")
+             logic == "TigerGuard")
     {
         SAFE_DELETE(pActorElem);
         if (actorProto == ActorPrototype_None)
@@ -756,14 +723,9 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             return NULL;
         }
 
-        std::vector<PickupType> loot;
-        if (wwdObject->powerup > 0) { loot.push_back(PickupType(wwdObject->powerup)); }
-        if (wwdObject->userRect1.left > 0) { loot.push_back(PickupType(wwdObject->userRect1.left)); }
-        if (wwdObject->userRect1.right > 0) { loot.push_back(PickupType(wwdObject->userRect1.right)); }
-        if (wwdObject->userRect1.bottom > 0) { loot.push_back(PickupType(wwdObject->userRect1.bottom)); }
-        if (wwdObject->userRect1.top > 0) { loot.push_back(PickupType(wwdObject->userRect1.top)); }
+        const std::vector<PickupType> loot = GetLoot(wwdObject);
 
-        return ActorTemplates::CreateXmlData_EnemyAIActor(
+        TiXmlElement* pEnemyElem = ActorTemplates::CreateXmlData_EnemyAIActor(
             actorProto,
             Point(wwdObject->x, wwdObject->y), 
             loot, 
@@ -771,20 +733,30 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             wwdObject->maxX,
             wwdObject->userValue1,
             wwdObject->drawFlags & WAP_OBJECT_DRAW_FLAG_MIRROR);
+
+        // Livello 14: la guardia bianca
+        if (logic == "TigerGuard" && wwdObject->smarts == 1)
+        {
+            SetTiXmlNodeValue(pEnemyElem, "Actor.ActorRenderComponent.ImagePath", std::string("/LEVEL14/IMAGES/TIGERWHITE/*"));
+        }
+
+        return pEnemyElem;
     }
     else if (logic == "MarrowFloor")
     {
-        double floorSpeed = wwdObject->speedX;
-        Direction floorActiveDirection = wwdObject->direction == 0 ? Direction_Left : Direction_Right;
-
-        // todo
         SAFE_DELETE(pActorElem);
         if (actorProto == ActorPrototype_None)
         {
             return NULL;
         }
 
-        return ActorTemplates::CreateXmlData_Actor(actorProto, xmlOverrideList);
+        TiXmlElement* pFloorElem = ActorTemplates::CreateXmlData_Actor(actorProto, xmlOverrideList);
+        TiXmlElement* pFloorComponent = pFloorElem->FirstChildElement("MarrowFloorComponent");
+        XML_ADD_TEXT_ELEMENT("MinX", ToStr(wwdObject->minX).c_str(), pFloorComponent);
+        XML_ADD_TEXT_ELEMENT("MaxX", ToStr(wwdObject->maxX).c_str(), pFloorComponent);
+        XML_ADD_TEXT_ELEMENT("Speed", ToStr(wwdObject->speedX).c_str(), pFloorComponent);
+        XML_ADD_TEXT_ELEMENT("OpensRight", wwdObject->direction < 0 ? "true" : "false", pFloorComponent);
+        return pFloorElem;
     }
     else if (logic == "Parrot")
     {
@@ -794,7 +766,11 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             return NULL;
         }
 
-        return ActorTemplates::CreateXmlData_Actor(actorProto, xmlOverrideList);
+        TiXmlElement* pParrotElem = ActorTemplates::CreateXmlData_Actor(actorProto, xmlOverrideList);
+        TiXmlElement* pParrotComponent = pParrotElem->FirstChildElement("MarrowParrotAIStateComponent");
+        XML_ADD_2_PARAM_ELEMENT("MinPosition", "x", ToStr(wwdObject->minX).c_str(), "y", ToStr(wwdObject->minY).c_str(), pParrotComponent);
+        XML_ADD_2_PARAM_ELEMENT("MaxPosition", "x", ToStr(wwdObject->maxX).c_str(), "y", ToStr(wwdObject->maxY).c_str(), pParrotComponent);
+        return pParrotElem;
     }
     else if (logic.find("CannonButton") != std::string::npos)
     {
@@ -806,32 +782,23 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
         SAFE_DELETE(pActorElem);
         return ActorTemplates::CreateXmlData_Actor(ActorPrototype_Level8_GabrielCannon, actorPosition);
     }
-    else if (logic.find("Laser") != std::string::npos)
-    {
-        SAFE_DELETE(pActorElem);
-        return NULL; // TODO
-    }
     else if (logic.find("Gabriel") != std::string::npos)
     {
         SAFE_DELETE(pActorElem);
         return ActorTemplates::CreateXmlData_Actor(ActorPrototype_Level8_Gabriel, actorPosition);
-    }
-    else if (logic.find("AquatisCrack") != std::string::npos)
-    {
-        SAFE_DELETE(pActorElem);
-        return NULL; // TODO
     }
     else if (logic.find("Rat") != std::string::npos)
     {
         //pActorElem->LinkEndChild(RatToXml(wwdObject));
     }
     //=============================================================================================
-    // PICKUPS
+    // OGGETTI DA RACCOGLIERE
     //=============================================================================================
     else if (logic == "AmmoPowerup" ||
              logic == "SpecialPowerup" ||
              logic == "TreasurePowerup" ||
              logic == "GlitterlessPowerup" ||
+             logic == "CursePowerup" ||
              logic == "HealthPowerup" ||
              logic == "BossWarp" ||
              logic == "EndOfLevelPowerup" ||
@@ -845,14 +812,36 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
 
         if (imageSet == "GAME_WARP" || imageSet == "GAME_VERTWARP" || imageSet == "GAME_BOSSWARP")
         {
-            paramMap["IsGlitter"] = "false";
+            // Quelli visti di taglio luccicano
+            paramMap["IsGlitter"] = imageSet == "GAME_VERTWARP" ? "true" : "false";
+            paramMap["ImageSet"] = imageSet;
             paramMap["DestinationX"] = ToStr(wwdObject->speedX);
             paramMap["DestinationY"] = ToStr(wwdObject->speedY);
+            if (wwdObject->smarts != 0)
+            {
+                // Il portale resta anche dopo l'uso
+                paramMap["IsPermanent"] = "true";
+            }
         }
 
-        if (imageSet == "GAME_TREASURE_COINS")
+        // Non luccica solo chi e' segnato cosi' nel livello, qualunque immagine abbia
+        paramMap["Logic"] = logic;
+        if (logic == "GlitterlessPowerup")
         {
             paramMap["IsGlitter"] = "false";
+        }
+
+        PickupType pickupType = PickupType_EndFlag;
+        if (logic == "EndOfLevelPowerup" && imageSet != "GAME_MAPPIECE")
+        {
+            // Finisce il livello qualunque immagine abbia
+            paramMap["ImageSet"] = imageSet;
+            return ActorTemplates::CreateXmlData_PickupActor(pickupType, Point(wwdObject->x, wwdObject->y), true, paramMap);
+        }
+
+        if (imageSet == "GAME_DYNAMITE" && wwdObject->smarts > 0)
+        {
+            paramMap["AmmoCount"] = ToStr((std::min)(99, (int)wwdObject->smarts));
         }
 
         if ((imageSet.find("_CATNIP") != std::string::npos) ||
@@ -864,7 +853,18 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             }
         }
 
-        PickupType pickupType = ActorTemplates::StringToEnum_ImageSetToPickupType(wwdObject->imageSet);
+        static const std::string FOOD = "GAME_HEALTH_";
+        if (imageSet.compare(0, FOOD.size(), FOOD) == 0 && imageSet.find("POTION") == std::string::npos)
+        {
+            // Tutti i cibi valgono come pane e acqua, cambia solo l'immagine
+            pickupType = PickupType_Health_Breadwater;
+            paramMap["ImageSet"] = imageSet;
+            paramMap["Amount"] = "5";
+        }
+        else
+        {
+            pickupType = ActorTemplates::StringToEnum_ImageSetToPickupType(wwdObject->imageSet);
+        }
 
         return ActorTemplates::CreateXmlData_PickupActor(pickupType, Point(wwdObject->x, wwdObject->y), true, paramMap);
     }
@@ -905,27 +905,46 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
         if (imageSet.find("UP") != std::string::npos)
         {
             shootAnim = "puffdartup";
-            projectileProto = ActorPrototype_Level9_DartProjectile_Up;
-            projectileSpawnOffset.Set(0, 60);
+            // Questa animazione ha un'immagine in meno prima dello sparo
+            xmlOverrideList.push_back(XmlNodeOverride("Actor.ProjectileSpawnerComponent.ProjectileSpawnAnimFrameIdx", 2));
+            projectileProto = levelNumber == 13 ? ActorPrototype_Level13_DartProjectile_Up :
+                levelNumber == 10 ? ActorPrototype_Level10_DartProjectile_Up : ActorPrototype_Level9_DartProjectile_Up;
         }
         else if (imageSet.find("DOWN") != std::string::npos)
         {
             shootAnim = "puffdartdown";
-            projectileProto = ActorPrototype_Level9_DartProjectile_Down;
-            projectileSpawnOffset.Set(0, -60);
+            projectileProto = levelNumber == 13 ? ActorPrototype_Level13_DartProjectile_Down :
+                levelNumber == 10 ? ActorPrototype_Level10_DartProjectile_Down : ActorPrototype_Level9_DartProjectile_Down;
         }
         else if (imageSet.find("RIGHT") != std::string::npos)
         {
             shootAnim = "puffdartright";
-            projectileProto = ActorPrototype_Level9_DartProjectile_Right;
-            projectileSpawnOffset.Set(-60, 0); 
+            projectileProto = levelNumber == 13 ? ActorPrototype_Level13_DartProjectile_Right :
+                levelNumber == 10 ? ActorPrototype_Level10_DartProjectile_Right : ActorPrototype_Level9_DartProjectile_Right;
         }
         else if (imageSet.find("LEFT") != std::string::npos)
         {
             shootAnim = "puffdartleft";
-            projectileProto = ActorPrototype_Level9_DartProjectile_Left;
-            projectileSpawnOffset.Set(60, 0);
+            projectileProto = levelNumber == 13 ? ActorPrototype_Level13_DartProjectile_Left :
+                levelNumber == 10 ? ActorPrototype_Level10_DartProjectile_Left : ActorPrototype_Level9_DartProjectile_Left;
         }
+
+        if (levelNumber == 14)
+        {
+            // Teste di pietra che sputano fuoco: l'immagine non dice il verso, lo dice il livello
+            bool bLeft = wwdObject->direction != 6;
+            shootAnim = imageSet.find("LEFT") != std::string::npos ? "launchleft" : "launchright";
+            projectileProto = bLeft ? ActorPrototype_Level14_FireProjectile_Left : ActorPrototype_Level14_FireProjectile_Right;
+        }
+
+        // Prima attesa, pausa tra un colpo e l'altro e velocita' sono scritte nel livello
+        const bool bVertical = wwdObject->direction == 2 || wwdObject->direction == 8;
+        const int projectileSpeed = bVertical ? wwdObject->speedY : wwdObject->speedX;
+        const int pause = wwdObject->speed > 0 ? wwdObject->speed : 500;
+        xmlOverrideList.push_back(XmlNodeOverride("Actor.ProjectileSpawnerComponent.StartSpawnDelay", wwdObject->smarts));
+        xmlOverrideList.push_back(XmlNodeOverride("Actor.ProjectileSpawnerComponent.MinSpawnDelay", pause));
+        xmlOverrideList.push_back(XmlNodeOverride("Actor.ProjectileSpawnerComponent.MaxSpawnDelay", pause));
+        xmlOverrideList.push_back(XmlNodeOverride("Actor.ProjectileSpawnerComponent.ProjectileSpeed", projectileSpeed > 0 ? projectileSpeed : 100));
 
         assert(!shootAnim.empty());
         assert(projectileProto != ActorPrototype_None);
@@ -1001,21 +1020,25 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             pathElevatorDef.elevatorPath.push_back(GetElevatorStepDef(wwdObject->clipRect.right, wwdObject->clipRect.bottom));
         }
 
-        // Default value. First occurance in level 7
         if (pathElevatorDef.speed == 0)
         {
-            pathElevatorDef.speed = 125;
+            pathElevatorDef.speed = 100;
         }
 
         assert(pathElevatorDef.elevatorPath.size() >= 1);
 
         Point position(wwdObject->x, wwdObject->y);
 
-        return ActorTemplates::CreateXmlData_PathElevator(
+        TiXmlElement* pElevatorElem = ActorTemplates::CreateXmlData_PathElevator(
             actorProto,
             position,
             tmpImageSet,
             pathElevatorDef);
+        if (bGenericElevator)
+        {
+            DO_AND_CHECK(SetTiXmlNodeValue(pElevatorElem, "Actor.ActorRenderComponent.Palette", levelPalette));
+        }
+        return pElevatorElem;
     }
     else if (logic.find("FloorSpike") != std::string::npos)
     {
@@ -1048,10 +1071,10 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             assert(false && "Unknown floor spike");
         }
 
-        const int defaultFullCycleTime = 3000; // TimeOn + TimeOff from configs
+        const int defaultFullCycleTime = 3000; // Tempo acceso piu' tempo spento, dalla configurazione
         const int defaultDelay = defaultFullCycleTime / 4 * logicNumber;
 
-        const int startDelay = wwdObject->speed > 0 ? wwdObject->speed : defaultDelay;
+        const int startDelay = (logicNumber == 0 && wwdObject->speed > 0) ? wwdObject->speed : defaultDelay;
         const int timeOn = wwdObject->speedX > 0 ? wwdObject->speedX : (defaultFullCycleTime / 2);
         const int timeOff = wwdObject->speedY > 0 ? wwdObject->speedY : (defaultFullCycleTime / 2);
 
@@ -1104,9 +1127,15 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             return NULL;
         }
 
-        double speed = (double)wwdObject->speed * g_pApp->GetGlobalOptions()->platformSpeedModifier;
+        // Mai oltre 300 punti al secondo. Le immagini girano piu' in fretta sui nastri veloci
+        const int beltSpeed = (std::max)(-300, (std::min)(300, (int)wwdObject->speed));
+        const int absSpeed = abs(beltSpeed);
+        const int frameDuration = absSpeed >= 300 ? 50 : absSpeed >= 150 ? 100 : absSpeed >= 75 ? 200 : 500;
 
-        xmlOverrideList.push_back(XmlNodeOverride("Actor.ConveyorBeltComponent.Speed", speed));
+        xmlOverrideList.push_back(XmlNodeOverride("Actor.ConveyorBeltComponent.Speed", (double)beltSpeed));
+        xmlOverrideList.push_back(XmlNodeOverride("Actor.ConveyorBeltComponent.IsRightEnd",
+            std::string(tmpImageSet.find("CONVEYRIGHT") != std::string::npos ? "true" : "false")));
+        xmlOverrideList.push_back(XmlNodeOverride("Actor.AnimationComponent.SpecialAnimation.FrameDuration", frameDuration));
 
         return ActorTemplates::CreateXmlData_Actor(actorProto, xmlOverrideList);
     }
@@ -1119,10 +1148,11 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
         }
 
 
-        int projectileSpawnOffsetX = 32;
+        int projectileSpawnOffsetX = 50;
         if (bIsMirrored)
         {
-            xmlOverrideList.push_back(XmlNodeOverride("Actor.ProjectileSpawnerComponent.ProjectileSpawnOffset", "x", projectileSpawnOffsetX * -1, "y", 10));
+            // La palla nasce sempre a destra: nei cannoni specchiati attraversa il cannone (18 in piu' per lo scarto del corpo e il primo passo)
+            xmlOverrideList.push_back(XmlNodeOverride("Actor.ProjectileSpawnerComponent.ProjectileSpawnOffset", "x", projectileSpawnOffsetX + 18, "y", 10));
             xmlOverrideList.push_back(XmlNodeOverride("Actor.ProjectileSpawnerComponent.ProjectileDirection", EnumToString_Direction(Direction_Left)));
         }
         else
@@ -1151,15 +1181,8 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
         Point position(wwdObject->x, wwdObject->y);
 
         RopeDef def;
-        def.timeToFlayBackAndForth = wwdObject->speedX;
-        if (def.timeToFlayBackAndForth == 0)
-        {
-            def.timeToFlayBackAndForth = 1500;
-        }
-        assert(def.timeToFlayBackAndForth != 0);
-
-        // Specified value in WWD is only the time to flay in 1 direction
-        def.timeToFlayBackAndForth *= 2;
+        def.swingTime = wwdObject->speedX > 0 ? wwdObject->speedX : 1500;
+        def.startOffset = wwdObject->speed;
 
         SAFE_DELETE(pActorElem);
 
@@ -1179,10 +1202,30 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
 
         Point position(wwdObject->x, wwdObject->y);
 
-        // I dont know where this is defined
+        // Queste vanno su e giu' da sole, come i pioli
+        if (logic.find("Start") == std::string::npos)
+        {
+            TogglePegDef stoneDef;
+            const char number = logic[logic.size() - 1];
+            stoneDef.delay = number == '2' ? 750 : number == '3' ? 1500 : number == '4' ? 2250 : wwdObject->speed;
+            stoneDef.timeOn = wwdObject->speedX > 0 ? wwdObject->speedX : 1500;
+            stoneDef.timeOff = wwdObject->speedY > 0 ? wwdObject->speedY : 1500;
+
+            TiXmlElement* pStoneElem = ActorTemplates::CreateXmlData_TogglePegActor(
+                levelNumber == 7 ? ActorPrototype_Level8_TogglePeg : ActorPrototype_Level1_TogglePeg,
+                position,
+                stoneDef);
+            SetTiXmlNodeValue(pStoneElem, "Actor.ActorRenderComponent.ImagePath", tmpImageSet);
+            SetTiXmlNodeValue(pStoneElem, "Actor.ActorRenderComponent.ZCoord", wwdObject->z > 0 ? wwdObject->z : 2000);
+            SetTiXmlNodeValue(pStoneElem, "Actor.ActorRenderComponent.Palette", "/LEVEL" + ToStr(levelNumber) + "/PALETTES/MAIN.PAL");
+            SetTiXmlNodeValue(pStoneElem, "Actor.TogglePegAIComponent.ToggleSound", std::string("NONE"));
+            return pStoneElem;
+        }
+
+        // Queste affondano 125 ms dopo che Claw ci sale e restano sotto un secondo
         SteppingGroundDef def;
-        def.timeOn = 150;
-        def.timeOff = 500;
+        def.timeOn = 125;
+        def.timeOff = 1000;
 
         return ActorTemplates::CreateXmlData_SteppingGround(
             actorProto,
@@ -1209,7 +1252,7 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
             def.springHeight = 450;
         }
 
-        // Everything should be in XML here
+        // Da qui e' tutto in XML
         return ActorTemplates::CreateXmlData_SpringBoard(
             actorProto,
             position,
@@ -1236,7 +1279,7 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
         }
     }
 
-    // If we have actor prototype defined and not processed, it is a failure on our side
+    // Se c'e' il modello ma non e' stato usato, abbiamo sbagliato noi
     if (actorProto != ActorPrototype_None)
     {
         SAFE_DELETE(pActorElem);
@@ -1247,7 +1290,7 @@ inline TiXmlElement* WwdObjectToXml(WwdObject* wwdObject, std::string& imagesRoo
 }
 
 //=====================================================================================================================
-// Claw to Xml
+// Claw in XML
 //=====================================================================================================================
 
 inline TiXmlElement* CreateClawActor(WapWwd* pWapWwd)
@@ -1269,13 +1312,17 @@ inline TiXmlElement* CreateClawActor(WapWwd* pWapWwd)
     pClawActor->LinkEndChild(ActorTemplates::CreatePhysicsComponent(&clawBodyDef));*/
 
     pClawActor->LinkEndChild(CreatePositionComponent(pWapWwd->properties.startX, pWapWwd->properties.startY));
-    //pClawActor->LinkEndChild(CreatePositionComponent(6250, 4350));
-    //pClawActor->LinkEndChild(CreateCollisionComponent(40, 100));
-    pClawActor->LinkEndChild(CreatePhysicsComponent(true, false, true, g_pApp->GetGlobalOptions()->maxJumpHeight, 40, 90, 4.0, 0.0, 0.5));
+    // Altezza del corpo e gravita' di Claw stanno in config.xml (<ClawBodyHeight> e
+    // <ClawGravityScale>), cosi' si provano senza ricompilare. Sono il sesto e il settimo valore.
+    // La gravita' e' legata a MaxJumpSpeed: cambiando una delle due, riprovare quanto dura un salto.
+    pClawActor->LinkEndChild(CreatePhysicsComponent(true, false, true,
+        g_pApp->GetGlobalOptions()->maxJumpHeight, 40,
+        g_pApp->GetGlobalOptions()->clawBodyHeight,
+        g_pApp->GetGlobalOptions()->clawGravityScale, 0.0, 0.5));
     pClawActor->LinkEndChild(CreateControllableComponent(true));
     pClawActor->LinkEndChild(CreateAnimationComponent("/CLAW/ANIS/*"));
     pClawActor->LinkEndChild(CreateActorRenderComponent("/CLAW/IMAGES/*", (int32) zIndexes::ClawActor));
-    pClawActor->LinkEndChild(ActorTemplates::CreateFollowableComponent(Point(-5, -80), "/GAME/IMAGES/EXCLAMATION/*", ""));
+    pClawActor->LinkEndChild(ActorTemplates::CreateFollowableComponent(Point(0, -82), "/GAME/IMAGES/EXCLAMATION/*", ""));
 
     TiXmlElement* pScoreComponent = new TiXmlElement("ScoreComponent");
     XML_ADD_TEXT_ELEMENT("Score", "0", pScoreComponent);
@@ -1303,7 +1350,7 @@ inline TiXmlElement* CreateClawActor(WapWwd* pWapWwd)
 }
 
 //=====================================================================================================================
-// HUD to Xml
+// Numeri e simboli sullo schermo in XML
 //=====================================================================================================================
 
 inline TiXmlElement* CreateHUDElement(const std::string &pathToImages, int animFrameDuration, const std::string &animPath,
@@ -1354,6 +1401,7 @@ inline TiXmlElement* CreateHUDElement(const std::string &pathToImages, int animF
     return pHUDElement;
 }
 
+// Un pezzo della barra in alto: immagini e posto sullo schermo
 struct HUDElementDef
 {
     HUDElementDef()
@@ -1368,6 +1416,7 @@ struct HUDElementDef
     AnimationDef animDef;
     bool isPositionProtortional;
     Point positionProportion;
+    int offsetY = 0;
     Point position;
     bool isAnchoredRight;
     bool isAnchoredBottom;
@@ -1375,6 +1424,7 @@ struct HUDElementDef
     std::string HUDElemKey;
 };
 
+// Crea un pezzo della barra. Il posto puo' essere una parte dello schermo
 inline TiXmlElement* CreateHUDElement(const HUDElementDef& def)
 {
     Point pos = def.position;
@@ -1385,7 +1435,7 @@ inline TiXmlElement* CreateHUDElement(const HUDElementDef& def)
 
         pos.Set(
             (windowSize.x * def.positionProportion.x) / windowScale.x, 
-            (windowSize.y * def.positionProportion.y) / windowScale.y);
+            (windowSize.y * def.positionProportion.y) / windowScale.y + def.offsetY);
     }
 
     return CreateHUDElement(

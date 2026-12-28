@@ -1,3 +1,6 @@
+#include "../Util/SpeedLog.h"
+#include "../Language/Language.h"
+#include "../Actor/Components/EnemyAI/EnemyAIComponent.h"
 #include "../Resource/ResourceCache.h"
 #include "../Audio/Audio.h"
 #include "../Events/EventMgr.h"
@@ -8,7 +11,7 @@
 #include "../Resource/ResourceMgr.h"
 #include "../Graphics2D/Image.h"
 
-// Resource loaders
+// Chi carica i vari tipi di file
 #include "../Resource/Loaders/DefaultLoader.h"
 #include "../Resource/Loaders/XmlLoader.h"
 #include "../Resource/Loaders/WwdLoader.h"
@@ -20,9 +23,26 @@
 #include "../Resource/Loaders/PcxLoader.h"
 #include "../Resource/Loaders/PngLoader.h"
 
+#include "../Actor/Components/PositionComponent.h"
+#include "../Actor/Components/PhysicsComponent.h"
+#include "../Actor/Components/AnimationComponent.h"
+#include "../Actor/Components/RenderComponent.h"
+#include "../Physics/ClawPhysics.h"
+#include "../Actor/Components/ControllerComponents/HealthComponent.h"
+#include "../Actor/Components/ControllerComponents/ScoreComponent.h"
+#include "../Actor/Components/ControllerComponents/AmmoComponent.h"
+#include "../Actor/Components/ControllerComponents/LifeComponent.h"
 #include "BaseGameApp.h"
+#include "TestPlayer.h"
+#include "../Audio/VitaMusic.h"
+
+#ifdef VITA
+#include <psp2/power.h>
+#endif
 
 #include <cctype>
+
+#include "../Network/Race.h"
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -36,6 +56,7 @@ TiXmlDocument CreateDefaultConfig();
 
 BaseGameApp* g_pApp = NULL;
 
+// Qui e' tutto vuoto: il lavoro lo fa Initialize
 BaseGameApp::BaseGameApp()
 {
     g_pApp = this;
@@ -44,6 +65,8 @@ BaseGameApp::BaseGameApp()
     m_pEventMgr = NULL;
     m_pWindow = NULL;
     m_pRenderer = NULL;
+    m_pFrameTexture = NULL;
+    m_pOtherFrameTexture = NULL;
     m_pPalette = NULL;
     m_pAudio = NULL;
     m_pConsoleFont = NULL;
@@ -55,10 +78,53 @@ BaseGameApp::BaseGameApp()
 
 bool BaseGameApp::Initialize(int argc, char** argv)
 {
+    for (int i = 1; i < argc; ++i)
+    {
+        std::string arg = argv[i];
+        if (arg == "--telemetry")
+        {
+            m_DebugOptions.telemetryMode = true;
+        }
+        else if (arg == "--telemetry-objects")
+        {
+            m_DebugOptions.telemetryObjects = true;
+        }
+        else if (arg == "--skip-menu")
+        {
+            m_DebugOptions.bSkipMenu = true;
+        }
+        else if (arg == "--level" && i + 1 < argc)
+        {
+            m_DebugOptions.bSkipMenu = true;
+            m_DebugOptions.skipMenuToLevel = std::atoi(argv[++i]);
+        }
+        else if (arg == "--custom" && i + 1 < argc)
+        {
+            m_DebugOptions.bSkipMenu = true;
+            m_DebugOptions.customLevel = argv[++i];
+        }
+        else if (arg == "--no-enemies")
+        {
+            m_DebugOptions.noEnemies = true;
+        }
+        else if (arg == "--start-pos" && i + 1 < argc)
+        {
+            // "X,Y" in punti del livello
+            std::string spec = argv[++i];
+            size_t comma = spec.find(',');
+            if (comma != std::string::npos)
+            {
+                m_DebugOptions.startPosX = std::atof(spec.substr(0, comma).c_str());
+                m_DebugOptions.startPosY = std::atof(spec.substr(comma + 1).c_str());
+                m_DebugOptions.bHasStartPos = true;
+            }
+        }
+    }
+
     RegisterEngineEvents();
     VRegisterGameEvents();
 
-    // Initialization sequence
+    // Avvio, un passo alla volta
     if (!InitializeEventMgr()) return false;
     if (!InitializeDisplay(m_GameOptions)) return false;
     if (!InitializeAudio(m_GameOptions)) return false;
@@ -71,19 +137,14 @@ bool BaseGameApp::Initialize(int argc, char** argv)
         SDL_RenderClear(m_pRenderer);
 
         SDL_Color white = { 255, 255, 255, 255 };
-        SDL_Surface* surface = TTF_RenderUTF8_Blended(m_pConsoleFont, "Loading assets, please wait...", white);
+        SDL_Surface* surface = TTF_RenderUTF8_Blended(m_pConsoleFont, Tr("Loading assets, please wait...").c_str(), white);
         if (surface)
         {
             SDL_Texture* texture = SDL_CreateTextureFromSurface(m_pRenderer, surface);
             if (texture)
             {
-                int w = 0;
-                int h = 0;
-                SDL_RenderGetLogicalSize(m_pRenderer, &w, &h);
-                if (w == 0 || h == 0)
-                {
-                    SDL_GetRendererOutputSize(m_pRenderer, &w, &h);
-                }
+                int w = (int)m_WindowSize.x;
+                int h = (int)m_WindowSize.y;
                 int texW = 0;
                 int texH = 0;
                 SDL_QueryTexture(texture, NULL, NULL, &texW, &texH);
@@ -93,11 +154,16 @@ bool BaseGameApp::Initialize(int argc, char** argv)
             }
             SDL_FreeSurface(surface);
         }
-        SDL_RenderPresent(m_pRenderer);
+        Util::RenderPresent(m_pRenderer);
     }
 #endif
 
     if (!InitializeResources(m_GameOptions)) return false;
+#ifdef VITA
+    // Dopo l'indice di CLAW.REZ: leggendo insieme dalla scheda si rallentano a vicenda.
+    // Senza strumenti il gioco va avanti lo stesso, ma senza musica
+    VitaMusic::Init();
+#endif
     if (!InitializeLocalization(m_GameOptions)) return false;
     if (!InitializeTouchManager(m_GameOptions)) return false;
     if (!ReadActorXmlPrototypes(m_GameOptions)) return false;
@@ -113,10 +179,11 @@ bool BaseGameApp::Initialize(int argc, char** argv)
     }
 
 #ifndef VITA
+    // Sulla Vita durava mezzo minuto, e il primo livello butta via tutto (vedi VLoadGame)
     m_pResourceMgr->VPreload("/CLAW/*", NULL, ORIGINAL_RESOURCE);
-#endif
     m_pResourceMgr->VPreload("/GAME/*", NULL, ORIGINAL_RESOURCE);
     m_pResourceMgr->VPreload("/STATES/*", NULL, ORIGINAL_RESOURCE);
+#endif
 
     m_pResourceMgr->VPreload("*", NULL, CUSTOM_RESOURCE);
 
@@ -135,11 +202,12 @@ void BaseGameApp::Terminate()
 {
     LOG("Terminating...");
 
+    // Va fatto prima di chiudere audio e finestra, perche' legge da li' le scelte
+    SaveGameOptions();
+
     RemoveAllDelegates();
 
     SAFE_DELETE(m_pGame);
-    SDL_DestroyRenderer(m_pRenderer);
-    SDL_DestroyWindow(m_pWindow);
     SAFE_DELETE(m_pAudio);
     SAFE_DELETE(m_pTouchManager);
     SAFE_DELETE(m_pEventMgr);
@@ -148,13 +216,17 @@ void BaseGameApp::Terminate()
         TTF_CloseFont(m_pConsoleFont);
         m_pConsoleFont = nullptr;
     }
+    // Le immagini vanno liberate prima di chi le ha create, altrimenti il gioco puo' chiudersi con un errore
+    SDL_DestroyTexture(m_pFrameTexture);
+    SDL_DestroyTexture(m_pOtherFrameTexture);
+    SDL_DestroyRenderer(m_pRenderer);
+    SDL_DestroyWindow(m_pWindow);
 
+    ClearPrototypeCopies();
     for (auto &actorProto : m_ActorXmlPrototypeMap) {
         delete actorProto.second;
     }
     m_ActorXmlPrototypeMap.clear();
-
-    SaveGameOptions();
 }
 
 #define STARTUP_TEST(condition, error) \
@@ -180,34 +252,37 @@ void BaseGameApp::Terminate()
 } \
 
 
+// Durata di un fotogramma nelle prove a passi, in millesimi
+static int s_StepTime = 16;
+
 bool BaseGameApp::VPerformStartupTests()
 {
     bool bTestsOk = true;
 
-    // Base SDL video, audio and events
+    // SDL: video, audio ed eventi
     STARTUP_TEST(SDL_WasInit(SDL_INIT_VIDEO), "SDL Video subsystem is unitialized");
     STARTUP_TEST(SDL_WasInit(SDL_INIT_AUDIO), "SDL Audio subsystem is unitialized");
     STARTUP_TEST(SDL_WasInit(SDL_INIT_EVENTS), "SDL Event subsystem is unitialized");
     STARTUP_TEST(m_pWindow != NULL, "SDL Window is NULL");
     STARTUP_TEST(m_pRenderer != NULL, "SDL Renderer is NULL");
     
-    // Game logic
+    // Regole del gioco
     STARTUP_TEST(m_pGame != NULL, "Game Logic is NULL");
 
-    // Game view
+    // Vista del giocatore
     STARTUP_TEST(GetHumanView() != NULL, "Human View is NULL");
 
-    // Event manager
+    // Gestore degli eventi
     STARTUP_TEST(IEventMgr::Get() != NULL, "Event manager is unitialized");
 
-    // Audio manager
+    // Gestore dell'audio
     STARTUP_TEST(m_pAudio != NULL, "Audio manager is unitialized");
 
-    // Resources
+    // Risorse
     STARTUP_TEST(m_pResourceMgr->VHasResourceCache(ORIGINAL_RESOURCE), std::string(ORIGINAL_RESOURCE) + " is not part of ResourceMgr");
     STARTUP_TEST(m_pResourceMgr->VHasResourceCache(CUSTOM_RESOURCE), std::string(CUSTOM_RESOURCE) + " is not part of ResourceMgr");
 
-    // Files located in my custom ASSETS.ZIP
+    // File che stanno nel nostro ASSETS.ZIP
     STARTUP_TEST_FILE_PRESENCE_IN_RESCACHE(
         "/ACTOR_PROTOTYPES/LEVEL1/LEVEL1_SOLDIER.XML", 
         CUSTOM_RESOURCE, 
@@ -230,13 +305,18 @@ void BaseGameApp::StepLoop() {
     if (m_IsRunning)
     {
         //PROFILE_CPU("MAINLOOP");
+        SpeedLog::Get().StartFrame();
 
         uint32 now = SDL_GetTicks();
         uint32 elapsedTime = now - lastTime;
+        if (const uint32 frameTime = Util::TakeFrameTime())
+        {
+            elapsedTime = frameTime;
+        }
         lastTime = now;
 
-        // This occurs when recovering program from background or after load
-        // We want to ignore these situations
+        // Succede quando il programma torna in primo piano o dopo un caricamento:
+        // questi casi non contano
         if (elapsedTime > 1000)
         {
             consecutiveLagSpikes++;
@@ -248,13 +328,60 @@ void BaseGameApp::StepLoop() {
         }
         consecutiveLagSpikes = 0;
 
-        // Handle all input events
-        while (SDL_PollEvent(&event))
+        if (m_DebugOptions.telemetryObjects && m_pGame && m_pGame->GetClawActor())
         {
-            OnEvent(event);
+            if (!WaitForStep())
+            {
+                m_IsRunning = false;
+                return;
+            }
+            elapsedTime = s_StepTime;
+            lastTime = SDL_GetTicks();
         }
 
-        // Handle all touch events
+        if (TestPlayer::Get().IsActive() && m_pGame)
+        {
+#ifndef VITA
+            // Su PC si gioca piu' in fretta che si puo', sempre a 60 fotogrammi per ogni secondo di gioco
+            // (OPENCLAW_PASSO cambia la durata di un fotogramma, per imitare una macchina lenta)
+            static const char* s_pStep = SDL_getenv("OPENCLAW_PASSO");
+            elapsedTime = s_pStep ? std::atoi(s_pStep) : 16;
+#else
+            if (TestPlayer::Get().IsFast())
+            {
+                elapsedTime = 17;
+            }
+#endif
+            if (!TestPlayer::Get().Update(elapsedTime))
+            {
+                m_IsRunning = false;
+            }
+        }
+        if (SpeedLog::Get().IsActive() && m_pGame && m_pGame->GetClawActor())
+        {
+            const Point position = m_pGame->GetClawActor()->GetPositionComponent()->GetPosition();
+            bool bInWall = false;
+            for (int y = -50; y <= 50 && m_pGame->VGetGamePhysics(); y += 25)
+            {
+                // Claw e' largo 33 punti: conta anche solo un fianco dentro il muro
+                for (int x = -14; x <= 14; x += 14)
+                {
+                    bInWall |= m_pGame->VGetGamePhysics()->VGetTileType((int)position.x + x, (int)position.y + y) == CollisionType_Solid;
+                }
+            }
+            SpeedLog::Get().SetPlace(m_DebugOptions.skipMenuToLevel, position.x, position.y, bInWall);
+        }
+
+        // Tastiera, mouse e joypad
+        {
+            SpeedLog::Timer timer(SpeedLog::Part_Events);
+            while (SDL_PollEvent(&event))
+            {
+                OnEvent(event);
+            }
+        }
+
+        // Tocchi sullo schermo
         if (m_pTouchManager) {
             m_pTouchManager->Update();
             while (m_pTouchManager->PollEvent(&touchEvent)) {
@@ -264,28 +391,93 @@ void BaseGameApp::StepLoop() {
 
         if (m_pGame)
         {
-            // Update game
+            // Aggiorna il gioco
             {
                 //PROFILE_CPU("ONLY GAME UPDATE");
-                IEventMgr::Get()->VUpdate(20); // Allow event queue to process for up to 20 ms
+                SpeedLog::Timer timer(SpeedLog::Part_Logic);
+                IEventMgr::Get()->VUpdate(20); // Al massimo 20 ms per gli eventi in coda
                 m_pGame->VOnUpdate(elapsedTime);
             }
 
-            // Render game
+            // --start-pos: sposta Claw una volta sola, nel primo fotogramma in cui c'e'.
+            //
+            // Passa da EventData_Teleport_Actor, che sposta insieme corpo, posizione e inquadratura:
+            // facendolo a mano se ne dimenticherebbe uno.
+            //
+            // Poi l'opzione si spegne e Claw si comporta come sempre, anche cadendo
+            // sul terreno che trova sotto.
+            if (m_DebugOptions.bHasStartPos)
+            {
+                StrongActorPtr pClaw = m_pGame->GetClawActor();
+                if (pClaw)
+                {
+                    IEventMgr::Get()->VTriggerEvent(IEventDataPtr(
+                        new EventData_Teleport_Actor(
+                            pClaw->GetGUID(),
+                            Point(m_DebugOptions.startPosX, m_DebugOptions.startPosY))));
+                    m_DebugOptions.bHasStartPos = false;
+                }
+            }
+
+            // Disegna il gioco
             for (auto &pGameView : m_pGame->m_GameViews)
             {
                 //PROFILE_CPU("ONLY RENDER");
+                SpeedLog::Timer timer(SpeedLog::Part_Drawing);
                 pGameView->VOnRender(elapsedTime);
             }
             
             //m_pGame->VRenderDiagnostics();
+
+            if (m_DebugOptions.telemetryMode)
+            {
+                StrongActorPtr pClaw = m_pGame->GetClawActor();
+                if (pClaw)
+                {
+                    auto pPos = MakeStrongPtr(pClaw->GetComponent<PositionComponent>(PositionComponent::g_Name));
+                    auto pPhys = MakeStrongPtr(pClaw->GetComponent<PhysicsComponent>(PhysicsComponent::g_Name));
+                    auto pAnim = MakeStrongPtr(pClaw->GetComponent<AnimationComponent>(AnimationComponent::g_Name));
+                    if (pPos && pPhys)
+                    {
+                        // vx e vy sono la velocita' vera del corpo. m_CurrentSpeed dice solo dove si vuole
+                        // andare (di x conta il segno), quindi e' scritta a parte.
+                        Point velocity = pPhys->GetVelocity();
+                        Point intent = pPhys->GetCurrentSpeed();
+
+                        // Cosa si vede: il nome dell'animazione e il numero dell'immagine mostrata
+                        std::string animName = "-";
+                        int animImageId = -1;
+                        if (pAnim && pAnim->GetCurrentAnimation())
+                        {
+                            animName = pAnim->GetCurrentAnimationName();
+                            animImageId = (int)pAnim->GetCurrentAnimation()
+                                ->GetCurrentAnimationFrame()->imageId;
+                        }
+
+                        printf("{\"telemetry\":true,\"t\":%u,\"x\":%.1f,\"y\":%.1f,\"vx\":%.2f,\"vy\":%.2f,\"cmd_x\":%.2f,\"cmd_y\":%.2f,\"sprint_ms\":%u,\"jumping\":%s,\"falling\":%s,\"fall_h\":%.1f,\"anim\":\"%s\",\"img\":%d}\n",
+                            now, pPos->GetX(), pPos->GetY(),
+                            MetersToPixels((float)velocity.x),
+                            MetersToPixels((float)velocity.y),
+                            MetersToPixels((float)intent.x),
+                            MetersToPixels((float)intent.y),
+                            (unsigned int)pPhys->GetRunningSpeedTimerMs(),
+                            pPhys->IsJumping() ? "true" : "false",
+                            pPhys->IsFalling() ? "true" : "false",
+                            pPhys->GetFallHeight(),
+                            animName.c_str(),
+                            animImageId);
+                        fflush(stdout);
+                    }
+                }
+            }
         }
 
-        // Artificially decrease fps. Configurable from console
+        // Rallenta apposta il gioco. Si regola dalla console
         Util::Sleep(m_DebugOptions.cpuDelayMs);
     }
 }
 
+// Un giro del gioco. Nel browser si chiama cosi' a ogni fotogramma
 void Loop(void *instance) {
     auto self = static_cast<BaseGameApp*>(instance);
     self->StepLoop();
@@ -296,238 +488,350 @@ void Loop(void *instance) {
 #endif
 }
 
+// Un tasto premuto o lasciato dalle prove, subito
+void BaseGameApp::PressKey(SDL_Keycode key, bool bDown)
+{
+    SDL_Event event;
+    SDL_memset(&event, 0, sizeof(event));
+    event.type = bDown ? SDL_KEYDOWN : SDL_KEYUP;
+    event.key.state = bDown ? SDL_PRESSED : SDL_RELEASED;
+    event.key.keysym.sym = key;
+    event.key.keysym.scancode = SDL_GetScancodeFromKey(key);
+    const_cast<Uint8*>(SDL_GetKeyboardState(NULL))[event.key.keysym.scancode] = event.key.state;
+    OnEvent(event);
+}
+
+// Per le prove: il gioco avanza solo quando riceve "passi N" e
+// i tasti arrivano al fotogramma esatto ("giu NOME", "su NOME", "teleport X Y", "health N").
+// Restituisce falso se non c'e' piu' nessuno a comandare.
+bool BaseGameApp::WaitForStep()
+{
+    static int steps = 0;
+    static bool bStarted = false;
+    while (steps <= 0)
+    {
+        if (bStarted)
+        {
+            ReportObjects();
+        }
+        char line[128];
+        if (!fgets(line, sizeof(line), stdin))
+        {
+            return false;
+        }
+        char name[32] = "";
+        double x = 0, y = 0;
+        int number = 0;
+        StrongActorPtr pClaw = m_pGame->GetClawActor();
+        if (sscanf(line, "passi %d", &number) == 1)
+        {
+            steps = number;
+            bStarted = true;
+            break;
+        }
+        bStarted = false;
+        if (sscanf(line, "giu %31[^\n]", name) == 1 || sscanf(line, "su %31[^\n]", name) == 1)
+        {
+            PressKey(SDL_GetKeyFromName(name), line[0] == 'g');
+        }
+        else if (pClaw && sscanf(line, "teleport %lf %lf", &x, &y) == 2)
+        {
+            IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Teleport_Actor(pClaw->GetGUID(), Point(x, y))));
+        }
+        else if (pClaw && sscanf(line, "health %d", &number) == 1)
+        {
+            pClaw->GetRawComponent<HealthComponent>(true)->SetCurrentHealth(number);
+        }
+        else if (sscanf(line, "millesimi %d", &number) == 1 && number > 0)
+        {
+            // Passi piu' lunghi: come su una macchina lenta
+            s_StepTime = number;
+        }
+        else if (strncmp(line, "senza nemici", 12) == 0)
+        {
+            // Per provare gli oggetti da soli
+            for (const auto& entry : m_pGame->GetActors())
+            {
+                if (entry.second && entry.second->GetRawComponent<EnemyAIComponent>() != NULL)
+                {
+                    IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Destroy_Actor(entry.first)));
+                }
+            }
+        }
+        else if (sscanf(line, "orologio %d", &number) == 1)
+        {
+            m_pGame->SetLevelTime(number);
+        }
+        else if (pClaw && sscanf(line, "vite %d", &number) == 1)
+        {
+            pClaw->GetRawComponent<LifeComponent>(true)->SetCurrentLives(number);
+        }
+    }
+    steps--;
+    return true;
+}
+
+// Scrive Claw e tutto quello che gli sta attorno
+void BaseGameApp::ReportObjects()
+{
+    StrongActorPtr pClaw = m_pGame->GetClawActor();
+    if (!pClaw)
+    {
+        return;
+    }
+
+    const Point center = pClaw->GetPositionComponent()->GetPosition();
+    std::string line = "OBJ {\"t\":" + ToStr((int)SDL_GetTicks()) +
+        ",\"score\":" + ToStr(pClaw->GetRawComponent<ScoreComponent>(true)->GetScore()) +
+        ",\"lives\":" + ToStr(pClaw->GetRawComponent<LifeComponent>(true)->GetLives());
+    AmmoComponent* pAmmo = pClaw->GetRawComponent<AmmoComponent>(true);
+    line += ",\"ammo\":[" + ToStr(pAmmo->GetRemainingAmmo(AmmoType_Pistol)) + "," + ToStr(pAmmo->GetRemainingAmmo(AmmoType_Magic)) + "," +
+        ToStr(pAmmo->GetRemainingAmmo(AmmoType_Dynamite)) + "],\"o\":[";
+    bool bFirst = true;
+    for (const auto& entry : m_pGame->GetActors())
+    {
+        const StrongActorPtr& pActor = entry.second;
+        if (!pActor || !pActor->GetPositionComponent())
+        {
+            continue;
+        }
+        const Point position = pActor->GetPositionComponent()->GetPosition();
+        if (pActor != pClaw && (fabs(position.x - center.x) > 900 || fabs(position.y - center.y) > 700))
+        {
+            continue;
+        }
+        int image = -1;
+        std::string animation;
+        AnimationComponent* pAnimation = pActor->GetRawComponent<AnimationComponent>();
+        if (pAnimation && pAnimation->GetCurrentAnimation())
+        {
+            image = (int)pAnimation->GetCurrentAnimation()->GetCurrentAnimationFrame()->imageId;
+            animation = pAnimation->GetCurrentAnimationName();
+            // Gli oggetti a tempo cambiano immagine senza passare dall'animazione
+            ActorRenderComponent* pRender = pActor->GetRawComponent<ActorRenderComponent>();
+            for (const AnimationFrame& frame : pAnimation->GetCurrentAnimation()->GetAnimFrames())
+            {
+                if (pRender && frame.imageName == pRender->GetImageName())
+                {
+                    image = (int)frame.imageId;
+                    break;
+                }
+            }
+        }
+        HealthComponent* pHealth = pActor->GetRawComponent<HealthComponent>();
+        line += (bFirst ? "[" : ",[") + ToStr(entry.first) + ",\"" + pActor->GetName() + "\"," + ToStr((int)position.x) + "," +
+            ToStr((int)position.y) + "," + ToStr(image) + "," + ToStr(pHealth ? pHealth->GetHealth() : -1) + ",\"" + animation + "\"," +
+            ToStr(ActorRenderComponent::GetDepthOf(pActor)) + "]";
+        bFirst = false;
+    }
+    printf("%s]}\n", line.c_str());
+    fflush(stdout);
+}
+
 //=====================================================================================================================
-// BaseGameApp::Run - Main game loop
+// BaseGameApp::Run - Ciclo principale del gioco
 //
-//    Handle events -> update game -> render views
+//    Eventi -> aggiornamento -> disegno
 //=====================================================================================================================
 
 int32 BaseGameApp::Run()
 {
-    // Some systems (like web browsers) does not support infinite loops.
-    // We need to return control after each loop steps.
+    // I browser non accettano un ciclo infinito:
+    // dopo ogni giro bisogna restituire il controllo.
 #ifdef __EMSCRIPTEN__
     emscripten_set_main_loop_arg(Loop, this, 0, 1);
-    // Loop must call emscripten_cancel_main_loop() to exit
+    // Per uscire il ciclo deve chiamare emscripten_cancel_main_loop()
 #else
     while (m_IsRunning) {
         Loop(this);
     }
 #endif
+    SpeedLog::Get().Write();
     Terminate();
     return 0;
 }
 
-#ifdef VITA
-static SDL_Keycode MapVitaButtonToKey(uint8_t button)
+//---------------------------------------------------------------------------------------------------------------------
+// Joypad
+//
+// Il gioco capisce solo la tastiera: ogni pulsante diventa il tasto corrispondente. Nei menu e in pausa i
+// tasti sono fissi; in partita il pulsante vale il tasto dell'azione scelta nella pagina dei comandi.
+//---------------------------------------------------------------------------------------------------------------------
+
+static SDL_GameController* s_pGameController = NULL;
+
+static SDL_Keycode GamepadButtonToKey(int button, bool bPlaying)
 {
+    if (bPlaying)
+    {
+        const KeyBindings* pBindings = g_pApp->GetKeyBindings();
+        const KeyBindingAction action = pBindings->GetPadAction(button);
+        if (action != KeyBindingAction_None)
+        {
+            return SDL_GetKeyFromScancode(pBindings->GetKey(action));
+        }
+        switch (button)
+        {
+            case SDL_CONTROLLER_BUTTON_DPAD_UP:    return SDL_GetKeyFromScancode(pBindings->GetKey(KeyBindingAction_Up));
+            case SDL_CONTROLLER_BUTTON_DPAD_DOWN:  return SDL_GetKeyFromScancode(pBindings->GetKey(KeyBindingAction_Down));
+            case SDL_CONTROLLER_BUTTON_DPAD_LEFT:  return SDL_GetKeyFromScancode(pBindings->GetKey(KeyBindingAction_MoveLeft));
+            case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return SDL_GetKeyFromScancode(pBindings->GetKey(KeyBindingAction_MoveRight));
+            case SDL_CONTROLLER_BUTTON_BACK:
+                if (Race::Get().IsRacing())
+                {
+                    return SDLK_RETURN;     // Apre la chiacchiera
+                }
+                return SDLK_ESCAPE;
+            case SDL_CONTROLLER_BUTTON_START:      return SDLK_ESCAPE;  // Aprono la pausa
+            default:                               return SDLK_UNKNOWN;
+        }
+    }
+
     switch (button)
     {
-        case 0: return SDLK_SPACE;   // Cross -> Jump
-        case 1: return SDLK_LCTRL;   // Circle -> Attack
-        case 2: return SDLK_LALT;    // Square -> Fire
-        case 3: return SDLK_LSHIFT;  // Triangle -> Change Ammo
-        case 4: return SDLK_LSHIFT;  // L1 -> Change Ammo
-        case 5: return SDLK_LCTRL;   // R1 -> Attack
-        case 6: return SDLK_DOWN;    // D-Pad Down
-        case 7: return SDLK_LEFT;    // D-Pad Left
-        case 8: return SDLK_UP;      // D-Pad Up
-        case 9: return SDLK_RIGHT;   // D-Pad Right
-        case 10: return SDLK_ESCAPE; // Select -> Menu/Pause
-        case 11: return SDLK_RETURN; // Start -> Enter/Confirm
-        default: return SDLK_UNKNOWN;
+#ifdef VITA
+        case SDL_CONTROLLER_BUTTON_A:             return SDLK_SPACE;    // La croce conferma
+        case SDL_CONTROLLER_BUTTON_B:             return SDLK_ESCAPE;   // Il cerchio torna indietro
+        case SDL_CONTROLLER_BUTTON_START:         return SDLK_RETURN;
+#else
+        case SDL_CONTROLLER_BUTTON_A:             return SDLK_RETURN;
+        case SDL_CONTROLLER_BUTTON_B:             return SDLK_ESCAPE;
+        case SDL_CONTROLLER_BUTTON_START:         return SDLK_ESCAPE;
+#endif
+        case SDL_CONTROLLER_BUTTON_BACK:          return SDLK_ESCAPE;
+        case SDL_CONTROLLER_BUTTON_DPAD_UP:       return SDLK_UP;
+        case SDL_CONTROLLER_BUTTON_DPAD_DOWN:     return SDLK_DOWN;
+        case SDL_CONTROLLER_BUTTON_DPAD_LEFT:     return SDLK_LEFT;
+        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:    return SDLK_RIGHT;
+        default:                                  return SDLK_UNKNOWN;
     }
 }
-#endif
+
+// Crea un tasto finto, cosi' passa dalla solita strada SDL_KEYDOWN / SDL_KEYUP
+// e arriva dappertutto come se fosse stato premuto davvero.
+static void PushSyntheticKey(SDL_Keycode key, bool pressed)
+{
+    if (key == SDLK_UNKNOWN)
+    {
+        return;
+    }
+
+    SDL_Event ev;
+    SDL_zero(ev);
+    ev.type = pressed ? SDL_KEYDOWN : SDL_KEYUP;
+    ev.key.state = pressed ? SDL_PRESSED : SDL_RELEASED;
+    ev.key.repeat = 0;
+    ev.key.keysym.sym = key;
+    ev.key.keysym.scancode = SDL_GetScancodeFromKey(key);
+    SDL_PushEvent(&ev);
+}
+
+// Un pulsante premuto o lasciato. Al rilascio si lascia lo stesso tasto di prima, anche se intanto si e' aperto un menu
+void BaseGameApp::OnPadButton(int button, bool bPressed)
+{
+    static SDL_Keycode s_PressedKeys[KeyBindings::PAD_BUTTONS_COUNT] = { };
+    if (button < 0 || button >= KeyBindings::PAD_BUTTONS_COUNT)
+    {
+        return;
+    }
+
+    if (bPressed)
+    {
+        if (ScreenElementMenuItem::CapturePadButton(button))
+        {
+            return;
+        }
+        const bool bPlaying = m_pGame != NULL && m_pGame->GetGameState() == GameState_IngameRunning && m_pGame->IsRunning();
+        s_PressedKeys[button] = GamepadButtonToKey(button, bPlaying);
+    }
+    PushSyntheticKey(s_PressedKeys[button], bPressed);
+    if (!bPressed)
+    {
+        s_PressedKeys[button] = SDLK_UNKNOWN;
+    }
+}
+
+// La levetta vale come la croce. Si accende oltre la prima soglia e si spegne sotto la seconda, piu' bassa:
+// cosi' vicino al limite non parte una raffica di pressioni
+void BaseGameApp::OnPadAxis(Sint16 value, int negButton, int posButton, bool& negHeld, bool& posHeld)
+{
+    static const int AXIS_ON = 16000;
+    static const int AXIS_OFF = 10000;
+
+    if (negHeld ? value > -AXIS_OFF : value < -AXIS_ON)
+    {
+        negHeld = !negHeld;
+        OnPadButton(negButton, negHeld);
+    }
+    if (posHeld ? value < AXIS_OFF : value > AXIS_ON)
+    {
+        posHeld = !posHeld;
+        OnPadButton(posButton, posHeld);
+    }
+}
 
 void BaseGameApp::OnEvent(SDL_Event& event)
 {
+    // Lo stato della levetta va ricordato: SDL avvisa solo quando si muove,
+    // quindi da un solo evento non si sa che cosa e' premuto.
+    static bool s_LeftHeld = false;
+    static bool s_RightHeld = false;
+    static bool s_UpHeld = false;
+    static bool s_DownHeld = false;
+
     switch (event.type)
     {
-#ifdef VITA
-        case SDL_JOYBUTTONDOWN:
+        case SDL_CONTROLLERDEVICEADDED:
         {
-            SDL_Keycode key = MapVitaButtonToKey(event.jbutton.button);
-            if (key != SDLK_UNKNOWN)
+            if (s_pGameController == NULL)
             {
-                SDL_Event fakeEvent;
-                fakeEvent.type = SDL_KEYDOWN;
-                fakeEvent.key.state = SDL_PRESSED;
-                fakeEvent.key.keysym.sym = key;
-                fakeEvent.key.keysym.scancode = SDL_GetScancodeFromKey(key);
-                OnEvent(fakeEvent);
+                s_pGameController = SDL_GameControllerOpen(event.cdevice.which);
+                if (s_pGameController != NULL)
+                {
+                    LOG("Gamepad connected: " + std::string(SDL_GameControllerName(s_pGameController)));
+                }
+                else
+                {
+                    LOG_ERROR("Failed to open gamepad: " + std::string(SDL_GetError()));
+                }
             }
             break;
         }
-        case SDL_JOYBUTTONUP:
-        {
-            SDL_Keycode key = MapVitaButtonToKey(event.jbutton.button);
-            if (key != SDLK_UNKNOWN)
-            {
-                SDL_Event fakeEvent;
-                fakeEvent.type = SDL_KEYUP;
-                fakeEvent.key.state = SDL_RELEASED;
-                fakeEvent.key.keysym.sym = key;
-                fakeEvent.key.keysym.scancode = SDL_GetScancodeFromKey(key);
-                OnEvent(fakeEvent);
-            }
-            break;
-        }
-        case SDL_JOYAXISMOTION:
-        {
-            const int DEADZONE = 16000;
-            static bool leftPressed = false;
-            static bool rightPressed = false;
-            static bool upPressed = false;
-            static bool downPressed = false;
 
-            if (event.jaxis.axis == 0) // Left analog X-axis
+        case SDL_CONTROLLERDEVICEREMOVED:
+        {
+            if (s_pGameController != NULL &&
+                event.cdevice.which == SDL_JoystickInstanceID(
+                    SDL_GameControllerGetJoystick(s_pGameController)))
             {
-                if (event.jaxis.value < -DEADZONE)
-                {
-                    if (!leftPressed)
-                    {
-                        SDL_Event fakeEvent;
-                        fakeEvent.type = SDL_KEYDOWN;
-                        fakeEvent.key.state = SDL_PRESSED;
-                        fakeEvent.key.keysym.sym = SDLK_LEFT;
-                        fakeEvent.key.keysym.scancode = SDL_SCANCODE_LEFT;
-                        OnEvent(fakeEvent);
-                        leftPressed = true;
-                    }
-                    if (rightPressed)
-                    {
-                        SDL_Event fakeEvent;
-                        fakeEvent.type = SDL_KEYUP;
-                        fakeEvent.key.state = SDL_RELEASED;
-                        fakeEvent.key.keysym.sym = SDLK_RIGHT;
-                        fakeEvent.key.keysym.scancode = SDL_SCANCODE_RIGHT;
-                        OnEvent(fakeEvent);
-                        rightPressed = false;
-                    }
-                }
-                else if (event.jaxis.value > DEADZONE)
-                {
-                    if (!rightPressed)
-                    {
-                        SDL_Event fakeEvent;
-                        fakeEvent.type = SDL_KEYDOWN;
-                        fakeEvent.key.state = SDL_PRESSED;
-                        fakeEvent.key.keysym.sym = SDLK_RIGHT;
-                        fakeEvent.key.keysym.scancode = SDL_SCANCODE_RIGHT;
-                        OnEvent(fakeEvent);
-                        rightPressed = true;
-                    }
-                    if (leftPressed)
-                    {
-                        SDL_Event fakeEvent;
-                        fakeEvent.type = SDL_KEYUP;
-                        fakeEvent.key.state = SDL_RELEASED;
-                        fakeEvent.key.keysym.sym = SDLK_LEFT;
-                        fakeEvent.key.keysym.scancode = SDL_SCANCODE_LEFT;
-                        OnEvent(fakeEvent);
-                        leftPressed = false;
-                    }
-                }
-                else
-                {
-                    if (leftPressed)
-                    {
-                        SDL_Event fakeEvent;
-                        fakeEvent.type = SDL_KEYUP;
-                        fakeEvent.key.state = SDL_RELEASED;
-                        fakeEvent.key.keysym.sym = SDLK_LEFT;
-                        fakeEvent.key.keysym.scancode = SDL_SCANCODE_LEFT;
-                        OnEvent(fakeEvent);
-                        leftPressed = false;
-                    }
-                    if (rightPressed)
-                    {
-                        SDL_Event fakeEvent;
-                        fakeEvent.type = SDL_KEYUP;
-                        fakeEvent.key.state = SDL_RELEASED;
-                        fakeEvent.key.keysym.sym = SDLK_RIGHT;
-                        fakeEvent.key.keysym.scancode = SDL_SCANCODE_RIGHT;
-                        OnEvent(fakeEvent);
-                        rightPressed = false;
-                    }
-                }
-            }
-            else if (event.jaxis.axis == 1) // Left analog Y-axis
-            {
-                if (event.jaxis.value < -DEADZONE)
-                {
-                    if (!upPressed)
-                    {
-                        SDL_Event fakeEvent;
-                        fakeEvent.type = SDL_KEYDOWN;
-                        fakeEvent.key.state = SDL_PRESSED;
-                        fakeEvent.key.keysym.sym = SDLK_UP;
-                        fakeEvent.key.keysym.scancode = SDL_SCANCODE_UP;
-                        OnEvent(fakeEvent);
-                        upPressed = true;
-                    }
-                    if (downPressed)
-                    {
-                        SDL_Event fakeEvent;
-                        fakeEvent.type = SDL_KEYUP;
-                        fakeEvent.key.state = SDL_RELEASED;
-                        fakeEvent.key.keysym.sym = SDLK_DOWN;
-                        fakeEvent.key.keysym.scancode = SDL_SCANCODE_DOWN;
-                        OnEvent(fakeEvent);
-                        downPressed = false;
-                    }
-                }
-                else if (event.jaxis.value > DEADZONE)
-                {
-                    if (!downPressed)
-                    {
-                        SDL_Event fakeEvent;
-                        fakeEvent.type = SDL_KEYDOWN;
-                        fakeEvent.key.state = SDL_PRESSED;
-                        fakeEvent.key.keysym.sym = SDLK_DOWN;
-                        fakeEvent.key.keysym.scancode = SDL_SCANCODE_DOWN;
-                        OnEvent(fakeEvent);
-                        downPressed = true;
-                    }
-                    if (upPressed)
-                    {
-                        SDL_Event fakeEvent;
-                        fakeEvent.type = SDL_KEYUP;
-                        fakeEvent.key.state = SDL_RELEASED;
-                        fakeEvent.key.keysym.sym = SDLK_UP;
-                        fakeEvent.key.keysym.scancode = SDL_SCANCODE_UP;
-                        OnEvent(fakeEvent);
-                        upPressed = false;
-                    }
-                }
-                else
-                {
-                    if (upPressed)
-                    {
-                        SDL_Event fakeEvent;
-                        fakeEvent.type = SDL_KEYUP;
-                        fakeEvent.key.state = SDL_RELEASED;
-                        fakeEvent.key.keysym.sym = SDLK_UP;
-                        fakeEvent.key.keysym.scancode = SDL_SCANCODE_UP;
-                        OnEvent(fakeEvent);
-                        upPressed = false;
-                    }
-                    if (downPressed)
-                    {
-                        SDL_Event fakeEvent;
-                        fakeEvent.type = SDL_KEYUP;
-                        fakeEvent.key.state = SDL_RELEASED;
-                        fakeEvent.key.keysym.sym = SDLK_DOWN;
-                        fakeEvent.key.keysym.scancode = SDL_SCANCODE_DOWN;
-                        OnEvent(fakeEvent);
-                        downPressed = false;
-                    }
-                }
+                SDL_GameControllerClose(s_pGameController);
+                s_pGameController = NULL;
+                LOG("Gamepad disconnected");
             }
             break;
         }
-#endif
+
+        case SDL_CONTROLLERBUTTONDOWN:
+        case SDL_CONTROLLERBUTTONUP:
+        {
+            OnPadButton(event.cbutton.button, event.type == SDL_CONTROLLERBUTTONDOWN);
+            break;
+        }
+
+        case SDL_CONTROLLERAXISMOTION:
+        {
+            // In SDL la Y verso l'alto e' negativa, percio' SU e' il tasto "negativo".
+            if (event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX)
+            {
+                OnPadAxis(event.caxis.value, SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, s_LeftHeld, s_RightHeld);
+            }
+            else if (event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY)
+            {
+                OnPadAxis(event.caxis.value, SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN, s_UpHeld, s_DownHeld);
+            }
+            break;
+        }
+
         case SDL_QUIT:
         case SDL_APP_TERMINATING:
         {
@@ -581,14 +885,50 @@ void BaseGameApp::OnEvent(SDL_Event& event)
         case SDL_MOUSEWHEEL:
         case SDL_UserTouchEvent:
         {
+#ifndef VITA
+            // F11 oppure Alt+Invio: schermo intero si' / no
+            if (event.type == SDL_KEYDOWN &&
+                (event.key.keysym.sym == SDLK_F11 ||
+                 (event.key.keysym.sym == SDLK_RETURN && (event.key.keysym.mod & KMOD_ALT))))
+            {
+                if (event.key.repeat == 0)
+                {
+                    SetFullscreen(!IsFullscreen());
+                }
+                break;
+            }
+#endif
+            if (event.type == SDL_MOUSEMOTION)
+            {
+                MapWindowPointToFrame(&event.motion.x, &event.motion.y);
+            }
+            else if (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP)
+            {
+                MapWindowPointToFrame(&event.button.x, &event.button.y);
+            }
+
+            bool bUsed = false;
             if (m_pGame)
             {
                 for (GameViewList::reverse_iterator iter = m_pGame->m_GameViews.rbegin();
                     iter != m_pGame->m_GameViews.rend(); ++iter)
                 {
-                    (*iter)->VOnEvent(event);
+                    bUsed |= (*iter)->VOnEvent(event);
                 }
             }
+#ifndef VITA
+            // Doppio clic sulla finestra: schermo intero si' / no. Non vale se uno dei due clic e' servito
+            // a qualcosa, per esempio a scegliere una voce del menu
+            if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT)
+            {
+                static bool s_bFreeClick = false;
+                if (event.button.clicks == 2 && s_bFreeClick && !bUsed)
+                {
+                    SetFullscreen(!IsFullscreen());
+                }
+                s_bFreeClick = !bUsed;
+            }
+#endif
             break;
         }
         case SDL_FINGERUP:
@@ -616,6 +956,26 @@ void BaseGameApp::OnEvent(SDL_Event& event)
 void BaseGameApp::OnDisplayChange(int newWidth, int newHeight)
 {
     LOG("Display changed. New Width-Height: " + ToStr(newWidth) + "-" + ToStr(newHeight));
+}
+
+// Il mouse arriva in coordinate della finestra, il gioco vuole quelle del suo quadro
+void BaseGameApp::MapWindowPointToFrame(Sint32* pX, Sint32* pY)
+{
+    if (m_pFrameTexture == NULL)
+    {
+        return;
+    }
+
+    int windowWidth, windowHeight;
+    SDL_GetWindowSize(m_pWindow, &windowWidth, &windowHeight);
+    SDL_Rect frameRect = Util::GetLetterboxRect((int)m_WindowSize.x, (int)m_WindowSize.y, windowWidth, windowHeight);
+    if (frameRect.w <= 0 || frameRect.h <= 0)
+    {
+        return;
+    }
+
+    *pX = (Sint32)((*pX - frameRect.x) * m_WindowSize.x / frameRect.w);
+    *pY = (Sint32)((*pY - frameRect.y) * m_WindowSize.y / frameRect.h);
 }
 
 void BaseGameApp::VOnRestore()
@@ -664,6 +1024,7 @@ void BaseGameApp::SetWindowSize(int width, int height, double scale)
     GetHumanView()->GetCamera()->SetScale(1, 1);
 }
 
+// La schermata di chi gioca, NULL se non c'e'
 HumanView* BaseGameApp::GetHumanView() const
 {
     HumanView *pView = NULL;
@@ -677,6 +1038,61 @@ HumanView* BaseGameApp::GetHumanView() const
     }
 
     return pView;
+}
+
+// Larghezza dell'immagine per una certa altezza
+static int GetFrameWidth(int height, bool bWide)
+{
+    return height * (bWide ? 848 : 640) / 480;
+}
+
+// Le scelte dei menu Audio e Display, con il nome usato in config.xml e nei menu
+struct MenuOption
+{
+    const char* m_pName;
+    int GameOptions::*m_pValue;
+    bool m_bAudio;
+};
+static const MenuOption s_MenuOptions[] =
+{
+    { "Voice", &GameOptions::voiceOn, true },
+    { "Ambient", &GameOptions::ambientOn, true },
+    { "Detail", &GameOptions::highDetail, false },
+    { "FrontLayer", &GameOptions::frontLayer, false },
+    { "StretchedMovies", &GameOptions::stretchedMovies, false },
+    { "GameArea", &GameOptions::gameArea, false },
+    { "WideScreen", &GameOptions::wideScreen, false },
+    { "Language", &GameOptions::language, false }
+};
+
+// Il valore di un'opzione del menu, NULL se il nome non esiste
+int* BaseGameApp::GetMenuOption(const std::string& name)
+{
+    for (const MenuOption& option : s_MenuOptions)
+    {
+        if (name == option.m_pName)
+        {
+            return &(m_GameOptions.*option.m_pValue);
+        }
+    }
+    return NULL;
+}
+
+// Legge le opzioni del menu e corregge i valori impossibili
+void BaseGameApp::ReadMenuOptions(TiXmlElement* pElem, bool bAudio)
+{
+    for (const MenuOption& option : s_MenuOptions)
+    {
+        if (option.m_bAudio == bAudio)
+        {
+            ParseValueFromXmlElem(&(m_GameOptions.*option.m_pValue), pElem->FirstChildElement(option.m_pName));
+        }
+    }
+    m_GameOptions.gameArea = (std::max)(1, (std::min)(10, m_GameOptions.gameArea));
+    if (m_GameOptions.language < 0 || m_GameOptions.language >= Language_Count)
+    {
+        m_GameOptions.language = Language_System;
+    }
 }
 
 bool BaseGameApp::LoadGameOptions(const char* inConfigFile)
@@ -697,7 +1113,7 @@ bool BaseGameApp::LoadGameOptions(const char* inConfigFile)
     }
 
     //-------------------------------------------------------------------------
-    // Display
+    // Schermo
     //-------------------------------------------------------------------------
     TiXmlElement* displayElem = configRoot->FirstChildElement("Display");
     if (displayElem)
@@ -713,10 +1129,18 @@ bool BaseGameApp::LoadGameOptions(const char* inConfigFile)
             displayElem->FirstChildElement("Scale"));
         ParseValueFromXmlElem(&m_GameOptions.useVerticalSync,
             displayElem->FirstChildElement("UseVerticalSync"));
+        // Nei file di prima c'era scritto true o false
+        if (TiXmlElement* pWideElem = displayElem->FirstChildElement("WideScreen"))
+        {
+            const std::string wide = pWideElem->GetText() ? pWideElem->GetText() : "";
+            pWideElem->Clear();
+            pWideElem->LinkEndChild(new TiXmlText(wide == "true" || wide == "1" ? "1" : "0"));
+        }
         ParseValueFromXmlElem(&m_GameOptions.isFullscreen,
             displayElem->FirstChildElement("IsFullscreen"));
         ParseValueFromXmlElem(&m_GameOptions.isFullscreenDesktop,
             displayElem->FirstChildElement("IsFullscreenDesktop"));
+        ReadMenuOptions(displayElem, false);
     }
 
 #ifdef __EMSCRIPTEN__
@@ -785,12 +1209,13 @@ bool BaseGameApp::LoadGameOptions(const char* inConfigFile)
             audioElem->FirstChildElement("MusicVolume"));
         ParseValueFromXmlElem(&m_GameOptions.soundOn,
             audioElem->FirstChildElement("SoundOn"));
+        ReadMenuOptions(audioElem, true);
         ParseValueFromXmlElem(&m_GameOptions.musicOn,
             audioElem->FirstChildElement("MusicOn"));
     }
 
     //-------------------------------------------------------------------------
-    // Assets
+    // Dati del gioco
     //-------------------------------------------------------------------------
     TiXmlElement* assetsElem = configRoot->FirstChildElement("Assets");
     if (assetsElem)
@@ -813,10 +1238,26 @@ bool BaseGameApp::LoadGameOptions(const char* inConfigFile)
     m_GameOptions.assetsFolder = "ux0:data/openclaw/";
     m_GameOptions.tempDir = "ux0:data/openclaw/";
     m_GameOptions.savesFile = "SAVES.XML";
+    // La memoria del programma e' 224 MB (vedi main.cpp): meglio non usarne troppa per i file gia' letti
+    m_GameOptions.resourceCacheSize = std::min(m_GameOptions.resourceCacheSize, 64u);
 #endif
 
     //-------------------------------------------------------------------------
-    // Font
+    // Filmati
+    //-------------------------------------------------------------------------
+    TiXmlElement* moviesElem = configRoot->FirstChildElement("Movies");
+    if (moviesElem)
+    {
+        ParseValueFromXmlElem(&m_GameOptions.moviesFile,
+            moviesElem->FirstChildElement("MoviesFile"));
+        ParseValueFromXmlElem(&m_GameOptions.playMovies,
+            moviesElem->FirstChildElement("PlayMovies"));
+        ParseValueFromXmlElem(&m_GameOptions.skipLogoMovies,
+            moviesElem->FirstChildElement("SkipLogoMovies"));
+    }
+
+    //-------------------------------------------------------------------------
+    // Carattere
     //-------------------------------------------------------------------------
     TiXmlElement* fontRootElem = configRoot->FirstChildElement("Font");
     if (fontRootElem)
@@ -892,7 +1333,7 @@ bool BaseGameApp::LoadGameOptions(const char* inConfigFile)
         return false;
     }
     //-------------------------------------------------------------------------
-    // Global options
+    // Opzioni generali
     //-------------------------------------------------------------------------
     if (TiXmlElement* pGlobalOptionsRootElem = configRoot->FirstChildElement("GlobalOptions"))
     {
@@ -906,6 +1347,26 @@ bool BaseGameApp::LoadGameOptions(const char* inConfigFile)
             pGlobalOptionsRootElem->FirstChildElement("PlatformSpeedModifier"));
         ParseValueFromXmlElem(&m_GlobalOptions.runSpeed,
             pGlobalOptionsRootElem->FirstChildElement("RunSpeed"));
+        ParseValueFromXmlElem(&m_GlobalOptions.runningSpeed,
+            pGlobalOptionsRootElem->FirstChildElement("RunningSpeed"));
+        ParseValueFromXmlElem(&m_GlobalOptions.runningSpeedTime,
+            pGlobalOptionsRootElem->FirstChildElement("RunningSpeedTime"));
+        ParseValueFromXmlElem(&m_GlobalOptions.earlyJumpReleaseFactor,
+            pGlobalOptionsRootElem->FirstChildElement("EarlyJumpReleaseFactor"));
+        ParseValueFromXmlElem(&m_GlobalOptions.jumpStartSpeed,
+            pGlobalOptionsRootElem->FirstChildElement("JumpStartSpeed"));
+        ParseValueFromXmlElem(&m_GlobalOptions.jumpHoldAcceleration,
+            pGlobalOptionsRootElem->FirstChildElement("JumpHoldAcceleration"));
+        ParseValueFromXmlElem(&m_GlobalOptions.minJumpHeight,
+            pGlobalOptionsRootElem->FirstChildElement("MinJumpHeight"));
+        ParseValueFromXmlElem(&m_GlobalOptions.jumpBrakeScale,
+            pGlobalOptionsRootElem->FirstChildElement("JumpBrakeScale"));
+        ParseValueFromXmlElem(&m_GlobalOptions.jumpBrakeApex,
+            pGlobalOptionsRootElem->FirstChildElement("JumpBrakeApex"));
+        ParseValueFromXmlElem(&m_GlobalOptions.clawGravityScale,
+            pGlobalOptionsRootElem->FirstChildElement("ClawGravityScale"));
+        ParseValueFromXmlElem(&m_GlobalOptions.clawBodyHeight,
+            pGlobalOptionsRootElem->FirstChildElement("ClawBodyHeight"));
         ParseValueFromXmlElem(&m_GlobalOptions.powerupRunSpeed,
             pGlobalOptionsRootElem->FirstChildElement("PowerupRunSpeed"));
         ParseValueFromXmlElem(&m_GlobalOptions.maxJumpHeight,
@@ -928,8 +1389,10 @@ bool BaseGameApp::LoadGameOptions(const char* inConfigFile)
             pGlobalOptionsRootElem->FirstChildElement("SpringBoardSpringHeight"));*/
         ParseValueFromXmlElem(&m_GlobalOptions.springBoardSpringSpeed,
             pGlobalOptionsRootElem->FirstChildElement("SpringBoardSpringSpeed"));
-        ParseValueFromXmlElem(&m_GlobalOptions.clawMinFallHeight,
-            pGlobalOptionsRootElem->FirstChildElement("ClawMinFallHeight"));
+        ParseValueFromXmlElem(&m_GlobalOptions.clawHighFallPoseHeight,
+            pGlobalOptionsRootElem->FirstChildElement("ClawHighFallPoseHeight"));
+        ParseValueFromXmlElem(&m_GlobalOptions.clawHardLandingHeight,
+            pGlobalOptionsRootElem->FirstChildElement("ClawHardLandingHeight"));
         ParseValueFromXmlElem(&m_GlobalOptions.loadAllLevelSaves,
             pGlobalOptionsRootElem->FirstChildElement("LoadAllLevelSaves"));
         ParseValueFromXmlElem(&m_GlobalOptions.showFps,
@@ -939,12 +1402,39 @@ bool BaseGameApp::LoadGameOptions(const char* inConfigFile)
     }
 
     //-------------------------------------------------------------------------
-    // Control options
+    // Opzioni dei comandi
     //-------------------------------------------------------------------------
     if (TiXmlElement* pControlOptionsRootElem = configRoot->FirstChildElement("ControlOptions"))
     {
         ParseValueFromXmlElem(&m_ControlOptions.useAlternateControls,
                               pControlOptionsRootElem->FirstChildElement("UseAlternateControls"));
+        m_ControlOptions.keyBindings.SetDefaults(m_ControlOptions.useAlternateControls);
+        if (TiXmlElement* pKeyBindingsElem = pControlOptionsRootElem->FirstChildElement("KeyBindings"))
+        {
+            for (TiXmlElement* pKeyElem = pKeyBindingsElem->FirstChildElement();
+                pKeyElem != NULL;
+                pKeyElem = pKeyElem->NextSiblingElement())
+            {
+                KeyBindingAction action = KeyBindings::ConfigNameToAction(pKeyElem->Value());
+                const char* keyName = pKeyElem->GetText();
+                SDL_Scancode key = keyName != NULL ? KeyBindings::ConfigNameToKey(keyName) : SDL_SCANCODE_UNKNOWN;
+                if (action == KeyBindingAction_None || !KeyBindings::IsKeyBindable(key))
+                {
+                    LOG_WARNING("Invalid key binding in config: " + std::string(pKeyElem->Value()));
+                    continue;
+                }
+                m_ControlOptions.keyBindings.SetKey(action, key);
+            }
+        }
+        if (TiXmlElement* pPadElem = pControlOptionsRootElem->FirstChildElement("PadButtons"))
+        {
+            for (TiXmlElement* pElem = pPadElem->FirstChildElement(); pElem != NULL; pElem = pElem->NextSiblingElement())
+            {
+                int button = -1;
+                ParseValueFromXmlElem(&button, pElem);
+                m_ControlOptions.keyBindings.SetPadButton(KeyBindings::ConfigNameToAction(pElem->Value()), button);
+            }
+        }
         if (TiXmlElement* pTouchScreenOptionsRootElem = pControlOptionsRootElem->FirstChildElement("TouchScreen"))
         {
             ParseValueFromXmlElem(&m_ControlOptions.touchScreen.enable,
@@ -957,7 +1447,7 @@ bool BaseGameApp::LoadGameOptions(const char* inConfigFile)
     }
 
     //-------------------------------------------------------------------------
-    // Debug options
+    // Opzioni per le prove
     //-------------------------------------------------------------------------
     if (TiXmlElement* pDebugOptionsRootElem = configRoot->FirstChildElement("DebugOptions"))
     {
@@ -976,14 +1466,164 @@ bool BaseGameApp::LoadGameOptions(const char* inConfigFile)
     return true;
 }
 
-void BaseGameApp::SaveGameOptions(const char* outConfigFile)
+// Scrive un testo nell'XML, creando la voce se manca
+static void SetXmlChildElementText(TiXmlElement* pParentElem, const char* elemName, const std::string& value)
 {
-    LOG_ERROR("Not implemented yet!");
-    return;
+    TiXmlElement* pElem = pParentElem->FirstChildElement(elemName);
+    if (pElem == NULL)
+    {
+        pElem = new TiXmlElement(elemName);
+        pParentElem->LinkEndChild(pElem);
+    }
+
+    pElem->Clear();
+    pElem->LinkEndChild(new TiXmlText(value.c_str()));
+}
+
+// Trova una voce dell'XML, creandola se manca
+static TiXmlElement* GetOrCreateXmlChildElement(TiXmlElement* pParentElem, const char* elemName)
+{
+    TiXmlElement* pElem = pParentElem->FirstChildElement(elemName);
+    if (pElem == NULL)
+    {
+        pElem = new TiXmlElement(elemName);
+        pParentElem->LinkEndChild(pElem);
+    }
+
+    return pElem;
+}
+
+// Si riscrivono solo le opzioni che si cambiano dal gioco:
+// il resto del file, commenti compresi, rimane com'e'
+void BaseGameApp::SaveGameOptions()
+{
+    // Si salva nello stesso file da cui le opzioni sono state lette
+    const std::string configPath = m_GameOptions.userDirectory + "config.xml";
+    const char* outConfigFile = configPath.c_str();
+
+    if (m_pAudio)
+    {
+        m_GameOptions.soundVolume = m_pAudio->GetSoundVolume();
+        m_GameOptions.musicVolume = m_pAudio->GetMusicVolume();
+        m_GameOptions.soundOn = m_pAudio->IsSoundActive();
+        m_GameOptions.musicOn = m_pAudio->IsMusicActive();
+    }
+
+    if (m_pWindow)
+    {
+        if (!IsFullscreen())
+        {
+            m_GameOptions.isFullscreen = false;
+            m_GameOptions.isFullscreenDesktop = false;
+        }
+        else if (!m_GameOptions.isFullscreen)
+        {
+            m_GameOptions.isFullscreenDesktop = true;
+        }
+    }
+
+    // Lascia gli spazi dentro ai valori, per esempio nella scritta della console
+    TiXmlDocument xmlConfig;
+    const bool wasWhiteSpaceCondensed = TiXmlBase::IsWhiteSpaceCondensed();
+    TiXmlBase::SetCondenseWhiteSpace(false);
+    const bool isConfigLoaded = xmlConfig.LoadFile(outConfigFile);
+    TiXmlBase::SetCondenseWhiteSpace(wasWhiteSpaceCondensed);
+    if (!isConfigLoaded)
+    {
+        xmlConfig = CreateAndReturnDefaultConfig(outConfigFile);
+    }
+
+    TiXmlElement* pConfigRoot = xmlConfig.RootElement();
+    if (pConfigRoot == NULL)
+    {
+        LOG_ERROR("Could not save game options - config file has no root element");
+        return;
+    }
+
+    TiXmlElement* pDisplayElem = GetOrCreateXmlChildElement(pConfigRoot, "Display");
+    SetXmlChildElementText(pDisplayElem, "IsFullscreen", m_GameOptions.isFullscreen ? "true" : "false");
+    SetXmlChildElementText(pDisplayElem, "IsFullscreenDesktop", m_GameOptions.isFullscreenDesktop ? "true" : "false");
+
+    TiXmlElement* pAudioElem = GetOrCreateXmlChildElement(pConfigRoot, "Audio");
+    for (const MenuOption& option : s_MenuOptions)
+    {
+        SetXmlChildElementText(option.m_bAudio ? pAudioElem : pDisplayElem, option.m_pName, ToStr(m_GameOptions.*option.m_pValue));
+    }
+    SetXmlChildElementText(pAudioElem, "SoundVolume", ToStr(m_GameOptions.soundVolume));
+    SetXmlChildElementText(pAudioElem, "MusicVolume", ToStr(m_GameOptions.musicVolume));
+    SetXmlChildElementText(pAudioElem, "SoundOn", m_GameOptions.soundOn ? "true" : "false");
+    SetXmlChildElementText(pAudioElem, "MusicOn", m_GameOptions.musicOn ? "true" : "false");
+
+    TiXmlElement* pControlOptionsElem = GetOrCreateXmlChildElement(pConfigRoot, "ControlOptions");
+    TiXmlElement* pKeyBindingsElem = GetOrCreateXmlChildElement(pControlOptionsElem, "KeyBindings");
+    for (int action = 0; action < KeyBindingAction_Count; action++)
+    {
+        SDL_Scancode key = m_ControlOptions.keyBindings.GetKey((KeyBindingAction)action);
+        SetXmlChildElementText(pKeyBindingsElem, KeyBindings::GetActionConfigName((KeyBindingAction)action),
+            KeyBindings::KeyToConfigName(key));
+    }
+    // Solo i pulsanti cambiati: chi non tocca niente tiene quelli di fabbrica, con due pulsanti per la spada sulla Vita
+    KeyBindings defaults;
+    defaults.SetDefaults(m_ControlOptions.useAlternateControls);
+    TiXmlElement* pPadElem = GetOrCreateXmlChildElement(pControlOptionsElem, "PadButtons");
+    pPadElem->Clear();
+    for (int button = 0; button < KeyBindings::PAD_BUTTONS_COUNT; button++)
+    {
+        const KeyBindingAction action = m_ControlOptions.keyBindings.GetPadAction(button);
+        if (action != KeyBindingAction_None && action != defaults.GetPadAction(button))
+        {
+            XML_ADD_TEXT_ELEMENT(KeyBindings::GetActionConfigName(action), ToStr(button).c_str(), pPadElem);
+        }
+    }
+
+    // Stessi rientri del file fornito, cosi' cambiano solo i valori
+    TiXmlPrinter printer;
+    printer.SetIndent("  ");
+    xmlConfig.Accept(&printer);
+
+    FILE* pConfigFile = fopen(outConfigFile, "w");
+    if (pConfigFile == NULL || fwrite(printer.CStr(), 1, printer.Size(), pConfigFile) != printer.Size())
+    {
+        LOG_ERROR("Failed to save game options to: " + std::string(outConfigFile));
+    }
+    if (pConfigFile != NULL)
+    {
+        fclose(pConfigFile);
+    }
+}
+
+void BaseGameApp::SetFullscreen(bool isFullscreen)
+{
+    if (m_pWindow == NULL || isFullscreen == IsFullscreen())
+    {
+        return;
+    }
+
+    // Il gioco e' disegnato in un quadro fisso messo al centro della finestra,
+    // quindi passare a schermo intero non richiede altro
+    if (SDL_SetWindowFullscreen(m_pWindow, isFullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0)
+    {
+        LOG_ERROR("Failed to change fullscreen mode: " + std::string(SDL_GetError()));
+        return;
+    }
+
+    m_GameOptions.isFullscreen = false;
+    m_GameOptions.isFullscreenDesktop = isFullscreen;
+}
+
+bool BaseGameApp::IsFullscreen() const
+{
+    if (m_pWindow == NULL)
+    {
+        return false;
+    }
+
+    // SDL_WINDOW_FULLSCREEN_DESKTOP contiene anche SDL_WINDOW_FULLSCREEN
+    return (SDL_GetWindowFlags(m_pWindow) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
 //=====================================================================================================================
-// Private implementations
+// Funzioni interne
 //=====================================================================================================================
 
 //---------------------------------------------------------------------------------------------------------------------
@@ -1016,53 +1656,73 @@ void BaseGameApp::RegisterEngineEvents()
 //---------------------------------------------------------------------------------------------------------------------
 // BaseGameApp::InitializeDisplay
 //
-// Initializes SDL2 main game window and creates SDL2 renderer
+// Crea la finestra del gioco e chi ci disegna dentro
 //---------------------------------------------------------------------------------------------------------------------
 bool BaseGameApp::InitializeDisplay(GameOptions& gameOptions)
 {
     LOG(">>>>> Initializing display...");
 
 #ifdef VITA
-    SDL_SetHint("SDL_VITA_PVR_OPENGL", "1");
-    gameOptions.windowWidth = 960;
-    gameOptions.windowHeight = 544;
-    gameOptions.scale = 1.5;
+    // Porta processore, bus e grafica alla velocita' massima permessa ai giochi
+    scePowerSetArmClockFrequency(444);
+    scePowerSetBusClockFrequency(222);
+    scePowerSetGpuClockFrequency(222);
+    scePowerSetGpuXbarClockFrequency(166);
+
+    // Disegna con la grafica nativa della console
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "VITA gxm");
+    // Scegliendo il driver la SDL manda le figure una per una, e ognuna costa mezzo millesimo: tutte insieme
+    SDL_SetHint(SDL_HINT_RENDER_BATCHING, "1");
+    // Si disegna a 640x480 punti, poi si ingrandisce sullo schermo senza deformare
+    // (vedi Util::RenderPresent). Con WideScreen si vede la stessa altezza ma piu' livello
+    // ai lati, senza bande nere.
+    gameOptions.windowWidth = gameOptions.wideScreen ? 848 : 640;
+    gameOptions.windowHeight = 480;
+    gameOptions.scale = 1.0;
+    gameOptions.useVerticalSync = false;     // Lo schermo lo aspetta Util::RenderPresent
+#else
+    if (gameOptions.wideScreen)
+    {
+        gameOptions.windowWidth = GetFrameWidth(gameOptions.windowHeight, true);
+    }
 #endif
 
-    if (SDL_Init(SDL_INIT_TIMER | SDL_INIT_AUDIO | SDL_INIT_VIDEO) != 0)
+    if (SDL_Init(SDL_INIT_TIMER | SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0)
     {
         LOG_ERROR("Failed to initialize SDL2 library. Error: %s" + std::string(SDL_GetError()));
         return false;
     }
 
-#ifdef VITA
-    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0)
-    {
-        if (SDL_NumJoysticks() > 0)
-        {
-            SDL_JoystickOpen(0);
-        }
-    }
+    uint32 windowFlags = SDL_WINDOW_SHOWN;
+#if !defined(__EMSCRIPTEN__) && !defined(ANDROID) && !defined(VITA)
+    windowFlags |= SDL_WINDOW_RESIZABLE;
 #endif
 
     m_pWindow = SDL_CreateWindow(VGetGameTitle(), SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
-        gameOptions.windowWidth, gameOptions.windowHeight, SDL_WINDOW_SHOWN);
+#ifdef VITA
+        960, 544, windowFlags);
+#else
+        gameOptions.windowWidth, gameOptions.windowHeight, windowFlags);
+#endif
     if (m_pWindow == NULL)
     {
         LOG_ERROR("Failed to create main window");
         return false;
     }
 
+    // Nei menu c'e' la sciabola, in partita nessuna freccia del mouse
+    SDL_ShowCursor(SDL_DISABLE);
+
     if (gameOptions.isFullscreen)
     {
         SDL_SetWindowFullscreen(m_pWindow, SDL_WINDOW_FULLSCREEN);
-        SDL_GetWindowSize(m_pWindow, &m_GameOptions.windowWidth, &m_GameOptions.windowHeight);
     }
     else if (gameOptions.isFullscreenDesktop)
     {
         SDL_SetWindowFullscreen(m_pWindow, SDL_WINDOW_FULLSCREEN_DESKTOP);
-        SDL_GetWindowSize(m_pWindow, &m_GameOptions.windowWidth, &m_GameOptions.windowHeight);
     }
+    // La misura del gioco non cambia: a schermo intero l'immagine viene solo ingrandita
+    // (Util::RenderPresent), se no si vedrebbe piu' livello del dovuto
 
     m_WindowSize.Set(gameOptions.windowWidth, gameOptions.windowHeight);
 
@@ -1073,13 +1733,36 @@ bool BaseGameApp::InitializeDisplay(GameOptions& gameOptions)
     }
 
     m_pRenderer = SDL_CreateRenderer(m_pWindow, -1, rendererFlags);
+#ifdef VITA
+    // Chiesto qui e non creando il renderer: la SDL altrimenti lo simula con attese di 16 millesimi invece
+    // di 16,7, e ogni tanto per qualche secondo il gioco scendeva a 40 immagini al secondo
+    if (m_pRenderer)
+    {
+        SDL_RenderSetVSync(m_pRenderer, 1);
+    }
+#endif
     if (m_pRenderer == NULL)
     {
-        LOG_ERROR("Failed to create SDL2 Renderer. Error: %s" + std::string(SDL_GetError()));
+        // Computer senza driver della scheda video o macchina virtuale: disegna il processore
+        LOG_WARNING("No accelerated renderer, using the software one: " + std::string(SDL_GetError()));
+        m_pRenderer = SDL_CreateRenderer(m_pWindow, -1, SDL_RENDERER_SOFTWARE);
+    }
+    if (m_pRenderer == NULL)
+    {
+        LOG_ERROR("Failed to create SDL2 Renderer. Error: " + std::string(SDL_GetError()));
         return false;
     }
 
-    SDL_RenderSetScale(m_pRenderer, (float)gameOptions.scale, (float)gameOptions.scale);
+#if !defined(__EMSCRIPTEN__) && !defined(ANDROID)
+    // Il gioco e' pensato per la grandezza scelta nella configurazione: si disegna in un quadro
+    // di quella misura, poi ingrandito nella finestra - vedi Util::RenderPresent
+    if (CreateFrameTextures())
+    {
+        SDL_SetWindowMinimumSize(m_pWindow, 320, 240);
+    }
+#endif
+
+    SetScale(Point(gameOptions.scale, gameOptions.scale));
 
     LOG("Display successfully initialized.");
 
@@ -1089,7 +1772,7 @@ bool BaseGameApp::InitializeDisplay(GameOptions& gameOptions)
 //---------------------------------------------------------------------------------------------------------------------
 // BaseGameApp::InitializeAudio
 //
-// Initializes SDL Mixer as audio device
+// Avvia SDL Mixer
 //---------------------------------------------------------------------------------------------------------------------
 bool BaseGameApp::InitializeAudio(GameOptions& gameOptions)
 {
@@ -1110,7 +1793,7 @@ bool BaseGameApp::InitializeAudio(GameOptions& gameOptions)
 //---------------------------------------------------------------------------------------------------------------------
 // BaseGameApp::InitializeResources
 //
-// Register CLAW.REZ resource file as resource cache for assets the game is going to use
+// Apre CLAW.REZ, da cui arrivano grafica, suoni e livelli
 //---------------------------------------------------------------------------------------------------------------------
 bool BaseGameApp::InitializeResources(GameOptions& gameOptions)
 {
@@ -1197,9 +1880,106 @@ bool BaseGameApp::InitializeFont(GameOptions& gameOptions)
 //---------------------------------------------------------------------------------------------------------------------
 bool BaseGameApp::InitializeLocalization(GameOptions& gameOptions)
 {
+    // Le edizioni tradotte hanno altre scritte nei menu, quindi cambiano per esempio i tasti
+    // sottolineati. L'edizione si riconosce dai crediti, dove c'e' il titolo tradotto.
+    m_GameDataLanguage = "en";
+
+    Resource creditsResource("/STATES/CREDITS/CREDITS.TXT");
+    if (shared_ptr<ResourceHandle> pHandle = m_pResourceMgr->VGetHandle(&creditsResource, ORIGINAL_RESOURCE))
+    {
+        std::string credits(pHandle->GetDataBuffer(), pHandle->GetSize());
+        if (credits.find("Kapitan Pazur") != std::string::npos)
+        {
+            m_GameDataLanguage = "pl";
+        }
+    }
+
+    // Le scritte tradotte si compongono con quelle inglesi: un'edizione gia' tradotta resta nella sua lingua
+    Language::Load(m_GameDataLanguage == "en");
+    ApplyLanguage();
+    LOG("Game data language: " + m_GameDataLanguage + ", menu language: " + Language::GetCode());
+
     return true;
 }
 
+void BaseGameApp::ApplyLanguage()
+{
+    Language::Set(m_GameDataLanguage == "en" ? m_GameOptions.language : Language_English);
+}
+
+bool BaseGameApp::CreateFrameTextures()
+{
+    // Tutte e due subito, 4:3 e 16:9: sulla Vita un'immagine creata a gioco avviato restava nera
+    const int height = (int)m_WindowSize.y;
+    const int otherWidth = GetFrameWidth(height, (int)m_WindowSize.x == GetFrameWidth(height, false));
+
+    // Vale per le immagini create da qui in poi
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+    m_pFrameTexture = SDL_CreateTexture(m_pRenderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
+        (int)m_WindowSize.x, height);
+    m_pOtherFrameTexture = SDL_CreateTexture(m_pRenderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
+        otherWidth, height);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+    if (m_pFrameTexture == NULL || m_pOtherFrameTexture == NULL || SDL_SetRenderTarget(m_pRenderer, m_pFrameTexture) != 0)
+    {
+        LOG_WARNING("Failed to create frame texture, resized window will not be scaled: " + std::string(SDL_GetError()));
+        SDL_DestroyTexture(m_pFrameTexture);
+        SDL_DestroyTexture(m_pOtherFrameTexture);
+        m_pFrameTexture = NULL;
+        m_pOtherFrameTexture = NULL;
+        return false;
+    }
+    return true;
+}
+
+void BaseGameApp::ApplyScreenFormat()
+{
+    const int width = GetFrameWidth(m_GameOptions.windowHeight, m_GameOptions.wideScreen != 0);
+    if (width == (int)m_WindowSize.x)
+    {
+        return;
+    }
+    m_GameOptions.windowWidth = width;
+    m_WindowSize.Set(width, m_GameOptions.windowHeight);
+#ifndef VITA
+    if (!IsFullscreen())
+    {
+        int windowWidth, windowHeight;
+        SDL_GetWindowSize(m_pWindow, &windowWidth, &windowHeight);
+        const int newWidth = GetFrameWidth(windowHeight, m_GameOptions.wideScreen != 0);
+        // Si allarga da tutte e due le parti
+        int windowX, windowY;
+        SDL_GetWindowPosition(m_pWindow, &windowX, &windowY);
+        SDL_SetWindowSize(m_pWindow, newWidth, windowHeight);
+        SDL_SetWindowPosition(m_pWindow, (std::max)(0, windowX - (newWidth - windowWidth) / 2), windowY);
+    }
+#endif
+    if (m_pFrameTexture)
+    {
+        int otherWidth = 0;
+        SDL_QueryTexture(m_pOtherFrameTexture, NULL, NULL, &otherWidth, NULL);
+        if (otherWidth == width)
+        {
+            std::swap(m_pFrameTexture, m_pOtherFrameTexture);
+            SDL_SetRenderTarget(m_pRenderer, m_pFrameTexture);
+        }
+        else
+        {
+            // In config.xml c'era una misura diversa dalle due solite: si rifanno
+            SDL_SetRenderTarget(m_pRenderer, NULL);
+            SDL_DestroyTexture(m_pFrameTexture);
+            SDL_DestroyTexture(m_pOtherFrameTexture);
+            CreateFrameTextures();
+        }
+    }
+    SetScale(GetScale());
+    if (GetHumanView() && GetHumanView()->GetCamera())
+    {
+        GetHumanView()->GetCamera()->SetSize(width, m_GameOptions.windowHeight);
+    }
+}
+
+// Accende i comandi a tocco, se sono attivi nelle opzioni
 bool BaseGameApp::InitializeTouchManager(GameOptions& gameOptions)
 {
     auto& touchScreenConfig = GetControlOptions()->touchScreen;
@@ -1216,15 +1996,15 @@ bool BaseGameApp::InitializeTouchManager(GameOptions& gameOptions)
 
 //---------------------------------------------------------------------------------------------------------------------
 // BaseGameApp::ReadActorXmlPrototypes
-// 
-//     Reads XML documents containing various actor prototypes which are then used to instantiate
-//     concrete actors
+//
+//     Legge i modelli XML da cui nascono gli attori
 //---------------------------------------------------------------------------------------------------------------------
 bool BaseGameApp::ReadActorXmlPrototypes(GameOptions& gameOptions)
 {
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, ">>>>> Loading actor prototypes...");
 
-    // In case of reload
+    // Se si ricarica
+    ClearPrototypeCopies();
     if (!m_ActorXmlPrototypeMap.empty())
     {
         LOG_TRACE("Detected reload of actor prototypes !");
@@ -1246,7 +2026,7 @@ bool BaseGameApp::ReadActorXmlPrototypes(GameOptions& gameOptions)
             //LOG(protoFile + ": " + protoName);
             ActorPrototype actorProto = StringToEnum_ActorPrototype(protoName);
 
-            // Create our own pointer
+            // Ne fa una copia propria
             TiXmlNode* pDuplicateNode = pActorProtoElem->Clone();
             assert(pDuplicateNode);
             TiXmlElement* pActorProtoElemDuplicate = pDuplicateNode->ToElement();
@@ -1266,7 +2046,7 @@ bool BaseGameApp::ReadActorXmlPrototypes(GameOptions& gameOptions)
 
     bool loadedAllRequired = true;
 
-    // When I provide specific purpose API, I should be very dilligent
+    // Ricordarsi di essere precisi, visto che la funzione ha uno scopo preciso
     for (int actorPrototypeIdx = ActorPrototype_Start + 1;
         actorPrototypeIdx < ActorPrototype_Max;
         actorPrototypeIdx++)
@@ -1297,7 +2077,7 @@ bool BaseGameApp::ReadLevelMetadata(GameOptions& gameOptions)
 {
     static const std::string LEVEL_METADATA_ARCHIVE_FOLDER = "/LEVEL_METADATA";
 
-    // In case of reload
+    // Se si ricarica
     if (!m_LevelMetadataMap.empty())
     {
         LOG_TRACE("Detected reload of level metadata !");
@@ -1466,6 +2246,7 @@ bool BaseGameApp::ReadLevelMetadata(GameOptions& gameOptions)
     return true;
 }
 
+// Nome e altri dati di un livello, NULL se non esiste
 const shared_ptr<LevelMetadata> BaseGameApp::GetLevelMetadata(int levelNumber) const
 {
     auto findIt = m_LevelMetadataMap.find(levelNumber);
@@ -1493,21 +2274,9 @@ bool BaseGameApp::InitializeEventMgr()
     return true;
 }
 
-Point BaseGameApp::GetScale()
-{
-    float scaleX, scaleY;
-    uint32 windowFlags = GetWindowFlags();
-    Point scale(1.0, 1.0);
-
-    SDL_RenderGetScale(m_pRenderer, &scaleX, &scaleY);
-    
-    scale.Set((double)scaleX, (double)scaleY);
-
-    return scale;
-}
-
 void BaseGameApp::SetScale(Point scale)
 {
+    m_Scale = scale;
     SDL_RenderSetScale(m_pRenderer, (float)scale.x, (float)scale.y);
 }
 
@@ -1516,6 +2285,7 @@ uint32 BaseGameApp::GetWindowFlags()
     return SDL_GetWindowFlags(m_pWindow);
 }
 
+// Unisce due XML: i valori del secondo vanno sopra quelli del primo
 class TiXmlMergeVisitor : public TiXmlVisitor
 {
 public:
@@ -1538,24 +2308,24 @@ public:
 
         if (TiXmlElement* pParentElemToBeModified = GetTiXmlElementFromPath(m_pParentRootElem, elemPath))
         {
-            // Check for attributes and text to be changed
+            // Cerca attributi e testi da cambiare
             UpdateTiXmlElementAttributes(pParentElemToBeModified, &elem);
             UpdateTiXmlElementText(pParentElemToBeModified, &elem);
         }
         else
         {
-            // Parent does not contain this element, so add it with all its descendants
+            // Il genitore non ha questo elemento: lo aggiunge con tutto il contenuto
 
-            // First get parented node to which we will add the new one
+            // Prima trova il nodo a cui attaccare quello nuovo
             elemPath = elemPath.substr(0, elemPath.find_last_of("."));
             TiXmlElement* pParentElemToWhichAdd = GetTiXmlElementFromPath(m_pParentRootElem, elemPath);
             assert(pParentElemToWhichAdd != NULL);
 
-            // Clone and add
+            // Lo copia e lo aggiunge
             TiXmlElement* pChildElemCopy = elem.Clone()->ToElement();
             pParentElemToWhichAdd->LinkEndChild(pChildElemCopy);
 
-            // We just added the whole subtree
+            // Appena aggiunto tutto il ramo
             return false;
         }
 
@@ -1616,8 +2386,58 @@ private:
     TiXmlElement* m_pParentRootElem;
 };
 
-// Remark: Caller is getting a NEW copy of the prototype -> caller is responsible for freeing this copy !
+// Attenzione: restituisce una copia NUOVA del modello, che va liberata da chi l'ha chiesta
+// Unire un nemico alla scheda di base durava 1.6 millesimi sulla Vita, e tre granchi escono insieme dalla tana:
+// l'unione da' sempre lo stesso risultato, si fa una volta e poi si copia
 TiXmlElement* BaseGameApp::GetActorPrototypeElem(ActorPrototype proto)
+{
+    TiXmlElement*& pMerged = m_MergedPrototypeMap[proto];
+    if (pMerged == NULL)
+    {
+        pMerged = MergeActorPrototype(proto);
+    }
+    return pMerged->Clone()->ToElement();
+}
+
+// L'attore gia' preparato, da usare cosi' com'e'
+TiXmlElement* BaseGameApp::GetReusableActorElem(ActorPrototype proto)
+{
+    TiXmlElement*& pElem = m_ReusableActorMap[proto];
+    if (pElem == NULL)
+    {
+        pElem = GetActorPrototypeElem(proto);
+    }
+    return pElem;
+}
+
+// Prepara prima gli attori del livello, cosi' non si perde tempo durante il gioco
+void BaseGameApp::PrepareLevelActors(int level)
+{
+    const std::string prefix = "ActorPrototype_Level" + ToStr(level) + "_";
+    for (auto& proto : m_ActorXmlPrototypeMap)
+    {
+        const char* pName = proto.second->Attribute("ActorPrototypeName");
+        if (pName != NULL && std::string(pName).find(prefix) == 0)
+        {
+            GetReusableActorElem(proto.first);
+        }
+    }
+}
+
+// Libera gli attori preparati
+void BaseGameApp::ClearPrototypeCopies()
+{
+    for (auto* pMap : { &m_MergedPrototypeMap, &m_ReusableActorMap })
+    {
+        for (auto& proto : *pMap)
+        {
+            delete proto.second;
+        }
+        pMap->clear();
+    }
+}
+
+TiXmlElement* BaseGameApp::MergeActorPrototype(ActorPrototype proto)
 {
     auto findIt = m_ActorXmlPrototypeMap.find(proto);
     if (findIt == m_ActorXmlPrototypeMap.end())
@@ -1632,19 +2452,18 @@ TiXmlElement* BaseGameApp::GetActorPrototypeElem(ActorPrototype proto)
     TiXmlElement* pRootElem = pCopy;
     assert(pRootElem != NULL);
 
-    // If this is derived XML, load its parent and apply its changes
+    // Se l'XML deriva da un altro, carica quello e ci mette le proprie modifiche
     if (pRootElem->Attribute("Parent") != NULL)
     {
         ActorPrototype parentProto = StringToEnum_ActorPrototype(pRootElem->Attribute("Parent"));
         TiXmlElement* pParentRootElem = GetActorPrototypeElem(parentProto);
         assert(pParentRootElem != NULL);
 
-        // Merge changes from child to parent (child contains only delta changes)
-        // IE. Child applies changes to Parent
-        // * New attributes are added
-        // * Existing attributes are overwritten
-        // * New nodes are added
-        // * Existing node text is overwritten
+        // Unisce le modifiche del figlio al genitore (il figlio ha solo le differenze)
+        // * gli attributi nuovi si aggiungono
+        // * quelli che ci sono gia' si sostituiscono
+        // * i nodi nuovi si aggiungono
+        // * i testi che ci sono gia' si sostituiscono
         TiXmlMergeVisitor mergeVisitor(pParentRootElem);
         pRootElem->Accept(&mergeVisitor);
 
@@ -1659,7 +2478,7 @@ TiXmlElement* BaseGameApp::GetActorPrototypeElem(ActorPrototype proto)
 }
 
 //=====================================================================================================================
-// Events
+// Eventi
 //=====================================================================================================================
 
 
@@ -1682,7 +2501,7 @@ void BaseGameApp::QuitGameDelegate(IEventDataPtr pEventData)
 }
 
 //=====================================================================================================================
-// XML config management
+// Lettura e scrittura della configurazione
 //=====================================================================================================================
 
 TiXmlElement* CreateDefaultDisplayConfig()
@@ -1698,6 +2517,7 @@ TiXmlElement* CreateDefaultDisplayConfig()
     return display;
 }
 
+// Opzioni del suono quando il file non c'e'
 TiXmlElement* CreateDefaultAudioConfig()
 {
     TiXmlElement* audio = new TiXmlElement("Audio");
@@ -1713,6 +2533,7 @@ TiXmlElement* CreateDefaultAudioConfig()
     return audio;
 }
 
+// Caratteri da usare quando mancano nelle opzioni
 TiXmlElement* CreateDefaultFontConfig()
 {
     TiXmlElement* font = new TiXmlElement("Font");
@@ -1723,6 +2544,7 @@ TiXmlElement* CreateDefaultFontConfig()
     return font;
 }
 
+// Dove cercare i file del gioco quando il file di configurazione non lo dice
 TiXmlElement* CreateDefaultAssetsConfig()
 {
     TiXmlElement* assets = new TiXmlElement("Assets");
@@ -1739,7 +2561,7 @@ TiXmlElement* CreateDefaultConsoleConfig()
 {
 TiXmlElement* pConsoleConfig = new TiXmlElement("Console");
 
-    // Assume that the default constructor has default values set
+    // I valori di partenza li mette il costruttore
     ConsoleConfig defaultConfig;
 
     XML_ADD_TEXT_ELEMENT("BackgroundImagePath",
@@ -1779,7 +2601,7 @@ TiXmlDocument BaseGameApp::CreateAndReturnDefaultConfig(const char* inConfigFile
 {
     TiXmlDocument xmlConfig;
 
-    //----- [Configuration]
+    //----- [Configurazione]
     TiXmlElement* root = new TiXmlElement("Configuration");
     xmlConfig.LinkEndChild(root);
 
@@ -1794,6 +2616,7 @@ TiXmlDocument BaseGameApp::CreateAndReturnDefaultConfig(const char* inConfigFile
     return xmlConfig;
 }
 
+// Cambia chi riceve i gesti sullo schermo
 void BaseGameApp::RegisterTouchRecognizers(ITouchHandler &touchHandler) {
     if (m_pTouchManager) {
         m_pTouchManager->RemoveAllRecognizers();

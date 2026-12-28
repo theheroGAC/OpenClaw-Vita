@@ -1,6 +1,7 @@
 #include "MovementController.h"
 #include "../Scene/SceneNodes.h"
 
+// All'inizio nessun tasto e' premuto
 MovementController::MovementController(shared_ptr<SceneNode> controlledObject, float speed)
 {
     m_pControlledObject = controlledObject;
@@ -9,6 +10,7 @@ MovementController::MovementController(shared_ptr<SceneNode> controlledObject, f
     m_MouseLeftButtonDown = m_MouseRightButtonDown = false;
 }
 
+// Sposta l'oggetto con le frecce, piu' veloce con Maiusc
 void MovementController::OnUpdate(uint32 msDiff)
 {
     int count;
@@ -66,7 +68,7 @@ bool MovementController::VOnPointerButtonDown(SDL_MouseButtonEvent& mouseEvent)
     if (mouseEvent.button == SDL_BUTTON_LEFT)
     {
         m_MouseLeftButtonDown = true;
-        return true;
+        return false;       // Non comanda niente: il doppio clic resta libero per lo schermo intero
     }
     else if (mouseEvent.button == SDL_BUTTON_RIGHT)
     {
@@ -77,6 +79,7 @@ bool MovementController::VOnPointerButtonDown(SDL_MouseButtonEvent& mouseEvent)
     return false;
 }
 
+// Lascia un tasto del mouse
 bool MovementController::VOnPointerButtonUp(SDL_MouseButtonEvent& mouseEvent)
 {
     if (mouseEvent.button == SDL_BUTTON_LEFT)

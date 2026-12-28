@@ -19,6 +19,7 @@ Touch_Event JoystickRecognizer::VGetEvent(SDL_FingerID finger) {
 
 }
 
+// A che punto e' il gesto di quel dito
 RecognizerState JoystickRecognizer::VGetState(SDL_FingerID finger) {
     if (m_Candidates.find(finger) != m_Candidates.end()) {
         return RecognizerState::Recognizing;
@@ -36,6 +37,7 @@ void JoystickRecognizer::VFingerDetached(SDL_FingerID finger) {
     m_Events.erase(finger);
 }
 
+// Il dito tocca: potrebbe diventare una levetta
 RecognizerState JoystickRecognizer::VOnFingerDown(const SDL_TouchFingerEvent &evt) {
     if (m_ThresholdTime == 0 || m_ThresholdDistance == 0) {
         m_Events[evt.fingerId] = std::make_pair(EventData{evt, evt}, EventState::MOVE_READY);
@@ -52,7 +54,7 @@ RecognizerState JoystickRecognizer::VOnFingerMotion(const SDL_TouchFingerEvent &
         if (it != m_Candidates.end()) {
             const auto &firstEvent = it->second;
             if (evt.timestamp - firstEvent.timestamp > m_ThresholdTime) {
-                // time is out
+                // il tempo e' finito
                 m_Candidates.erase(it);
                 return RecognizerState::Failed;
             } else {
@@ -62,7 +64,7 @@ RecognizerState JoystickRecognizer::VOnFingerMotion(const SDL_TouchFingerEvent &
                     m_Candidates.erase(it);
                     return RecognizerStateByEventState(EventState::MOVE_READY);
                 } else {
-                    // time is not out but finger goes small distance
+                    // c'e' ancora tempo, ma il dito si e' mosso poco
                     return RecognizerState::Recognizing;
                 }
             }
@@ -79,6 +81,7 @@ RecognizerState JoystickRecognizer::VOnFingerMotion(const SDL_TouchFingerEvent &
     return RecognizerState::Failed;
 }
 
+// Il dito si alza: la levetta torna al centro
 RecognizerState JoystickRecognizer::VOnFingerUp(const SDL_TouchFingerEvent &evt) {
     auto it = m_Events.find(evt.fingerId);
     if (it != m_Events.end()) {
@@ -96,7 +99,7 @@ void JoystickRecognizer::VOnUpdate() {
     for (auto it = m_Candidates.begin(); it != m_Candidates.end();) {
         const auto &firstEvent = it->second;
         if (SDL_GetTicks() - firstEvent.timestamp > m_ThresholdTime) {
-            // time is out
+            // il tempo e' finito
             it = m_Candidates.erase(it);
         } else {
             ++it;
@@ -104,6 +107,7 @@ void JoystickRecognizer::VOnUpdate() {
     }
 }
 
+// Dallo stato della levetta a quello di un gesto qualsiasi
 RecognizerState JoystickRecognizer::RecognizerStateByEventState(JoystickRecognizer::EventState eventState) {
     switch (eventState) {
         case EventState::MOVE_READY:

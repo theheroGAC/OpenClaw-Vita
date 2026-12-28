@@ -2,9 +2,8 @@
     <MenuType>MenuType_MainMenu</MenuType>
     <StartingPage>MenuPage_Main</StartingPage>
     <BackgroundImage>/STATES/MENU/SCREENS/MENU.PCX</BackgroundImage>
-    <BackgroundMusic>/STATES/MENU/SOUNDS/MENUBED.WAV</BackgroundMusic>
     
-    <!-- MAIN (DEFAULT) PAGE -->
+    <!-- PAGINA PRINCIPALE -->
     <MenuPage>
         <PageName>MenuPage_Main</PageName>
         <KeyboardEvent>
@@ -25,10 +24,11 @@
             <Name>SINGLE_PLAYER_BUTTON</Name>
             <Type>Button</Type>
             <Hotkey>S</Hotkey>
+            <Hotkey lang="pl">J</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/001_SINGLEPLAYER.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/002_SINGLEPLAYER.PCX</ActiveImage>
-            <Position x="174" y="210" />
+            <Position x="174" y="215" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer</PageName>
@@ -38,10 +38,11 @@
             <Name>MULTIPLAYER_BUTTON</Name>
             <Type>Button</Type>
             <Hotkey>M</Hotkey>
+            <Hotkey lang="pl">R</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/003_MULTIPLAYER.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/004_MULTIPLAYER.PCX</ActiveImage>
-            <Position x="190" y="245" />
+            <Position x="190" y="252" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_Multiplayer</PageName>
@@ -51,11 +52,16 @@
             <Name>REPLAY_MOVIES_BUTTON</Name>
             <Type>Button</Type>
             <Hotkey>R</Hotkey>
-            <State>Disabled</State>
+            <Hotkey lang="pl">F</Hotkey>
+            <State>Inactive</State>
+            <StateCondition>
+                <ConditionForState>Disabled</ConditionForState>
+                <ConditionType>NoMovies</ConditionType>
+            </StateCondition>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/005_REPLAYMOVIES.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/006_REPLAYMOVIES.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/007_REPLAYMOVIES.PCX</DisabledImage>
-            <Position x="170" y="280" />
+            <Position x="170" y="290" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_ReplayMovies</PageName>
@@ -65,10 +71,11 @@
             <Name>OPTIONS_BUTTON</Name>
             <Type>Button</Type>
             <Hotkey>O</Hotkey>
+            <Hotkey lang="pl">O</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/008_OPTIONS.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/009_OPTIONS.PCX</ActiveImage>
-            <Position x="238" y="315" />
+            <Position x="238" y="326" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_Options</PageName>
@@ -78,10 +85,11 @@
             <Name>CREDITS_BUTTON</Name>
             <Type>Button</Type>
             <Hotkey>C</Hotkey>
+            <Hotkey lang="pl">T</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/015_CREDITS.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/016_CREDITS.PCX</ActiveImage>
-            <Position x="238" y="350" />
+            <Position x="238" y="361" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_Credits</PageName>
@@ -91,10 +99,11 @@
             <Name>HELP_BUTTON</Name>
             <Type>Button</Type>
             <Hotkey>H</Hotkey>
+            <Hotkey lang="pl">P</Hotkey>
             <State>Inactive</State> 
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/010_HELP.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/011_HELP.PCX</ActiveImage>
-            <Position x="270" y="385" />
+            <Position x="270" y="396" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_Help</PageName>
@@ -118,10 +127,11 @@
             <Name>QUIT_BUTTON</Name>
             <Type>Button</Type>
             <Hotkey>Q</Hotkey>
+            <Hotkey lang="pl">W</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/012_QUIT.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/013_QUIT.PCX</ActiveImage>
-            <Position x="272" y="420" />
+            <Position x="272" y="431" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_QuitGame</PageName>
@@ -129,7 +139,305 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- SINGLE PLAYER PAGE -->
+    <!-- PAGINA GARE -->
+    <MenuPage>
+        <PageName>MenuPage_Multiplayer</PageName>
+        <KeyboardEvent>
+            <KeyType>Escape</KeyType>
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Main</PageName>
+            </GeneratedEvent>
+        </KeyboardEvent>
+        <MenuItem>
+            <Name>MULTIPLAYER_TEXT</Name>
+            <Type>Text</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/MULTIPLAYER/010_TITLE.PCX</InactiveImage>
+            <Position x="150" y="160" />
+        </MenuItem>
+        <MenuItem>
+            <Name>LEVEL_RACING_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">W</Hotkey>
+            <Hotkey>R</Hotkey>
+            <State>Active</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/MULTIPLAYER/001_LEVELRACING.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/MULTIPLAYER/002_LEVELRACING.PCX</ActiveImage>
+            <Position x="184" y="220" />
+            <GeneratedEvent>
+                <Type>OpenDialog</Type>
+                <DialogName>LevelRacing</DialogName>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>ENGAGE_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">G</Hotkey>
+            <Hotkey>P</Hotkey>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/MULTIPLAYER/011_ENGAGE.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/MULTIPLAYER/012_ENGAGE.PCX</ActiveImage>
+            <Position x="166" y="259" />
+            <GeneratedEvent>
+                <Type>ShowMessage</Type>
+                <Text>The Engage service closed many years ago</Text>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>EDIT_MACROS_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">E</Hotkey>
+            <Hotkey>E</Hotkey>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/MULTIPLAYER/006_CHATMACROS.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/MULTIPLAYER/007_CHATMACROS.PCX</ActiveImage>
+            <Position x="192" y="329" />
+            <GeneratedEvent>
+                <Type>OpenDialog</Type>
+                <DialogName>EditMacros</DialogName>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>PREVIOUS_MENU_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/MULTIPLAYER/008_PREVIOUSMENU.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/MULTIPLAYER/009_PREVIOUSMENU.PCX</ActiveImage>
+            <Position x="266" y="368" />
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Main</PageName>
+            </GeneratedEvent>
+        </MenuItem>
+    </MenuPage>
+    
+    <!-- PAGINA FILMATI -->
+    <MenuPage>
+        <PageName>MenuPage_ReplayMovies</PageName>
+        <KeyboardEvent>
+            <KeyType>Escape</KeyType>
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Main</PageName>
+            </GeneratedEvent>
+        </KeyboardEvent>
+        <MenuItem>
+            <Name>REPLAY_MOVIES_TEXT</Name>
+            <Type>Text</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/033_TITLE.PCX</InactiveImage>
+            <Position x="134" y="161" />
+        </MenuItem>
+        <MenuItem>
+            <Name>INTRO_MOVIE_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">W</Hotkey>
+            <Hotkey>I</Hotkey>
+            <State>Active</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/004_MOVIETWO.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/005_MOVIETWO.PCX</ActiveImage>
+            <DisabledImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/006_MOVIETWO.PCX</DisabledImage>
+            <Position x="200" y="200" />
+            <GeneratedEvent>
+                <Type>PlayCutscene</Type>
+                <Movie>1</Movie>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>ESCAPE_MOVIE_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">U</Hotkey>
+            <Hotkey>E</Hotkey>
+            <State>Disabled</State>
+            <StateCondition>
+                <ConditionForState>Inactive</ConditionForState>
+                <ConditionType>LevelFinished</ConditionType>
+                <Level>2</Level>
+            </StateCondition>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/007_MOVIETHREE.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/008_MOVIETHREE.PCX</ActiveImage>
+            <DisabledImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/009_MOVIETHREE.PCX</DisabledImage>
+            <Position x="200" y="225" />
+            <GeneratedEvent>
+                <Type>PlayCutscene</Type>
+                <Movie>2</Movie>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>OUT_OF_THE_WOODS_MOVIE_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">Z</Hotkey>
+            <Hotkey>O</Hotkey>
+            <State>Disabled</State>
+            <StateCondition>
+                <ConditionForState>Inactive</ConditionForState>
+                <ConditionType>LevelFinished</ConditionType>
+                <Level>4</Level>
+            </StateCondition>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/010_MOVIEFOUR.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/011_MOVIEFOUR.PCX</ActiveImage>
+            <DisabledImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/012_MOVIEFOUR.PCX</DisabledImage>
+            <Position x="200" y="250" />
+            <GeneratedEvent>
+                <Type>PlayCutscene</Type>
+                <Movie>3</Movie>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>TAVERN_MOVIE_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">T</Hotkey>
+            <Hotkey>T</Hotkey>
+            <State>Disabled</State>
+            <StateCondition>
+                <ConditionForState>Inactive</ConditionForState>
+                <ConditionType>LevelFinished</ConditionType>
+                <Level>6</Level>
+            </StateCondition>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/013_MOVIEFIVE.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/014_MOVIEFIVE.PCX</ActiveImage>
+            <DisabledImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/015_MOVIEFIVE.PCX</DisabledImage>
+            <Position x="200" y="275" />
+            <GeneratedEvent>
+                <Type>PlayCutscene</Type>
+                <Movie>4</Movie>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>CHASE_MOVIE_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>H</Hotkey>
+            <State>Disabled</State>
+            <StateCondition>
+                <ConditionForState>Inactive</ConditionForState>
+                <ConditionType>LevelFinished</ConditionType>
+                <Level>8</Level>
+            </StateCondition>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/016_MOVIESIX.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/017_MOVIESIX.PCX</ActiveImage>
+            <DisabledImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/018_MOVIESIX.PCX</DisabledImage>
+            <Position x="200" y="300" />
+            <GeneratedEvent>
+                <Type>PlayCutscene</Type>
+                <Movie>5</Movie>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>REUNITED_MOVIE_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">R</Hotkey>
+            <Hotkey>R</Hotkey>
+            <State>Disabled</State>
+            <StateCondition>
+                <ConditionForState>Inactive</ConditionForState>
+                <ConditionType>LevelFinished</ConditionType>
+                <Level>10</Level>
+            </StateCondition>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/019_MOVIESEVEN.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/020_MOVIESEVEN.PCX</ActiveImage>
+            <DisabledImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/021_MOVIESEVEN.PCX</DisabledImage>
+            <Position x="200" y="325" />
+            <GeneratedEvent>
+                <Type>PlayCutscene</Type>
+                <Movie>6</Movie>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>TIGER_ISLAND_MOVIE_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">T</Hotkey>
+            <Hotkey>G</Hotkey>
+            <State>Disabled</State>
+            <StateCondition>
+                <ConditionForState>Inactive</ConditionForState>
+                <ConditionType>LevelFinished</ConditionType>
+                <Level>12</Level>
+            </StateCondition>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/022_MOVIEEIGHT.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/023_MOVIEEIGHT.PCX</ActiveImage>
+            <DisabledImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/024_MOVIEEIGHT.PCX</DisabledImage>
+            <Position x="200" y="350" />
+            <GeneratedEvent>
+                <Type>PlayCutscene</Type>
+                <Movie>7</Movie>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>WE_MEET_AGAIN_MOVIE_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>W</Hotkey>
+            <State>Disabled</State>
+            <StateCondition>
+                <ConditionForState>Inactive</ConditionForState>
+                <ConditionType>LevelFinished</ConditionType>
+                <Level>13</Level>
+            </StateCondition>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/025_MOVIENINE.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/026_MOVIENINE.PCX</ActiveImage>
+            <DisabledImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/027_MOVIENINE.PCX</DisabledImage>
+            <Position x="200" y="375" />
+            <GeneratedEvent>
+                <Type>PlayCutscene</Type>
+                <Movie>8</Movie>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>CEREMONY_MOVIE_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">C</Hotkey>
+            <Hotkey>C</Hotkey>
+            <State>Disabled</State>
+            <StateCondition>
+                <ConditionForState>Inactive</ConditionForState>
+                <ConditionType>LevelFinished</ConditionType>
+                <Level>14</Level>
+            </StateCondition>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/028_MOVIETEN.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/029_MOVIETEN.PCX</ActiveImage>
+            <DisabledImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/030_MOVIETEN.PCX</DisabledImage>
+            <Position x="200" y="400" />
+            <GeneratedEvent>
+                <Type>PlayCutscene</Type>
+                <Movie>9</Movie>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>COMBINED_MOVIES_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">C</Hotkey>
+            <Hotkey>U</Hotkey>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/001_MOVIEONE.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/002_MOVIEONE.PCX</ActiveImage>
+            <DisabledImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/003_MOVIEONE.PCX</DisabledImage>
+            <Position x="200" y="425" />
+            <GeneratedEvent>
+                <Type>PlayCutscene</Type>
+                <Movie>-1</Movie>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>BACK_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">O</Hotkey>
+            <Hotkey>B</Hotkey>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/031_BACK.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/032_BACK.PCX</ActiveImage>
+            <Position x="278" y="450" />
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Main</PageName>
+            </GeneratedEvent>
+        </MenuItem>
+    </MenuPage>
+
+    <!-- PAGINA UN GIOCATORE -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer</PageName>
         <KeyboardEvent>
@@ -144,15 +452,17 @@
             <Type>Text</Type>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/014_TITLE.PCX</InactiveImage>
-            <Position x="160" y="161" />
+            <Position x="142" y="161" />
         </MenuItem>
         <MenuItem>
             <Name>NEW_GAME_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">N</Hotkey>
+            <Hotkey>N</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/001_NEWGAME.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/002_NEWGAME.PCX</ActiveImage>
-            <Position x="218" y="210" />
+            <Position x="218" y="220" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_NewGame</PageName>
@@ -161,10 +471,12 @@
         <MenuItem>
             <Name>LOAD_GAME_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">G</Hotkey>
+            <Hotkey>L</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/003_LOADGAME.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/004_LOADGAME.PCX</ActiveImage>
-            <Position x="210" y="245" />
+            <Position x="210" y="257" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -173,22 +485,26 @@
         <MenuItem>
             <Name>LOAD_CUSTOM_LEVEL_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">C</Hotkey>
+            <Hotkey>C</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/005_LOADCUSTOM.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/006_LOADCUSTOM.PCX</ActiveImage>
-            <Position x="124" y="280" />
+            <Position x="124" y="294" />
             <GeneratedEvent>
-                <Type>SwitchPage</Type>
-                <PageName>MenuPage_SinglePlayer_LoadCustomLevel</PageName>
+                <Type>OpenDialog</Type>
+                <DialogName>CustomLevel</DialogName>
             </GeneratedEvent>
         </MenuItem>
         <MenuItem>
             <Name>SAVE_GAME_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">Z</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/007_SAVEGAME.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/008_SAVEGAME.PCX</ActiveImage>
-            <Position x="210" y="315" />
+            <Position x="210" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_SaveGame</PageName>
@@ -197,23 +513,26 @@
         <MenuItem>
             <Name>UPLOAD_SCORES_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">W</Hotkey>
+            <Hotkey>U</Hotkey>
             <State>Disabled</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/009_UPLOADSCORES.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/010_UPLOADSCORES.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/011_UPLOADSCORES.PCX</DisabledImage>
-            <Position x="168" y="350" />
+            <Position x="168" y="368" />
             <GeneratedEvent>
-                <Type>SwitchPage</Type>
-                <PageName>MenuPage_SinglePlayer_UploadScores</PageName>
+                <Type>NotImplemented</Type>
             </GeneratedEvent>
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">O</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/012_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/013_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="385" />
+            <Position x="266" y="405" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_Main</PageName>
@@ -221,7 +540,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- NEW GAME PAGE -->
+    <!-- PAGINA NUOVA PARTITA -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_NewGame</PageName>
         <Columns>2</Columns>
@@ -243,11 +562,13 @@
         <MenuItem>
             <Name>LA_ROCA_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">R</Hotkey>
+            <Hotkey>R</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/001_LEVELONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/002_LEVELONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/003_LEVELONE.PCX</DisabledImage>
-            <Position x="38" y="215" />
+            <Position x="37" y="213" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>true</IsNewGame>
@@ -258,6 +579,8 @@
         <MenuItem>
             <Name>BATTLEMENTS_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">B</Hotkey>
+            <Hotkey>A</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -268,7 +591,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/004_LEVELTWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/005_LEVELTWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/006_LEVELTWO.PCX</DisabledImage>
-            <Position x="38" y="243" />
+            <Position x="37" y="241" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>true</IsNewGame>
@@ -279,6 +602,8 @@
         <MenuItem>
             <Name>FOOTPATH_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>F</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -289,7 +614,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/007_LEVELTHREE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/008_LEVELTHREE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/009_LEVELTHREE.PCX</DisabledImage>
-            <Position x="38" y="271" />
+            <Position x="37" y="269" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>true</IsNewGame>
@@ -300,6 +625,8 @@
         <MenuItem>
             <Name>DARK_WOODS_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">R</Hotkey>
+            <Hotkey>W</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -310,7 +637,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/010_LEVELFOUR.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/011_LEVELFOUR.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/012_LEVELFOUR.PCX</DisabledImage>
-            <Position x="38" y="299" />
+            <Position x="37" y="297" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>true</IsNewGame>
@@ -321,6 +648,8 @@
         <MenuItem>
             <Name>TOWNSHIP_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">M</Hotkey>
+            <Hotkey>O</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -331,7 +660,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/013_LEVELFIVE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/014_LEVELFIVE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/015_LEVELFIVE.PCX</DisabledImage>
-            <Position x="38" y="327" />
+            <Position x="37" y="325" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>true</IsNewGame>
@@ -342,6 +671,8 @@
         <MenuItem>
             <Name>PUERTO_LOBOS_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">L</Hotkey>
+            <Hotkey>L</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -352,7 +683,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/016_LEVELSIX.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/017_LEVELSIX.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/018_LEVELSIX.PCX</DisabledImage>
-            <Position x="38" y="355" />
+            <Position x="37" y="353" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>true</IsNewGame>
@@ -363,6 +694,8 @@
         <MenuItem>
             <Name>DOCKS_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">D</Hotkey>
+            <Hotkey>D</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -373,7 +706,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/019_LEVELSEVEN.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/020_LEVELSEVEN.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/021_LEVELSEVEN.PCX</DisabledImage>
-            <Position x="38" y="383" />
+            <Position x="37" y="381" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>true</IsNewGame>
@@ -384,6 +717,8 @@
         <MenuItem>
             <Name>SHIPYARDS_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -394,7 +729,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/022_LEVELEIGHT.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/023_LEVELEIGHT.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/024_LEVELEIGHT.PCX</DisabledImage>
-            <Position x="308" y="215" />
+            <Position x="308" y="213" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>true</IsNewGame>
@@ -405,6 +740,8 @@
         <MenuItem>
             <Name>PIRATES_COVE_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">W</Hotkey>
+            <Hotkey>P</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -415,7 +752,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/025_LEVELNINE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/026_LEVELNINE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/027_LEVELNINE.PCX</DisabledImage>
-            <Position x="308" y="243" />
+            <Position x="308" y="241" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>true</IsNewGame>
@@ -426,6 +763,8 @@
         <MenuItem>
             <Name>CLIFFS_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">K</Hotkey>
+            <Hotkey>C</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -436,7 +775,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/028_LEVELTEN.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/029_LEVELTEN.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/030_LEVELTEN.PCX</DisabledImage>
-            <Position x="308" y="271" />
+            <Position x="308" y="269" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>true</IsNewGame>
@@ -447,6 +786,7 @@
         <MenuItem>
             <Name>CAVERNS_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey>V</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -457,7 +797,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/031_LEVELELEVEN.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/032_LEVELELEVEN.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/033_LEVELELEVEN.PCX</DisabledImage>
-            <Position x="308" y="299" />
+            <Position x="308" y="297" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>true</IsNewGame>
@@ -468,6 +808,8 @@
         <MenuItem>
             <Name>UNDERSEA_CAVES_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">G</Hotkey>
+            <Hotkey>U</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -478,7 +820,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/034_LEVELTWELVE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/035_LEVELTWELVE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/036_LEVELTWELVE.PCX</DisabledImage>
-            <Position x="308" y="327" />
+            <Position x="308" y="325" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>true</IsNewGame>
@@ -489,6 +831,8 @@
         <MenuItem>
             <Name>TIGER_ISLAND_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">T</Hotkey>
+            <Hotkey>I</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -499,7 +843,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/037_LEVELTHIRTEEN.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/038_LEVELTHIRTEEN.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/039_LEVELTHIRTEEN.PCX</DisabledImage>
-            <Position x="308" y="355" />
+            <Position x="308" y="353" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>true</IsNewGame>
@@ -510,6 +854,8 @@
         <MenuItem>
             <Name>TEMPLE_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>T</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -520,7 +866,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/040_LEVELFOURTEEN.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/041_LEVELFOURTEEN.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/042_LEVELFOURTEEN.PCX</DisabledImage>
-            <Position x="308" y="383" />
+            <Position x="308" y="381" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>true</IsNewGame>
@@ -531,10 +877,12 @@
         <MenuItem>
             <Name>BACK_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/043_BACK.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/044_BACK.PCX</ActiveImage>
-            <Position x="278" y="420" />
+            <Position x="278" y="416" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer</PageName>
@@ -542,7 +890,7 @@
         </MenuItem>
     </MenuPage>
 
-    <!-- HELP PAGE -->
+    <!-- PAGINA AIUTO -->
     <MenuPage>
         <PageName>MenuPage_Help</PageName>
         <BackgroundImage>/STATES/HELP/SCREENS/HELP.PCX</BackgroundImage>
@@ -553,28 +901,30 @@
                 <PageName>MenuPage_Main</PageName>
             </GeneratedEvent>
         </KeyboardEvent>
-        <MenuItem>
-            <Name>TOUCHSCREEN_BUTTON</Name>
-            <Type>Button</Type>
-            <State>Active</State>
-            <InactiveImage>/CONTROLS/touchscreen_title.png</InactiveImage>
-            <ActiveImage>/CONTROLS/touchscreen_title.png</ActiveImage>
-            <Position x="325" y="452" />
+        <KeyboardEvent>
+            <KeyType>Space</KeyType>
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
-                <PageName>MenuPage_Help_TouchScreen</PageName>
+                <PageName>MenuPage_Main</PageName>
             </GeneratedEvent>
-        </MenuItem>
+        </KeyboardEvent>
+        <KeyboardEvent>
+            <KeyType>Enter</KeyType>
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Main</PageName>
+            </GeneratedEvent>
+        </KeyboardEvent>
     </MenuPage>
 
-    <!-- HELP TOUCHSCREEN PAGE -->
+    <!-- PAGINA COMANDI A TOCCO -->
     <MenuPage>
         <PageName>MenuPage_Help_TouchScreen</PageName>
         <KeyboardEvent>
             <KeyType>Escape</KeyType>
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
-                <PageName>MenuPage_Main</PageName>
+                <PageName>MenuPage_Options_Controls</PageName>
             </GeneratedEvent>
         </KeyboardEvent>
         <MenuItem>
@@ -587,18 +937,19 @@
         <MenuItem>
             <Name>BACK_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/SAVE/001_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/SAVE/002_PREVIOUSMENU.PCX</ActiveImage>
             <Position x="266" y="420" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
-                <PageName>MenuPage_Main</PageName>
+                <PageName>MenuPage_Options_Controls</PageName>
             </GeneratedEvent>
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME PAGE -->
+    <!-- PAGINA CARICA PARTITA -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
         <Columns>2</Columns>
@@ -620,6 +971,8 @@
         <MenuItem>
             <Name>LA_ROCA_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">R</Hotkey>
+            <Hotkey>R</Hotkey>
             <State>Active</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -630,7 +983,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/001_LEVELONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/002_LEVELONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/003_LEVELONE.PCX</DisabledImage>
-            <Position x="38" y="215" />
+            <Position x="37" y="213" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame_Level1</PageName>
@@ -639,6 +992,8 @@
         <MenuItem>
             <Name>BATTLEMENTS_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">B</Hotkey>
+            <Hotkey>A</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -649,7 +1004,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/004_LEVELTWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/005_LEVELTWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/006_LEVELTWO.PCX</DisabledImage>
-            <Position x="38" y="243" />
+            <Position x="37" y="241" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame_Level2</PageName>
@@ -658,6 +1013,8 @@
         <MenuItem>
             <Name>FOOTPATH_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>F</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -668,7 +1025,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/007_LEVELTHREE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/008_LEVELTHREE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/009_LEVELTHREE.PCX</DisabledImage>
-            <Position x="38" y="271" />
+            <Position x="37" y="269" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame_Level3</PageName>
@@ -677,6 +1034,8 @@
         <MenuItem>
             <Name>DARK_WOODS_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">R</Hotkey>
+            <Hotkey>W</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -687,7 +1046,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/010_LEVELFOUR.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/011_LEVELFOUR.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/012_LEVELFOUR.PCX</DisabledImage>
-            <Position x="38" y="299" />
+            <Position x="37" y="297" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame_Level4</PageName>
@@ -696,6 +1055,8 @@
         <MenuItem>
             <Name>TOWNSHIP_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">M</Hotkey>
+            <Hotkey>O</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -706,7 +1067,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/013_LEVELFIVE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/014_LEVELFIVE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/015_LEVELFIVE.PCX</DisabledImage>
-            <Position x="38" y="327" />
+            <Position x="37" y="325" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame_Level5</PageName>
@@ -715,6 +1076,8 @@
         <MenuItem>
             <Name>PUERTO_LOBOS_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">L</Hotkey>
+            <Hotkey>L</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -725,7 +1088,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/016_LEVELSIX.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/017_LEVELSIX.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/018_LEVELSIX.PCX</DisabledImage>
-            <Position x="38" y="355" />
+            <Position x="37" y="353" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame_Level6</PageName>
@@ -734,6 +1097,8 @@
         <MenuItem>
             <Name>DOCKS_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">D</Hotkey>
+            <Hotkey>D</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -744,7 +1109,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/019_LEVELSEVEN.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/020_LEVELSEVEN.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/021_LEVELSEVEN.PCX</DisabledImage>
-            <Position x="38" y="383" />
+            <Position x="37" y="381" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame_Level7</PageName>
@@ -753,6 +1118,8 @@
         <MenuItem>
             <Name>SHIPYARDS_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -763,7 +1130,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/022_LEVELEIGHT.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/023_LEVELEIGHT.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/024_LEVELEIGHT.PCX</DisabledImage>
-            <Position x="308" y="215" />
+            <Position x="308" y="213" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame_Level8</PageName>
@@ -772,6 +1139,8 @@
         <MenuItem>
             <Name>PIRATES_COVE_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">W</Hotkey>
+            <Hotkey>P</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -782,7 +1151,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/025_LEVELNINE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/026_LEVELNINE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/027_LEVELNINE.PCX</DisabledImage>
-            <Position x="308" y="243" />
+            <Position x="308" y="241" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame_Level9</PageName>
@@ -791,6 +1160,8 @@
         <MenuItem>
             <Name>CLIFFS_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">K</Hotkey>
+            <Hotkey>C</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -801,7 +1172,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/028_LEVELTEN.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/029_LEVELTEN.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/030_LEVELTEN.PCX</DisabledImage>
-            <Position x="308" y="271" />
+            <Position x="308" y="269" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame_Level10</PageName>
@@ -810,6 +1181,7 @@
         <MenuItem>
             <Name>CAVERNS_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey>V</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -820,7 +1192,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/031_LEVELELEVEN.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/032_LEVELELEVEN.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/033_LEVELELEVEN.PCX</DisabledImage>
-            <Position x="308" y="299" />
+            <Position x="308" y="297" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame_Level11</PageName>
@@ -829,6 +1201,8 @@
         <MenuItem>
             <Name>UNDERSEA_CAVES_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">G</Hotkey>
+            <Hotkey>U</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -839,7 +1213,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/034_LEVELTWELVE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/035_LEVELTWELVE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/036_LEVELTWELVE.PCX</DisabledImage>
-            <Position x="308" y="327" />
+            <Position x="308" y="325" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame_Level12</PageName>
@@ -848,6 +1222,8 @@
         <MenuItem>
             <Name>TIGER_ISLAND_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">T</Hotkey>
+            <Hotkey>I</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -858,7 +1234,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/037_LEVELTHIRTEEN.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/038_LEVELTHIRTEEN.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/039_LEVELTHIRTEEN.PCX</DisabledImage>
-            <Position x="308" y="355" />
+            <Position x="308" y="353" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame_Level13</PageName>
@@ -867,6 +1243,8 @@
         <MenuItem>
             <Name>TEMPLE_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>T</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -877,7 +1255,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/040_LEVELFOURTEEN.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/041_LEVELFOURTEEN.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/042_LEVELFOURTEEN.PCX</DisabledImage>
-            <Position x="308" y="383" />
+            <Position x="308" y="381" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame_Level14</PageName>
@@ -886,10 +1264,12 @@
         <MenuItem>
             <Name>BACK_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/043_BACK.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LEVELS/044_BACK.PCX</ActiveImage>
-            <Position x="278" y="420" />
+            <Position x="278" y="416" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer</PageName>
@@ -897,7 +1277,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME LEVEL 1 PAGE -->
+    <!-- PAGINA CARICA LIVELLO 1 -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame_Level1</PageName>
         <KeyboardEvent>
@@ -917,13 +1297,15 @@
         <MenuItem>
             <Name>LA_ROCA_START_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/001_START.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/002_START.PCX</ActiveImage>
-            <Position x="256" y="215" />
+            <Position x="256" y="220" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
-                <IsNewGame>true</IsNewGame>
+                <IsNewGame>false</IsNewGame>
                 <LevelNumber>1</LevelNumber>
                 <CheckpointNumber>0</CheckpointNumber>
             </GeneratedEvent>
@@ -931,6 +1313,8 @@
         <MenuItem>
             <Name>LA_ROCA_LOAD_CHECKPOINT_1_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">1</Hotkey>
+            <Hotkey>1</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -941,7 +1325,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/003_SAVEONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/004_SAVEONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/005_SAVEONE.PCX</DisabledImage>
-            <Position x="194" y="252" />
+            <Position x="194" y="256" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -952,6 +1336,8 @@
         <MenuItem>
             <Name>LA_ROCA_LOAD_CHECKPOINT_2_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">2</Hotkey>
+            <Hotkey>2</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -962,7 +1348,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/006_SAVETWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/007_SAVETWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/008_SAVETWO.PCX</DisabledImage>
-            <Position x="194" y="289" />
+            <Position x="194" y="293" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -972,11 +1358,13 @@
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/009_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/010_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="326" />
+            <Position x="266" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -984,7 +1372,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME LEVEL 2 PAGE -->
+    <!-- PAGINA CARICA LIVELLO 2 -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame_Level2</PageName>
         <KeyboardEvent>
@@ -1004,13 +1392,15 @@
         <MenuItem>
             <Name>LEVEL_2_START_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/001_START.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/002_START.PCX</ActiveImage>
-            <Position x="256" y="215" />
+            <Position x="256" y="220" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
-                <IsNewGame>true</IsNewGame>
+                <IsNewGame>false</IsNewGame>
                 <LevelNumber>2</LevelNumber>
                 <CheckpointNumber>0</CheckpointNumber>
             </GeneratedEvent>
@@ -1018,6 +1408,8 @@
         <MenuItem>
             <Name>LEVEL_2_LOAD_CHECKPOINT_1_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">1</Hotkey>
+            <Hotkey>1</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1028,7 +1420,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/003_SAVEONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/004_SAVEONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/005_SAVEONE.PCX</DisabledImage>
-            <Position x="194" y="252" />
+            <Position x="194" y="256" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1039,6 +1431,8 @@
         <MenuItem>
             <Name>LEVEL_2_LOAD_CHECKPOINT_2_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">2</Hotkey>
+            <Hotkey>2</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1049,7 +1443,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/006_SAVETWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/007_SAVETWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/008_SAVETWO.PCX</DisabledImage>
-            <Position x="194" y="289" />
+            <Position x="194" y="293" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1059,11 +1453,13 @@
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/009_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/010_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="326" />
+            <Position x="266" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -1071,7 +1467,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME LEVEL 3 PAGE -->
+    <!-- PAGINA CARICA LIVELLO 3 -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame_Level3</PageName>
         <KeyboardEvent>
@@ -1091,13 +1487,15 @@
         <MenuItem>
             <Name>LEVEL_3_START_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/001_START.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/002_START.PCX</ActiveImage>
-            <Position x="256" y="215" />
+            <Position x="256" y="220" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
-                <IsNewGame>true</IsNewGame>
+                <IsNewGame>false</IsNewGame>
                 <LevelNumber>3</LevelNumber>
                 <CheckpointNumber>0</CheckpointNumber>
             </GeneratedEvent>
@@ -1105,6 +1503,8 @@
         <MenuItem>
             <Name>LEVEL_3_LOAD_CHECKPOINT_1_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">1</Hotkey>
+            <Hotkey>1</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1115,7 +1515,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/003_SAVEONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/004_SAVEONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/005_SAVEONE.PCX</DisabledImage>
-            <Position x="194" y="252" />
+            <Position x="194" y="256" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1126,6 +1526,8 @@
         <MenuItem>
             <Name>LEVEL_3_LOAD_CHECKPOINT_2_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">2</Hotkey>
+            <Hotkey>2</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1136,7 +1538,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/006_SAVETWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/007_SAVETWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/008_SAVETWO.PCX</DisabledImage>
-            <Position x="194" y="289" />
+            <Position x="194" y="293" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1146,11 +1548,13 @@
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/009_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/010_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="326" />
+            <Position x="266" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -1158,7 +1562,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME LEVEL 4 PAGE -->
+    <!-- PAGINA CARICA LIVELLO 4 -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame_Level4</PageName>
         <KeyboardEvent>
@@ -1178,13 +1582,15 @@
         <MenuItem>
             <Name>LEVEL_4_START_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/001_START.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/002_START.PCX</ActiveImage>
-            <Position x="256" y="215" />
+            <Position x="256" y="220" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
-                <IsNewGame>true</IsNewGame>
+                <IsNewGame>false</IsNewGame>
                 <LevelNumber>4</LevelNumber>
                 <CheckpointNumber>0</CheckpointNumber>
             </GeneratedEvent>
@@ -1192,6 +1598,8 @@
         <MenuItem>
             <Name>LEVEL_4_LOAD_CHECKPOINT_1_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">1</Hotkey>
+            <Hotkey>1</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1202,7 +1610,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/003_SAVEONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/004_SAVEONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/005_SAVEONE.PCX</DisabledImage>
-            <Position x="194" y="252" />
+            <Position x="194" y="256" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1213,6 +1621,8 @@
         <MenuItem>
             <Name>LEVEL_4_LOAD_CHECKPOINT_2_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">2</Hotkey>
+            <Hotkey>2</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1223,7 +1633,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/006_SAVETWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/007_SAVETWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/008_SAVETWO.PCX</DisabledImage>
-            <Position x="194" y="289" />
+            <Position x="194" y="293" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1233,11 +1643,13 @@
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/009_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/010_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="326" />
+            <Position x="266" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -1245,7 +1657,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME LEVEL 5 PAGE -->
+    <!-- PAGINA CARICA LIVELLO 5 -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame_Level5</PageName>
         <KeyboardEvent>
@@ -1265,13 +1677,15 @@
         <MenuItem>
             <Name>LEVEL_5_START_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/001_START.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/002_START.PCX</ActiveImage>
-            <Position x="256" y="215" />
+            <Position x="256" y="220" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
-                <IsNewGame>true</IsNewGame>
+                <IsNewGame>false</IsNewGame>
                 <LevelNumber>5</LevelNumber>
                 <CheckpointNumber>0</CheckpointNumber>
             </GeneratedEvent>
@@ -1279,6 +1693,8 @@
         <MenuItem>
             <Name>LEVEL_5_LOAD_CHECKPOINT_1_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">1</Hotkey>
+            <Hotkey>1</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1289,7 +1705,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/003_SAVEONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/004_SAVEONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/005_SAVEONE.PCX</DisabledImage>
-            <Position x="194" y="252" />
+            <Position x="194" y="256" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1300,6 +1716,8 @@
         <MenuItem>
             <Name>LEVEL_5_LOAD_CHECKPOINT_2_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">2</Hotkey>
+            <Hotkey>2</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1310,7 +1728,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/006_SAVETWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/007_SAVETWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/008_SAVETWO.PCX</DisabledImage>
-            <Position x="194" y="289" />
+            <Position x="194" y="293" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1320,11 +1738,13 @@
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/009_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/010_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="326" />
+            <Position x="266" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -1332,7 +1752,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME LEVEL 6 PAGE -->
+    <!-- PAGINA CARICA LIVELLO 6 -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame_Level6</PageName>
         <KeyboardEvent>
@@ -1352,13 +1772,15 @@
         <MenuItem>
             <Name>LEVEL_6_START_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/001_START.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/002_START.PCX</ActiveImage>
-            <Position x="256" y="215" />
+            <Position x="256" y="220" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
-                <IsNewGame>true</IsNewGame>
+                <IsNewGame>false</IsNewGame>
                 <LevelNumber>6</LevelNumber>
                 <CheckpointNumber>0</CheckpointNumber>
             </GeneratedEvent>
@@ -1366,6 +1788,8 @@
         <MenuItem>
             <Name>LEVEL_6_LOAD_CHECKPOINT_1_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">1</Hotkey>
+            <Hotkey>1</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1376,7 +1800,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/003_SAVEONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/004_SAVEONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/005_SAVEONE.PCX</DisabledImage>
-            <Position x="194" y="252" />
+            <Position x="194" y="256" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1387,6 +1811,8 @@
         <MenuItem>
             <Name>LEVEL_6_LOAD_CHECKPOINT_2_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">2</Hotkey>
+            <Hotkey>2</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1397,7 +1823,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/006_SAVETWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/007_SAVETWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/008_SAVETWO.PCX</DisabledImage>
-            <Position x="194" y="289" />
+            <Position x="194" y="293" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1407,11 +1833,13 @@
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/009_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/010_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="326" />
+            <Position x="266" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -1419,7 +1847,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME LEVEL 7 PAGE -->
+    <!-- PAGINA CARICA LIVELLO 7 -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame_Level7</PageName>
         <KeyboardEvent>
@@ -1439,13 +1867,15 @@
         <MenuItem>
             <Name>LEVEL_7_START_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/001_START.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/002_START.PCX</ActiveImage>
-            <Position x="256" y="215" />
+            <Position x="256" y="220" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
-                <IsNewGame>true</IsNewGame>
+                <IsNewGame>false</IsNewGame>
                 <LevelNumber>7</LevelNumber>
                 <CheckpointNumber>0</CheckpointNumber>
             </GeneratedEvent>
@@ -1453,6 +1883,8 @@
         <MenuItem>
             <Name>LEVEL_7_LOAD_CHECKPOINT_1_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">1</Hotkey>
+            <Hotkey>1</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1463,7 +1895,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/003_SAVEONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/004_SAVEONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/005_SAVEONE.PCX</DisabledImage>
-            <Position x="194" y="252" />
+            <Position x="194" y="256" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1474,6 +1906,8 @@
         <MenuItem>
             <Name>LEVEL_7_LOAD_CHECKPOINT_2_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">2</Hotkey>
+            <Hotkey>2</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1484,7 +1918,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/006_SAVETWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/007_SAVETWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/008_SAVETWO.PCX</DisabledImage>
-            <Position x="194" y="289" />
+            <Position x="194" y="293" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1494,11 +1928,13 @@
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/009_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/010_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="326" />
+            <Position x="266" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -1506,7 +1942,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME LEVEL 8 PAGE -->
+    <!-- PAGINA CARICA LIVELLO 8 -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame_Level8</PageName>
         <KeyboardEvent>
@@ -1526,13 +1962,15 @@
         <MenuItem>
             <Name>LEVEL_8_START_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/001_START.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/002_START.PCX</ActiveImage>
-            <Position x="256" y="215" />
+            <Position x="256" y="220" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
-                <IsNewGame>true</IsNewGame>
+                <IsNewGame>false</IsNewGame>
                 <LevelNumber>8</LevelNumber>
                 <CheckpointNumber>0</CheckpointNumber>
             </GeneratedEvent>
@@ -1540,6 +1978,8 @@
         <MenuItem>
             <Name>LEVEL_8_LOAD_CHECKPOINT_1_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">1</Hotkey>
+            <Hotkey>1</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1550,7 +1990,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/003_SAVEONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/004_SAVEONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/005_SAVEONE.PCX</DisabledImage>
-            <Position x="194" y="252" />
+            <Position x="194" y="256" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1561,6 +2001,8 @@
         <MenuItem>
             <Name>LEVEL_8_LOAD_CHECKPOINT_2_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">2</Hotkey>
+            <Hotkey>2</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1571,7 +2013,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/006_SAVETWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/007_SAVETWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/008_SAVETWO.PCX</DisabledImage>
-            <Position x="194" y="289" />
+            <Position x="194" y="293" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1581,11 +2023,13 @@
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/009_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/010_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="326" />
+            <Position x="266" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -1593,7 +2037,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME LEVEL 9 PAGE -->
+    <!-- PAGINA CARICA LIVELLO 9 -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame_Level9</PageName>
         <KeyboardEvent>
@@ -1613,13 +2057,15 @@
         <MenuItem>
             <Name>LEVEL_9_START_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/001_START.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/002_START.PCX</ActiveImage>
-            <Position x="256" y="215" />
+            <Position x="256" y="220" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
-                <IsNewGame>true</IsNewGame>
+                <IsNewGame>false</IsNewGame>
                 <LevelNumber>9</LevelNumber>
                 <CheckpointNumber>0</CheckpointNumber>
             </GeneratedEvent>
@@ -1627,6 +2073,8 @@
         <MenuItem>
             <Name>LEVEL_9_LOAD_CHECKPOINT_1_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">1</Hotkey>
+            <Hotkey>1</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1637,7 +2085,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/003_SAVEONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/004_SAVEONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/005_SAVEONE.PCX</DisabledImage>
-            <Position x="194" y="252" />
+            <Position x="194" y="256" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1648,6 +2096,8 @@
         <MenuItem>
             <Name>LEVEL_9_LOAD_CHECKPOINT_2_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">2</Hotkey>
+            <Hotkey>2</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1658,7 +2108,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/006_SAVETWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/007_SAVETWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/008_SAVETWO.PCX</DisabledImage>
-            <Position x="194" y="289" />
+            <Position x="194" y="293" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1668,11 +2118,13 @@
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/009_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/010_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="326" />
+            <Position x="266" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -1680,7 +2132,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME LEVEL 10 PAGE -->
+    <!-- PAGINA CARICA LIVELLO 10 -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame_Level10</PageName>
         <KeyboardEvent>
@@ -1700,13 +2152,15 @@
         <MenuItem>
             <Name>LEVEL_10_START_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/001_START.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/002_START.PCX</ActiveImage>
-            <Position x="256" y="215" />
+            <Position x="256" y="220" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
-                <IsNewGame>true</IsNewGame>
+                <IsNewGame>false</IsNewGame>
                 <LevelNumber>10</LevelNumber>
                 <CheckpointNumber>0</CheckpointNumber>
             </GeneratedEvent>
@@ -1714,6 +2168,8 @@
         <MenuItem>
             <Name>LEVEL_10_LOAD_CHECKPOINT_1_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">1</Hotkey>
+            <Hotkey>1</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1724,7 +2180,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/003_SAVEONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/004_SAVEONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/005_SAVEONE.PCX</DisabledImage>
-            <Position x="194" y="252" />
+            <Position x="194" y="256" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1735,6 +2191,8 @@
         <MenuItem>
             <Name>LEVEL_10_LOAD_CHECKPOINT_2_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">2</Hotkey>
+            <Hotkey>2</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1745,7 +2203,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/006_SAVETWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/007_SAVETWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/008_SAVETWO.PCX</DisabledImage>
-            <Position x="194" y="289" />
+            <Position x="194" y="293" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1755,11 +2213,13 @@
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/009_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/010_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="326" />
+            <Position x="266" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -1767,7 +2227,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME LEVEL 11 PAGE -->
+    <!-- PAGINA CARICA LIVELLO 11 -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame_Level11</PageName>
         <KeyboardEvent>
@@ -1787,13 +2247,15 @@
         <MenuItem>
             <Name>LEVEL_11_START_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/001_START.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/002_START.PCX</ActiveImage>
-            <Position x="256" y="215" />
+            <Position x="256" y="220" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
-                <IsNewGame>true</IsNewGame>
+                <IsNewGame>false</IsNewGame>
                 <LevelNumber>11</LevelNumber>
                 <CheckpointNumber>0</CheckpointNumber>
             </GeneratedEvent>
@@ -1801,6 +2263,8 @@
         <MenuItem>
             <Name>LEVEL_11_LOAD_CHECKPOINT_1_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">1</Hotkey>
+            <Hotkey>1</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1811,7 +2275,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/003_SAVEONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/004_SAVEONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/005_SAVEONE.PCX</DisabledImage>
-            <Position x="194" y="252" />
+            <Position x="194" y="256" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1822,6 +2286,8 @@
         <MenuItem>
             <Name>LEVEL_11_LOAD_CHECKPOINT_2_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">2</Hotkey>
+            <Hotkey>2</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1832,7 +2298,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/006_SAVETWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/007_SAVETWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/008_SAVETWO.PCX</DisabledImage>
-            <Position x="194" y="289" />
+            <Position x="194" y="293" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1842,11 +2308,13 @@
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/009_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/010_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="326" />
+            <Position x="266" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -1854,7 +2322,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME LEVEL 12 PAGE -->
+    <!-- PAGINA CARICA LIVELLO 12 -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame_Level12</PageName>
         <KeyboardEvent>
@@ -1874,13 +2342,15 @@
         <MenuItem>
             <Name>LEVEL_12_START_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/001_START.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/002_START.PCX</ActiveImage>
-            <Position x="256" y="215" />
+            <Position x="256" y="220" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
-                <IsNewGame>true</IsNewGame>
+                <IsNewGame>false</IsNewGame>
                 <LevelNumber>12</LevelNumber>
                 <CheckpointNumber>0</CheckpointNumber>
             </GeneratedEvent>
@@ -1888,6 +2358,8 @@
         <MenuItem>
             <Name>LEVEL_12_LOAD_CHECKPOINT_1_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">1</Hotkey>
+            <Hotkey>1</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1898,7 +2370,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/003_SAVEONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/004_SAVEONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/005_SAVEONE.PCX</DisabledImage>
-            <Position x="194" y="252" />
+            <Position x="194" y="256" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1909,6 +2381,8 @@
         <MenuItem>
             <Name>LEVEL_12_LOAD_CHECKPOINT_2_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">2</Hotkey>
+            <Hotkey>2</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1919,7 +2393,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/006_SAVETWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/007_SAVETWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/008_SAVETWO.PCX</DisabledImage>
-            <Position x="194" y="289" />
+            <Position x="194" y="293" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1929,11 +2403,13 @@
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/009_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/010_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="326" />
+            <Position x="266" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -1941,7 +2417,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME LEVEL 13 PAGE -->
+    <!-- PAGINA CARICA LIVELLO 13 -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame_Level13</PageName>
         <KeyboardEvent>
@@ -1961,13 +2437,15 @@
         <MenuItem>
             <Name>LEVEL_13_START_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/001_START.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/002_START.PCX</ActiveImage>
-            <Position x="256" y="215" />
+            <Position x="256" y="220" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
-                <IsNewGame>true</IsNewGame>
+                <IsNewGame>false</IsNewGame>
                 <LevelNumber>13</LevelNumber>
                 <CheckpointNumber>0</CheckpointNumber>
             </GeneratedEvent>
@@ -1975,6 +2453,8 @@
         <MenuItem>
             <Name>LEVEL_13_LOAD_CHECKPOINT_1_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">1</Hotkey>
+            <Hotkey>1</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -1985,7 +2465,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/003_SAVEONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/004_SAVEONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/005_SAVEONE.PCX</DisabledImage>
-            <Position x="194" y="252" />
+            <Position x="194" y="256" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -1996,6 +2476,8 @@
         <MenuItem>
             <Name>LEVEL_13_LOAD_CHECKPOINT_2_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">2</Hotkey>
+            <Hotkey>2</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -2006,7 +2488,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/006_SAVETWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/007_SAVETWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/008_SAVETWO.PCX</DisabledImage>
-            <Position x="194" y="289" />
+            <Position x="194" y="293" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -2016,11 +2498,13 @@
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/009_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/010_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="326" />
+            <Position x="266" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -2028,7 +2512,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- LOAD GAME LEVEL 14 PAGE -->
+    <!-- PAGINA CARICA LIVELLO 14 -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_LoadGame_Level14</PageName>
         <KeyboardEvent>
@@ -2048,13 +2532,15 @@
         <MenuItem>
             <Name>LEVEL_14_START_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/001_START.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/002_START.PCX</ActiveImage>
-            <Position x="256" y="215" />
+            <Position x="256" y="220" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
-                <IsNewGame>true</IsNewGame>
+                <IsNewGame>false</IsNewGame>
                 <LevelNumber>14</LevelNumber>
                 <CheckpointNumber>0</CheckpointNumber>
             </GeneratedEvent>
@@ -2062,6 +2548,8 @@
         <MenuItem>
             <Name>LEVEL_14_LOAD_CHECKPOINT_1_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">1</Hotkey>
+            <Hotkey>1</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -2072,7 +2560,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/003_SAVEONE.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/004_SAVEONE.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/005_SAVEONE.PCX</DisabledImage>
-            <Position x="194" y="252" />
+            <Position x="194" y="256" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -2083,6 +2571,8 @@
         <MenuItem>
             <Name>LEVEL_14_LOAD_CHECKPOINT_2_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">2</Hotkey>
+            <Hotkey>2</Hotkey>
             <State>Disabled</State>
             <StateCondition>
                 <ConditionForState>Inactive</ConditionForState>
@@ -2093,7 +2583,7 @@
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/006_SAVETWO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/007_SAVETWO.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/008_SAVETWO.PCX</DisabledImage>
-            <Position x="194" y="289" />
+            <Position x="194" y="293" />
             <GeneratedEvent>
                 <Type>LoadGame</Type>
                 <IsNewGame>false</IsNewGame>
@@ -2103,11 +2593,13 @@
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/009_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/LOAD/CHECKPOINTS/010_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="326" />
+            <Position x="266" y="331" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer_LoadGame</PageName>
@@ -2115,7 +2607,7 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- SAVE GAME PAGE -->
+    <!-- PAGINA SALVA PARTITA -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer_SaveGame</PageName>
         <KeyboardEvent>
@@ -2130,15 +2622,17 @@
             <Type>Text</Type>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/SAVE/003_EXPLANATION.PCX</InactiveImage>
-            <Position x="44" y="161" />
+            <Position x="44" y="167" />
         </MenuItem>
         <MenuItem>
             <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/SAVE/001_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/SAVE/002_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="320" />
+            <Position x="266" y="319" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_SinglePlayer</PageName>
@@ -2146,9 +2640,10 @@
         </MenuItem>
     </MenuPage>
     
-    <!-- CREDITS PAGE -->
+    <!-- PAGINA CREDITI -->
     <MenuPage>
         <PageName>MenuPage_Credits</PageName>
+        <BackgroundImage>/STATES/CREDITS/SCREENS/CREDITS.PCX</BackgroundImage>
         <KeyboardEvent>
             <KeyType>Escape</KeyType>
             <GeneratedEvent>
@@ -2156,35 +2651,23 @@
                 <PageName>MenuPage_Main</PageName>
             </GeneratedEvent>
         </KeyboardEvent>
-        <MenuItem>
-            <Name>CREDITS_IMAGE_PETR</Name>
-            <Type>Text</Type>
-            <State>Disabled</State>
-            <DisabledImage>/CREDITS/credits_ja.png</DisabledImage>
-            <Position x="44" y="150" />
-        </MenuItem>
-        <MenuItem>
-            <Name>CREDITS_IMAGE_PETR</Name>
-            <Type>Text</Type>
-            <State>Disabled</State>
-            <DisabledImage>/CREDITS/credits_pavel.png</DisabledImage>
-            <Position x="340" y="150" />
-        </MenuItem>
-        <MenuItem>
-            <Name>BACK_BUTTON</Name>
-            <Type>Button</Type> 
-            <State>Active</State>
-            <InactiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/SAVE/001_PREVIOUSMENU.PCX</InactiveImage>
-            <ActiveImage>/STATES/MENU/IMAGES/MAIN/SINGLEPLAYER/SAVE/002_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="420" />
+        <KeyboardEvent>
+            <KeyType>Space</KeyType>
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_Main</PageName>
             </GeneratedEvent>
-        </MenuItem>
+        </KeyboardEvent>
+        <KeyboardEvent>
+            <KeyType>Enter</KeyType>
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Main</PageName>
+            </GeneratedEvent>
+        </KeyboardEvent>
     </MenuPage>
 
-    <!-- QUIT GAME PAGE -->
+    <!-- PAGINA ESCI -->
     <MenuPage>
         <PageName>MenuPage_QuitGame</PageName>
         <KeyboardEvent>
@@ -2199,15 +2682,17 @@
             <Type>Text</Type>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/QUIT/005_AREYOUSURE.PCX</InactiveImage>
-            <Position x="164" y="190" />
+            <Position x="164" y="189" />
         </MenuItem>
         <MenuItem>
             <Name>YES_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">T</Hotkey>
+            <Hotkey>Y</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/QUIT/001_YES.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/QUIT/002_YES.PCX</ActiveImage>
-            <Position x="282" y="295" />
+            <Position x="282" y="294" />
             <GeneratedEvent>
                 <Type>QuitGame</Type>
             </GeneratedEvent>
@@ -2215,10 +2700,12 @@
         <MenuItem>
             <Name>NO_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">N</Hotkey>
+            <Hotkey>N</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/QUIT/003_NO.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/QUIT/004_NO.PCX</ActiveImage>
-            <Position x="292" y="335" />
+            <Position x="292" y="333" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_Main</PageName>
@@ -2226,7 +2713,7 @@
         </MenuItem>
     </MenuPage>
 
-    <!-- OPTIONS PAGE -->
+    <!-- PAGINA OPZIONI -->
     <MenuPage>
         <PageName>MenuPage_Options</PageName>
         <KeyboardEvent>
@@ -2247,71 +2734,138 @@
         <MenuItem>
             <Name>EDIT_PLAYERS_BUTTON</Name>
             <Type>Button</Type>
-            <State>Active</State>
+            <Hotkey lang="pl">E</Hotkey>
+            <Hotkey>E</Hotkey>
+            <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/001_EDITPLAYERS.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/002_EDITPLAYERS.PCX</ActiveImage>
-            <Position x="188" y="225" />
+            <DisabledImage>/MENU_OPTIONS/editplayers_disabled.png</DisabledImage>
+            <Position x="188" y="220" />
             <GeneratedEvent>
-                <Type>SwitchPage</Type>
-                <PageName>MenuPage_Options_EditPlayers</PageName>
-            </GeneratedEvent>
-        </MenuItem>
-        <MenuItem>
-            <Name>DIFFICULTY_BUTTON</Name>
-            <Type>Button</Type>
-            <State>Active</State>
-            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/003_DIFFICULTY.PCX</InactiveImage>
-            <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/004_DIFFICULTY.PCX</ActiveImage>
-            <Position x="210" y="260" />
-            <GeneratedEvent>
-                <Type>SwitchPage</Type>
-                <PageName>MenuPage_Options_Difficulty</PageName>
+                <Type>OpenDialog</Type><DialogName>EditPlayers</DialogName>
             </GeneratedEvent>
         </MenuItem>
         <MenuItem>
             <Name>CONTROLS_BUTTON</Name>
             <Type>Button</Type>
-            <State>Active</State>
+            <Hotkey lang="pl">S</Hotkey>
+            <Hotkey>C</Hotkey>
+            <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/005_CONTROLS.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/006_CONTROLS.PCX</ActiveImage>
-            <Position x="220" y="295" />
+            <DisabledImage>/MENU_OPTIONS/controls_disabled.png</DisabledImage>
+            <Position x="220" y="257" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_Options_Controls</PageName>
             </GeneratedEvent>
         </MenuItem>
         <MenuItem>
-            <Name>AUDIO_BUTTON</Name>
-            <Type>Button</Type>
-            <State>Active</State>
-            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/007_AUDIO.PCX</InactiveImage>
-            <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/008_AUDIO.PCX</ActiveImage>
-            <DisabledImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/009_AUDIO.PCX</DisabledImage>
-            <Position x="260" y="330" />
-            <GeneratedEvent>
-                <Type>SwitchPage</Type>
-                <PageName>MenuPage_Options_Audio</PageName>
-            </GeneratedEvent>
-        </MenuItem>
-        <MenuItem>
             <Name>DISPLAY_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">E</Hotkey>
+            <Hotkey>I</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/010_DISPLAY.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/011_DISPLAY.PCX</ActiveImage>
-            <Position x="240" y="365" />
+            <Position x="240" y="294" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_Options_Display</PageName>
             </GeneratedEvent>
         </MenuItem>
         <MenuItem>
+            <Name>AUDIO_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">D</Hotkey>
+            <Hotkey>A</Hotkey>
+            <State>Active</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/007_AUDIO.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/008_AUDIO.PCX</ActiveImage>
+            <DisabledImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/009_AUDIO.PCX</DisabledImage>
+            <Position x="260" y="331" />
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Options_Audio</PageName>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>LANGUAGE_BUTTON1</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <VisibilityCondition>
+                <Option>Language</Option>
+                <Value>1</Value>
+            </VisibilityCondition>
+            <InactiveImage>/CAPTIONS/LANGUAGE1.PCX</InactiveImage>
+            <ActiveImage>/CAPTIONS/LANGUAGE1_ACTIVE.PCX</ActiveImage>
+            <Position x="320" y="368" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>Language</Option>
+                <Delta>2</Delta>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>LANGUAGE_BUTTON2</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <VisibilityCondition>
+                <Option>Language</Option>
+                <Value>2</Value>
+            </VisibilityCondition>
+            <InactiveImage>/CAPTIONS/LANGUAGE2.PCX</InactiveImage>
+            <ActiveImage>/CAPTIONS/LANGUAGE2_ACTIVE.PCX</ActiveImage>
+            <Position x="320" y="368" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>Language</Option>
+                <Delta>3</Delta>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>LANGUAGE_BUTTON3</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <VisibilityCondition>
+                <Option>Language</Option>
+                <Value>3</Value>
+            </VisibilityCondition>
+            <InactiveImage>/CAPTIONS/LANGUAGE3.PCX</InactiveImage>
+            <ActiveImage>/CAPTIONS/LANGUAGE3_ACTIVE.PCX</ActiveImage>
+            <Position x="320" y="368" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>Language</Option>
+                <Delta>4</Delta>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>LANGUAGE_BUTTON4</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <VisibilityCondition>
+                <Option>Language</Option>
+                <Value>4</Value>
+            </VisibilityCondition>
+            <InactiveImage>/CAPTIONS/LANGUAGE4.PCX</InactiveImage>
+            <ActiveImage>/CAPTIONS/LANGUAGE4_ACTIVE.PCX</ActiveImage>
+            <Position x="320" y="368" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>Language</Option>
+                <Delta>1</Delta>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
             <Name>BACK_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/012_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/013_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="400" />
+            <Position x="266" y="405" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_Main</PageName>
@@ -2319,7 +2873,172 @@
         </MenuItem>
     </MenuPage>
 
-    <!-- AUDIO PAGE -->
+    <!-- PAGINA COMANDI -->
+    <MenuPage>
+        <PageName>MenuPage_Options_Controls</PageName>
+        <KeyboardEvent>
+            <KeyType>Escape</KeyType>
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Options</PageName>
+            </GeneratedEvent>
+        </KeyboardEvent>
+        <MenuItem>
+            <Name>CONTROLS_TITLE_TEXT</Name>
+            <Type>Text</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/005_CONTROLS.PCX</InactiveImage>
+            <Position x="220" y="148" />
+        </MenuItem>
+        <MenuItem>
+            <Name>KEY_MOVELEFT</Name>
+            <Type>KeyBinding</Type>
+            <Action>MoveLeft</Action>
+            <State>Inactive</State>
+            <Position x="100" y="180" />
+            <KeyColumnX>270</KeyColumnX>
+            <PadColumnX>430</PadColumnX>
+        </MenuItem>
+        <MenuItem>
+            <Name>KEY_MOVERIGHT</Name>
+            <Type>KeyBinding</Type>
+            <Action>MoveRight</Action>
+            <State>Inactive</State>
+            <Position x="100" y="195" />
+            <KeyColumnX>270</KeyColumnX>
+            <PadColumnX>430</PadColumnX>
+        </MenuItem>
+        <MenuItem>
+            <Name>KEY_UP</Name>
+            <Type>KeyBinding</Type>
+            <Action>Up</Action>
+            <State>Inactive</State>
+            <Position x="100" y="210" />
+            <KeyColumnX>270</KeyColumnX>
+            <PadColumnX>430</PadColumnX>
+        </MenuItem>
+        <MenuItem>
+            <Name>KEY_DOWN</Name>
+            <Type>KeyBinding</Type>
+            <Action>Down</Action>
+            <State>Inactive</State>
+            <Position x="100" y="225" />
+            <KeyColumnX>270</KeyColumnX>
+            <PadColumnX>430</PadColumnX>
+        </MenuItem>
+        <MenuItem>
+            <Name>KEY_JUMP</Name>
+            <Type>KeyBinding</Type>
+            <Action>Jump</Action>
+            <State>Inactive</State>
+            <Position x="100" y="240" />
+            <KeyColumnX>270</KeyColumnX>
+            <PadColumnX>430</PadColumnX>
+        </MenuItem>
+        <MenuItem>
+            <Name>KEY_ATTACK</Name>
+            <Type>KeyBinding</Type>
+            <Action>Attack</Action>
+            <State>Inactive</State>
+            <Position x="100" y="255" />
+            <KeyColumnX>270</KeyColumnX>
+            <PadColumnX>430</PadColumnX>
+        </MenuItem>
+        <MenuItem>
+            <Name>KEY_FIRE</Name>
+            <Type>KeyBinding</Type>
+            <Action>Fire</Action>
+            <State>Inactive</State>
+            <Position x="100" y="270" />
+            <KeyColumnX>270</KeyColumnX>
+            <PadColumnX>430</PadColumnX>
+        </MenuItem>
+        <MenuItem>
+            <Name>KEY_CHANGEAMMO</Name>
+            <Type>KeyBinding</Type>
+            <Action>ChangeAmmo</Action>
+            <State>Inactive</State>
+            <Position x="100" y="285" />
+            <KeyColumnX>270</KeyColumnX>
+            <PadColumnX>430</PadColumnX>
+        </MenuItem>
+        <MenuItem>
+            <Name>KEY_LIFT</Name>
+            <Type>KeyBinding</Type>
+            <Action>Lift</Action>
+            <State>Inactive</State>
+            <Position x="100" y="300" />
+            <KeyColumnX>270</KeyColumnX>
+            <PadColumnX>430</PadColumnX>
+        </MenuItem>
+        <MenuItem>
+            <Name>KEY_PISTOL</Name>
+            <Type>KeyBinding</Type>
+            <Action>Pistol</Action>
+            <State>Inactive</State>
+            <Position x="100" y="315" />
+            <KeyColumnX>270</KeyColumnX>
+            <PadColumnX>430</PadColumnX>
+        </MenuItem>
+        <MenuItem>
+            <Name>KEY_MAGIC</Name>
+            <Type>KeyBinding</Type>
+            <Action>Magic</Action>
+            <State>Inactive</State>
+            <Position x="100" y="330" />
+            <KeyColumnX>270</KeyColumnX>
+            <PadColumnX>430</PadColumnX>
+        </MenuItem>
+        <MenuItem>
+            <Name>KEY_DYNAMITE</Name>
+            <Type>KeyBinding</Type>
+            <Action>Dynamite</Action>
+            <State>Inactive</State>
+            <Position x="100" y="345" />
+            <KeyColumnX>270</KeyColumnX>
+            <PadColumnX>430</PadColumnX>
+        </MenuItem>
+        <MenuItem>
+            <Name>RESTORE_DEFAULTS_BUTTON</Name>
+            <Type>TextButton</Type>
+            <Text>Restore defaults</Text>
+            <Text lang="pl">Przywroc domyslne</Text>
+            <State>Inactive</State>
+            <Position x="0" y="364" />
+            <GeneratedEvent>
+                <Type>RestoreDefaultKeyBindings</Type>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>BACK_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/019_PREVIOUSMENU.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/020_PREVIOUSMENU.PCX</ActiveImage>
+            <Position x="241" y="385" />
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Options</PageName>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>TOUCHSCREEN_BUTTON</Name>
+            <Type>TextButton</Type>
+            <Text>Touch screen</Text>
+            <State>Inactive</State>
+            <VisibilityCondition>
+                <ConditionType>TouchControls</ConditionType>
+            </VisibilityCondition>
+            <Position x="0" y="420" />
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Help_TouchScreen</PageName>
+            </GeneratedEvent>
+        </MenuItem>
+    </MenuPage>
+
+    <!-- PAGINA AUDIO -->
     <MenuPage>
         <PageName>MenuPage_Options_Audio</PageName>
         <KeyboardEvent>
@@ -2335,19 +3054,21 @@
             <Type>Text</Type>
             <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/019_TITLE.PCX</InactiveImage>
-            <Position x="246" y="160" />
+            <Position x="246" y="161" />
         </MenuItem>
         
         <MenuItem>
             <Name>SOUND_ON_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">D</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <VisibilityCondition>
                 <ConditionType>SoundOn</ConditionType>
             </VisibilityCondition>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/001_SOUNDON.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/003_SOUNDON.PCX</ActiveImage>
-            <Position x="48" y="225" />
+            <Position x="48" y="220" />
             <GeneratedEvent>
                 <Type>ChangeSoundEnabled</Type>
                 <IsEnabled>false</IsEnabled>
@@ -2420,13 +3141,6 @@
                         <DeltaVolume>-10</DeltaVolume>
                         <IsMusic>false</IsMusic>
                     </Event>
-                    <Event>
-                        <Type>PlaySound</Type>
-                        <SoundName>/STATES/MENU/SOUNDS/CLICK.WAV</SoundName>
-                        <Volume>100</Volume>
-                        <IsMusic>false</IsMusic>
-                        <Loops>-0</Loops>
-                    </Event>
                 </KeyEvent>
                 <KeyEvent>
                     <Key>RightArrow</Key>
@@ -2435,26 +3149,21 @@
                         <DeltaVolume>10</DeltaVolume>
                         <IsMusic>false</IsMusic>
                     </Event>
-                    <Event>
-                        <Type>PlaySound</Type>
-                        <SoundName>/STATES/MENU/SOUNDS/CLICK.WAV</SoundName>
-                        <Volume>100</Volume>
-                        <IsMusic>false</IsMusic>
-                        <Loops>-0</Loops>
-                    </Event>
                 </KeyEvent>
             </KeyEvents>
         </MenuItem>
         <MenuItem>
             <Name>SOUND_OFF_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">D</Hotkey>
+            <Hotkey>S</Hotkey>
             <State>Active</State>
             <VisibilityCondition>
                 <ConditionType>SoundOff</ConditionType>
             </VisibilityCondition>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/002_SOUNDOFF.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/004_SOUNDOFF.PCX</ActiveImage>
-            <Position x="48" y="225" />
+            <Position x="48" y="220" />
             <GeneratedEvent>
                 <Type>ChangeSoundEnabled</Type>
                 <IsEnabled>true</IsEnabled>
@@ -2513,14 +3222,25 @@
         <MenuItem>
             <Name>VOICE_ON_BUTTON</Name>
             <Type>Button</Type>
-            <State>Active</State>
+            <Hotkey>V</Hotkey>
+            <Hotkey lang="pl">G</Hotkey>
+            <State>Inactive</State>
+            <StateCondition>
+                <ConditionForState>Disabled</ConditionForState>
+                <ConditionType>SoundOff</ConditionType>
+            </StateCondition>
             <VisibilityCondition>
-                <ConditionType>VoiceOn</ConditionType>
+                <Option>Voice</Option>
+                <Value>1</Value>
             </VisibilityCondition>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/005_VOICEON.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/007_VOICEON.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/032_VOICEON.PCX</DisabledImage>
-            <Position x="214" y="260" />
+            <Position x="214" y="257" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>Voice</Option>
+            </GeneratedEvent>
             <GeneratedEvent>
                 <Type>ModifyMenuItemVisibility</Type>
                 <MenuItemName>VOICE_ON_BUTTON</MenuItemName>
@@ -2545,14 +3265,25 @@
         <MenuItem>
             <Name>VOICE_OFF_BUTTON</Name>
             <Type>Button</Type>
-            <State>Active</State>
+            <Hotkey>V</Hotkey>
+            <Hotkey lang="pl">G</Hotkey>
+            <State>Inactive</State>
+            <StateCondition>
+                <ConditionForState>Disabled</ConditionForState>
+                <ConditionType>SoundOff</ConditionType>
+            </StateCondition>
             <VisibilityCondition>
-                <ConditionType>VoiceOff</ConditionType>
+                <Option>Voice</Option>
+                <Value>0</Value>
             </VisibilityCondition>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/006_VOICDOFF.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/008_VOICEOFF.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/033_VOICEOFF.PCX</DisabledImage>
-            <Position x="214" y="260" />
+            <Position x="214" y="257" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>Voice</Option>
+            </GeneratedEvent>
             <GeneratedEvent>
                 <Type>ModifyMenuItemVisibility</Type>
                 <MenuItemName>VOICE_OFF_BUTTON</MenuItemName>
@@ -2578,14 +3309,25 @@
         <MenuItem>
             <Name>AMBIENT_ON_BUTTON</Name>
             <Type>Button</Type>
-            <State>Active</State>
+            <Hotkey>A</Hotkey>
+            <Hotkey lang="pl">T</Hotkey>
+            <State>Inactive</State>
+            <StateCondition>
+                <ConditionForState>Disabled</ConditionForState>
+                <ConditionType>SoundOff</ConditionType>
+            </StateCondition>
             <VisibilityCondition>
-                <ConditionType>AmbientOn</ConditionType>
+                <Option>Ambient</Option>
+                <Value>1</Value>
             </VisibilityCondition>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/009_AMBIENTON.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/011_AMBIENTON.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/034_AMBIENTON.PCX</DisabledImage>
-            <Position x="188" y="295" />
+            <Position x="188" y="294" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>Ambient</Option>
+            </GeneratedEvent>
             <GeneratedEvent>
                 <Type>ModifyMenuItemVisibility</Type>
                 <MenuItemName>AMBIENT_ON_BUTTON</MenuItemName>
@@ -2610,14 +3352,25 @@
         <MenuItem>
             <Name>AMBIENT_OFF_BUTTON</Name>
             <Type>Button</Type>
-            <State>Active</State>
+            <Hotkey>A</Hotkey>
+            <Hotkey lang="pl">T</Hotkey>
+            <State>Inactive</State>
+            <StateCondition>
+                <ConditionForState>Disabled</ConditionForState>
+                <ConditionType>SoundOff</ConditionType>
+            </StateCondition>
             <VisibilityCondition>
-                <ConditionType>AmbientOff</ConditionType>
+                <Option>Ambient</Option>
+                <Value>0</Value>
             </VisibilityCondition>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/010_AMBIENTOFF.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/012_AMBIENTOFF.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/035_AMBIENTOFF.PCX</DisabledImage>
-            <Position x="188" y="295" />
+            <Position x="188" y="294" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>Ambient</Option>
+            </GeneratedEvent>
             <GeneratedEvent>
                 <Type>ModifyMenuItemVisibility</Type>
                 <MenuItemName>AMBIENT_OFF_BUTTON</MenuItemName>
@@ -2643,13 +3396,15 @@
         <MenuItem>
             <Name>MUSIC_ON_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">M</Hotkey>
+            <Hotkey>M</Hotkey>
             <State>Active</State>
             <VisibilityCondition>
                 <ConditionType>MusicOn</ConditionType>
             </VisibilityCondition>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/013_MUSICON.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/015_MUSICON.PCX</ActiveImage>
-            <Position x="52" y="330" />
+            <Position x="52" y="331" />
             <GeneratedEvent>
                 <Type>ChangeSoundEnabled</Type>
                 <IsEnabled>false</IsEnabled>
@@ -2701,13 +3456,6 @@
                         <DeltaVolume>-2</DeltaVolume>
                         <IsMusic>true</IsMusic>
                     </Event>
-                    <Event>
-                        <Type>PlaySound</Type>
-                        <SoundName>/STATES/MENU/MUSIC/CHORD.XMI</SoundName>
-                        <Volume>100</Volume>
-                        <IsMusic>true</IsMusic>
-                        <Loops>0</Loops>
-                    </Event>
                 </KeyEvent>
             <KeyEvent>
                 <Key>RightArrow</Key>
@@ -2716,26 +3464,21 @@
                         <DeltaVolume>2</DeltaVolume>
                         <IsMusic>true</IsMusic>
                     </Event>
-                    <Event>
-                        <Type>PlaySound</Type>
-                        <SoundName>/STATES/MENU/MUSIC/CHORD.XMI</SoundName>
-                        <Volume>100</Volume>
-                        <IsMusic>true</IsMusic>
-                        <Loops>0</Loops>
-                    </Event>
                 </KeyEvent>
             </KeyEvents>
         </MenuItem>
         <MenuItem>
             <Name>MUSIC_OFF_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">M</Hotkey>
+            <Hotkey>M</Hotkey>
             <State>Active</State>
             <VisibilityCondition>
                 <ConditionType>MusicOff</ConditionType>
             </VisibilityCondition>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/014_MUSICOFF.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/016_MUSICOFF.PCX</ActiveImage>
-            <Position x="52" y="330" />
+            <Position x="52" y="331" />
             <GeneratedEvent>
                 <Type>ChangeSoundEnabled</Type>
                 <IsEnabled>true</IsEnabled>
@@ -2769,7 +3512,7 @@
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/041_REDKNOB.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/042_REDKNOB.PCX</ActiveImage>
-            <Position x="367" y="227" />
+            <Position x="368" y="222" />
         </MenuItem>
         
         <MenuItem>
@@ -2778,20 +3521,394 @@
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/045_BLUEKNOB.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/046_BLUEKNOB.PCX</ActiveImage>
-            <Position x="363" y="332" />
+            <Position x="364" y="333" />
         </MenuItem>
 
         <MenuItem>
             <Name>BACK_BUTTON</Name>
             <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
             <State>Active</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/012_PREVIOUSMENU.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/013_PREVIOUSMENU.PCX</ActiveImage>
-            <Position x="266" y="365" />
+            <Position x="266" y="368" />
             <GeneratedEvent>
                 <Type>SwitchPage</Type>
                 <PageName>MenuPage_Options</PageName>
             </GeneratedEvent>
+        </MenuItem>
+    </MenuPage>
+
+    <!-- PAGINA DIFFICOLTA' -->
+    <MenuPage>
+        <PageName>MenuPage_Options_Difficulty</PageName>
+        <KeyboardEvent>
+            <KeyType>Escape</KeyType>
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Options</PageName>
+            </GeneratedEvent>
+        </KeyboardEvent>
+
+        <MenuItem>
+            <Name>DIFFICULTY_TITLE_TEXT</Name>
+            <Type>Text</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DIFFICULTY/003_TITLE.PCX</InactiveImage>
+            <Position x="60" y="180" />
+        </MenuItem>
+        <MenuItem>
+            <Name>BACK_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <State>Active</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DIFFICULTY/001_PREVIOUSMENU.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DIFFICULTY/002_PREVIOUSMENU.PCX</ActiveImage>
+            <Position x="241" y="320" />
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Options</PageName>
+            </GeneratedEvent>
+        </MenuItem>
+    </MenuPage>
+
+    <!-- PAGINA SCHERMO -->
+    <MenuPage>
+        <PageName>MenuPage_Options_Display</PageName>
+        <KeyboardEvent>
+            <KeyType>Escape</KeyType>
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Options</PageName>
+            </GeneratedEvent>
+        </KeyboardEvent>
+
+        <MenuItem>
+            <Name>DISPLAY_TITLE_TEXT</Name>
+            <Type>Text</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/021_TITLE.PCX</InactiveImage>
+            <Position x="243" y="161" />
+        </MenuItem>
+        <MenuItem>
+            <Name>DETAIL_ON_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey>D</Hotkey>
+            <State>Inactive</State>
+            <VisibilityCondition>
+                <Option>Detail</Option>
+                <Value>1</Value>
+            </VisibilityCondition>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/006_DETAIL.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/008_DETAIL.PCX</ActiveImage>
+            <Position x="194" y="220" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>Detail</Option>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemVisibility</Type>
+                <MenuItemName>DETAIL_ON_BUTTON</MenuItemName>
+                <IsVisible>false</IsVisible>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemState</Type>
+                <MenuItemName>DETAIL_ON_BUTTON</MenuItemName>
+                <State>Inactive</State>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemVisibility</Type>
+                <MenuItemName>DETAIL_OFF_BUTTON</MenuItemName>
+                <IsVisible>true</IsVisible>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemState</Type>
+                <MenuItemName>DETAIL_OFF_BUTTON</MenuItemName>
+                <State>Active</State>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>DETAIL_OFF_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey>D</Hotkey>
+            <State>Inactive</State>
+            <VisibilityCondition>
+                <Option>Detail</Option>
+                <Value>0</Value>
+            </VisibilityCondition>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/005_DETAIL.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/007_DETAIL.PCX</ActiveImage>
+            <Position x="202" y="220" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>Detail</Option>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemVisibility</Type>
+                <MenuItemName>DETAIL_OFF_BUTTON</MenuItemName>
+                <IsVisible>false</IsVisible>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemState</Type>
+                <MenuItemName>DETAIL_OFF_BUTTON</MenuItemName>
+                <State>Inactive</State>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemVisibility</Type>
+                <MenuItemName>DETAIL_ON_BUTTON</MenuItemName>
+                <IsVisible>true</IsVisible>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemState</Type>
+                <MenuItemName>DETAIL_ON_BUTTON</MenuItemName>
+                <State>Active</State>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>FRONTLAYER_ON_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey>F</Hotkey>
+            <State>Inactive</State>
+            <VisibilityCondition>
+                <Option>FrontLayer</Option>
+                <Value>1</Value>
+            </VisibilityCondition>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/009_FRONT.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/011_FRONT.PCX</ActiveImage>
+            <Position x="144" y="257" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>FrontLayer</Option>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemVisibility</Type>
+                <MenuItemName>FRONTLAYER_ON_BUTTON</MenuItemName>
+                <IsVisible>false</IsVisible>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemState</Type>
+                <MenuItemName>FRONTLAYER_ON_BUTTON</MenuItemName>
+                <State>Inactive</State>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemVisibility</Type>
+                <MenuItemName>FRONTLAYER_OFF_BUTTON</MenuItemName>
+                <IsVisible>true</IsVisible>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemState</Type>
+                <MenuItemName>FRONTLAYER_OFF_BUTTON</MenuItemName>
+                <State>Active</State>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>FRONTLAYER_OFF_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey>F</Hotkey>
+            <State>Inactive</State>
+            <VisibilityCondition>
+                <Option>FrontLayer</Option>
+                <Value>0</Value>
+            </VisibilityCondition>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/010_FRONT.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/012_FRONT.PCX</ActiveImage>
+            <Position x="134" y="257" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>FrontLayer</Option>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemVisibility</Type>
+                <MenuItemName>FRONTLAYER_OFF_BUTTON</MenuItemName>
+                <IsVisible>false</IsVisible>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemState</Type>
+                <MenuItemName>FRONTLAYER_OFF_BUTTON</MenuItemName>
+                <State>Inactive</State>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemVisibility</Type>
+                <MenuItemName>FRONTLAYER_ON_BUTTON</MenuItemName>
+                <IsVisible>true</IsVisible>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemState</Type>
+                <MenuItemName>FRONTLAYER_ON_BUTTON</MenuItemName>
+                <State>Active</State>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>GAME_AREA_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey>G</Hotkey>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/013_AREA.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/014_AREA.PCX</ActiveImage>
+            <Position x="46" y="294" />
+            <KeyEvents>
+                <KeyEvent>
+                    <Key>LeftArrow</Key>
+                    <Event>
+                        <Type>ChangeOption</Type>
+                        <Option>GameArea</Option>
+                        <Delta>-1</Delta>
+                    </Event>
+                </KeyEvent>
+                <KeyEvent>
+                    <Key>RightArrow</Key>
+                    <Event>
+                        <Type>ChangeOption</Type>
+                        <Option>GameArea</Option>
+                        <Delta>1</Delta>
+                    </Event>
+                </KeyEvent>
+            </KeyEvents>
+            <StateEnterEvents>
+                <Event>
+                    <ForState>Active</ForState>
+                    <Type>ModifyMenuItemState</Type>
+                    <MenuItemName>AREA_KNOB</MenuItemName>
+                    <State>Active</State>
+                </Event>
+            </StateEnterEvents>
+            <StateLeaveEvents>
+                <Event>
+                    <ForState>Active</ForState>
+                    <Type>ModifyMenuItemState</Type>
+                    <MenuItemName>AREA_KNOB</MenuItemName>
+                    <State>Inactive</State>
+                </Event>
+            </StateLeaveEvents>
+        </MenuItem>
+        <MenuItem>
+            <Name>STRETCHEDMOVIES_ON_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey>M</Hotkey>
+            <State>Inactive</State>
+            <VisibilityCondition>
+                <Option>StretchedMovies</Option>
+                <Value>1</Value>
+            </VisibilityCondition>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/016_MOVIES.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/018_MOVIES.PCX</ActiveImage>
+            <Position x="122" y="331" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>StretchedMovies</Option>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemVisibility</Type>
+                <MenuItemName>STRETCHEDMOVIES_ON_BUTTON</MenuItemName>
+                <IsVisible>false</IsVisible>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemState</Type>
+                <MenuItemName>STRETCHEDMOVIES_ON_BUTTON</MenuItemName>
+                <State>Inactive</State>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemVisibility</Type>
+                <MenuItemName>STRETCHEDMOVIES_OFF_BUTTON</MenuItemName>
+                <IsVisible>true</IsVisible>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemState</Type>
+                <MenuItemName>STRETCHEDMOVIES_OFF_BUTTON</MenuItemName>
+                <State>Active</State>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>STRETCHEDMOVIES_OFF_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey>M</Hotkey>
+            <State>Inactive</State>
+            <VisibilityCondition>
+                <Option>StretchedMovies</Option>
+                <Value>0</Value>
+            </VisibilityCondition>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/015_MOVIES.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/017_MOVIES.PCX</ActiveImage>
+            <Position x="117" y="331" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>StretchedMovies</Option>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemVisibility</Type>
+                <MenuItemName>STRETCHEDMOVIES_OFF_BUTTON</MenuItemName>
+                <IsVisible>false</IsVisible>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemState</Type>
+                <MenuItemName>STRETCHEDMOVIES_OFF_BUTTON</MenuItemName>
+                <State>Inactive</State>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemVisibility</Type>
+                <MenuItemName>STRETCHEDMOVIES_ON_BUTTON</MenuItemName>
+                <IsVisible>true</IsVisible>
+            </GeneratedEvent>
+            <GeneratedEvent>
+                <Type>ModifyMenuItemState</Type>
+                <MenuItemName>STRETCHEDMOVIES_ON_BUTTON</MenuItemName>
+                <State>Active</State>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>SCREEN_BUTTON0</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <VisibilityCondition>
+                <Option>WideScreen</Option>
+                <Value>0</Value>
+            </VisibilityCondition>
+            <InactiveImage>/CAPTIONS/SCREEN0.PCX</InactiveImage>
+            <ActiveImage>/CAPTIONS/SCREEN0_ACTIVE.PCX</ActiveImage>
+            <Position x="320" y="368" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>WideScreen</Option>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>SCREEN_BUTTON1</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <VisibilityCondition>
+                <Option>WideScreen</Option>
+                <Value>1</Value>
+            </VisibilityCondition>
+            <InactiveImage>/CAPTIONS/SCREEN1.PCX</InactiveImage>
+            <ActiveImage>/CAPTIONS/SCREEN1_ACTIVE.PCX</ActiveImage>
+            <Position x="320" y="368" />
+            <GeneratedEvent>
+                <Type>ChangeOption</Type>
+                <Option>WideScreen</Option>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>BACK_BUTTON</Name>
+            <Type>Button</Type>
+            <Hotkey lang="pl">P</Hotkey>
+            <Hotkey>B</Hotkey>
+            <State>Active</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/019_PREVIOUSMENU.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/DISPLAY/020_PREVIOUSMENU.PCX</ActiveImage>
+            <Position x="266" y="405" />
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Options</PageName>
+            </GeneratedEvent>
+        </MenuItem>
+        <MenuItem>
+            <Name>AREA_KNOB</Name>
+            <Type>Slider</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/045_BLUEKNOB.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/OPTIONS/AUDIO/046_BLUEKNOB.PCX</ActiveImage>
+            <Position x="366" y="296" />
         </MenuItem>
     </MenuPage>
 </GameMenu>

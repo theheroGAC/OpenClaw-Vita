@@ -3,7 +3,7 @@
 
 #include "../SharedDefines.h"
 
-// Structs for creating components
+// Dati per creare i componenti
 struct BaseAuraComponentDef
 {
     BaseAuraComponentDef()
@@ -23,6 +23,7 @@ struct BaseAuraComponentDef
     int pulseIntrval;
 };
 
+// Zona che ferisce chi ci sta dentro
 struct DamageAuraComponentDef
 {
     DamageAuraComponentDef()
@@ -36,6 +37,7 @@ struct DamageAuraComponentDef
 
 typedef std::map<std::string, std::string> ParamMap;
 
+// Cambia un valore o un attributo in un XML, dato il percorso
 class XmlNodeOverride
 {
 public:
@@ -47,7 +49,7 @@ public:
     }
 
     //
-    // Most commonly used
+    // I piu' usati
     //
 
     template <typename T>
@@ -128,40 +130,42 @@ private:
 
 enum class zIndexes : int32 {
     MinIndex = 0,
-    ScorePopup = 0,
-    SingleAnimation = 0,
+    // Misure di partenza. Quelle degli oggetti messi nei livelli sono in Converters.cpp
+    ScorePopup = 8900,
+    SingleAnimation = 4002,
     Glitter = 1010,
-    FollowableComponent = 1020,
-    ClawProjectile = 2000,
-    Treasure = 4000,
-    AmmoPickup = 4000,
-    LifePickup = 4000,
-    HealthPickup = 4000,
-    PowerupPickup = 4000,
-    WarpPickup = 4000,
+    ClawProjectile = 3999,
+    Treasure = 4001,
+    AmmoPickup = 4001,
+    LifePickup = 4001,
+    HealthPickup = 4001,
+    PowerupPickup = 4001,
+    WarpPickup = 4001,
     ClawActor = 4000,
+    ClawThrownProjectile = 4001,
+    EnemyHitBurst = 8501,    // Oltre alla profondita' del nemico
     EndLevelPickup = 5000,
-    Projectile = 5000,
-    PowerupSparkle = 8000,
-    MaxIndex = 9000
+    Projectile = 4009,
+    PowerupSparkle = 4001,
+    DyingActor = 8500,
+    MaxIndex = 13000
 };
 
 namespace ActorTemplates
 {
-    // Actor prototypes
+    // Modelli degli attori
     TiXmlElement* CreateXmlData_Actor(ActorPrototype actorProto, const Point &position);
     TiXmlElement* CreateXmlData_Actor(ActorPrototype actorProto, std::vector<XmlNodeOverride>& overrides);
     TiXmlElement* CreateXmlData_EnemyAIActor(ActorPrototype enemyType, const Point& position, const std::vector<PickupType>& loot, int32 minPatrolX, int32 maxPatrolX, bool isAlwaysIdle, bool isMirrored);
     TiXmlElement* CreateXmlData_ElevatorActor(ActorPrototype elevatorProto, const Point& position, const std::string& imagePath, const ElevatorDef& elevatorDef);
     TiXmlElement* CreateXmlData_TogglePegActor(ActorPrototype togglePegProto, const Point& position, const TogglePegDef& togglePegDef);
     TiXmlElement* CreateXmlData_ProjectileActor(ActorPrototype proto, const Point& position, Direction dir, int sourceActorId);
-    TiXmlElement* CreateXmlData_LocalAmbientSound(ActorPrototype proto, const Point& position, const LocalAmbientSoundDef& soundDef);
     TiXmlElement* CreateXmlData_StaticImage(ActorPrototype proto, const Point& position, const std::string& imagePath, const AnimationDef& aniDef);
     TiXmlElement* CreateXmlData_PathElevator(ActorPrototype proto, const Point& position, const std::string& imagePath, const PathElevatorDef& def);
     TiXmlElement* CreateXmlData_Rope(ActorPrototype proto, const Point& position, const std::string& imagePath, const RopeDef& def);
     TiXmlElement* CreateXmlData_SteppingGround(ActorPrototype proto, const Point& position, const SteppingGroundDef& def);
     TiXmlElement* CreateXmlData_SpringBoard(ActorPrototype proto, const Point& position, const SpringBoardDef& def);
-    TiXmlElement* CreateXmlData_CrumblingPeg(ActorPrototype proto, const Point& position, const std::string& imagePath, int crumbleDelay);
+    TiXmlElement* CreateXmlData_CrumblingPeg(ActorPrototype proto, const Point& position, const std::string& imagePath, int crumbleDelay, int rowId = -1, int rowIdx = 0);
     TiXmlElement* CreateXmlData_LootContainer(ActorPrototype proto, const Point& position, const std::vector<PickupType>& loot, int zCoord);
     TiXmlElement* CreateXmlData_ActorSpawner(ActorPrototype proto, const Point& position, const Point& spawnOffset, const Point& spawnSize, const std::vector<ActorSpawnInfo>& spawnedActorList);
     TiXmlElement* CreateXmlData_ProjectileSpawner(ActorPrototype proto, const Point& position, Direction shootDir);
@@ -173,7 +177,7 @@ namespace ActorTemplates
 
     StrongActorPtr CreateActor_Trigger(const ActorBodyDef& triggerBodyDef, const Point& position);
 
-    // Exposed Component Xml data generating functions
+    // Funzioni che scrivono l'XML di un componente
     TiXmlElement* CreateXmlData_GlitterComponent(const std::string &glitterType, bool spawnImmediate, bool followOwner);
     TiXmlElement* CreatePhysicsComponent(const ActorBodyDef* pBodyDef);
     TiXmlElement* CreatePredefinedMoveComponent(std::vector<PredefinedMove>& moves, bool isInfinite);
@@ -181,8 +185,8 @@ namespace ActorTemplates
 
     TiXmlElement* CreateDamageAuraComponent(const DamageAuraComponentDef &aurDef);
 
-    // Exposed Actor Xml data generating functions.
-    TiXmlElement* CreateXmlData_CrateActor(const std::string &imageSet, const Point& position, const std::vector<PickupType>& loot, uint32 health, int32 zCoord);
+    // Funzioni che scrivono l'XML di un attore
+    TiXmlElement* CreateXmlData_CrateActor(const std::string &imageSet, const Point& position, const std::vector<PickupType>& loot, uint32 health, int32 zCoord, int stackId = -1, int baseY = 0);
     TiXmlElement* CreateXmlData_PowderKegActor(const std::string &imageSet, const Point& position, int32 damage, int32 zCoord);
     TiXmlElement* CreateXmlData_CrumblingPeg(const std::string &imageSet, const Point& position, int32 zCoord);
     TiXmlElement* CreateXmlData_GlitterActor(const std::string &glitterType, const Point& position, zIndexes zCoord);
@@ -192,23 +196,29 @@ namespace ActorTemplates
     TiXmlElement* CreateXmlData_PickupActor(PickupType pickupType, const Point& position, bool isStatic, const ParamMap& paramMap = ParamMap());
 
     TiXmlElement* CreateXmlData_SoundTriggerActor(const std::string& sound, const Point& position, const Point& size, int enterCount, bool activateDialog = false);
-    TiXmlElement* CreateXmlData_SoundTriggerActor(const std::string& sound, const std::string& logicName, const Point& position, const SDL_Rect &presetPosition, int enterCount);
+    TiXmlElement* CreateXmlData_SoundTriggerActor(const std::string& sound, const std::string& logicName, const Point& position, int enterCount);
 
-    TiXmlElement* CreateXmlData_GlobalAmbientSoundActor(const std::string& sound, int soundVolume, int minTimeOff, int maxTimeOff, int minTimeOn, int maxTimeOn, bool isLooping);
+    TiXmlElement* CreateXmlData_AmbientSoundActor(const AmbientSoundDef& def);
 
-    // This is used by the game itself
+    // Queste le usa il gioco
     StrongActorPtr CreateActorPickup(PickupType pickupType, const Point& position, bool isStatic = false);
+    // Alone di luce che si somma allo sfondo
+    StrongActorPtr CreateGlow(const std::string& imagePath, const Point& position, int zCoord, bool isMirrored);
     StrongActorPtr CreatePowerupSparkleActor(int cycleDuration);
     StrongActorPtr CreateClawProjectile(AmmoType ammoType, Direction direction, const Point& position, int sourceActorId, const Point& initialImpulse);
-    StrongActorPtr CreateProjectile(const std::string &imageSet, uint32 damage, DamageType damageType, Direction direction, const Point& position, CollisionFlag collisionFlag, uint32 collisionMask, int sourceActorId);
+    StrongActorPtr CreateProjectile(const std::string &imageSet, uint32 damage, DamageType damageType, Direction direction, const Point& position, CollisionFlag collisionFlag, uint32 collisionMask, int sourceActorId, int pixelsPerSecond = 500);
     StrongActorPtr CreateAreaDamage(const Point& position, const Point& size, int32 damage, CollisionFlag collisionFlag, const std::string& shape, DamageType damageType, Direction hitDirection, int sourceActorId, const Point& positionOffset = Point(0, 0), const std::string& imageSet = "", zIndexes zCoord = zIndexes::MinIndex);
     StrongActorPtr CreateGlitter(const std::string& glitterType, const Point& position, zIndexes zCoord = zIndexes::Glitter);
     //StrongActorPtr CreatePopupActor(Point position, std::string imageSet, std::vector<PredefinedMove>& moves, int32 zCoord = 0);
     StrongActorPtr CreateScorePopupActor(const Point& position, int score);
     StrongActorPtr CreateRenderedActor(const Point& position, const std::string &imageSet, const std::string& animPath, zIndexes zCoord);
 
-    // This represents (or atleast should represent) single animation, e.g. explosion
+    // Una sola animazione, per esempio uno scoppio
     StrongActorPtr CreateSingleAnimation(const Point& position, AnimationType animType);
+    // La stella del colpo: resta attaccata a chi e' stato colpito
+    StrongActorPtr CreateHitBurst(Actor* pVictim, const Point& position, bool isClaw);
+    // Lo stesso, all'altezza di chi ha colpito ma sempre sul corpo del nemico
+    StrongActorPtr CreateEnemyHitBurst(Actor* pVictim, double attackY);
 
     ActorFixtureDef XmlToActorFixtureDef(TiXmlElement* pActorFixtureDefElem);
     TiXmlElement* ActorFixtureDefToXml(const ActorFixtureDef* pFixtureDef);

@@ -7,20 +7,22 @@
         <AnimationPath>/LEVEL2/ANIS/PUNKRAT/*</AnimationPath>
     </AnimationComponent>
     <HealthComponent>
-        <Health>5</Health>
-        <MaxHealth>5</MaxHealth>
+        <Health>2</Health>
+        <MaxHealth>2</MaxHealth>
     </HealthComponent>
     <EnemyAIComponent>
         <DeathAnimation>idle</DeathAnimation>
-        <Sound SoundType="Death" SoundName="/GAME/SOUNDS/MOUSEKILL.WAV" />
+        <Sounds>
+            <Sound SoundType="Death" SoundName="/GAME/SOUNDS/MOUSEKILL.WAV" />
+        </Sounds>
     </EnemyAIComponent>
     <PatrolEnemyAIStateComponent>
         <IsAlwaysIdle>true</IsAlwaysIdle>
         <StatePriority>0</StatePriority>
         <PatrolSpeed>1.300000</PatrolSpeed>
-        <!-- DEFINED IN CODE -->
+        <!-- LO DECIDE IL CODICE -->
         <LeftPatrolBorder>0</LeftPatrolBorder>
-        <!-- DEFINED IN CODE -->
+        <!-- LO DECIDE IL CODICE -->
         <RightPatrolBorder>0</RightPatrolBorder>
         <RetainDirection>false</RetainDirection>
         <IdleAction>
@@ -34,17 +36,10 @@
     <PunkRatAIStateComponent>
         <StatePriority>10</StatePriority>
         <CannonActorPrototype>ActorPrototype_Level2_PunkRatCannon</CannonActorPrototype>
-        <CannonSpawnOffset x="10" y="10" />
-        <RatFireAnim>strike</RatFireAnim>
-        <RatRecoilAnim>recoil</RatRecoilAnim>
-        <CannonFireAnim>firing</CannonFireAnim>
-        <CannonIdleAnim>home</CannonIdleAnim>
-        <RatFireAnimFrameIdx>2</RatFireAnimFrameIdx>
-        <CannonFireAnimFrameIdx>2</CannonFireAnimFrameIdx>
-        <ProjectileSpawnOffset x="25" y="-15" />
         <ProjectileActorPrototype>ActorPrototype_Level2_CannonBall</ProjectileActorPrototype>
     </PunkRatAIStateComponent>
     <PhysicsComponent>
+        <ClampToGround>false</ClampToGround>
         <CollisionSize width="40" height="41" />
         <ActorFixture>
             <Size width="40" height="40" />

@@ -9,7 +9,7 @@
 
 #include "../Resource/Loaders/XmlLoader.h"
 
-// Components
+// Componenti
 #include "Components/PositionComponent.h"
 #include "Components/CollisionComponent.h"
 #include "Components/PhysicsComponent.h"
@@ -32,19 +32,20 @@
 #include "Components/LootComponent.h"
 #include "Components/DestroyableComponent.h"
 #include "Components/ExplodeableComponent.h"
+#include "Components/PowderKegComponent.h"
 #include "Components/AreaDamageComponent.h"
 #include "Components/GlitterComponent.h"
 #include "Components/CheckpointComponent.h"
 #include "Components/EnemyAI/EnemyAIComponent.h"
+#include "Components/EnemyAI/LiftableEnemyComponent.h"
 #include "Components/EnemyAI/EnemyAIStateComponent.h"
 #include "Components/PredefinedMoveComponent.h"
 #include "Components/TriggerComponents/SoundTriggerComponent.h"
-#include "Components/GlobalAmbientSoundComponent.h"
+#include "Components/AmbientSoundComponent.h"
 #include "Components/FollowableComponent.h"
 #include "Components/AuraComponents/AuraComponent.h"
 #include "Components/SingleAnimationComponent.h"
 #include "Components/ProjectileSpawnerComponent.h"
-#include "Components/LocalAmbientSoundComponent.h"
 #include "Components/TriggerComponents/BossStagerTriggerComponent.h"
 #include "Components/PathElevatorComponent.h"
 #include "Components/FloorSpikeComponent.h"
@@ -59,7 +60,10 @@
 #include "Components/EnemyAI/Marrow/MarrowEncounter.h"
 #include "Components/EnemyAI/Aquatis/AquatisEncounter.h"
 #include "Components/EnemyAI/RedTail/RedTailEncounter.h"
+#include "Components/EnemyAI/Omar/OmarEncounter.h"
+#include "Components/HazardComponents.h"
 
+// Elenca i componenti che si possono scrivere nei file XML
 ActorFactory::ActorFactory()
 {
     _lastActorGUID = 0;
@@ -88,16 +92,20 @@ ActorFactory::ActorFactory()
     _componentFactory.Register<PowerupComponent>(PowerupComponent::GetIdFromName(PowerupComponent::g_Name));
     _componentFactory.Register<PowerupPickupComponent>(PowerupPickupComponent::GetIdFromName(PowerupPickupComponent::g_Name));
     _componentFactory.Register<AmmoPickupComponent>(AmmoPickupComponent::GetIdFromName(AmmoPickupComponent::g_Name));
+    _componentFactory.Register<CursePickupComponent>(CursePickupComponent::GetIdFromName(CursePickupComponent::g_Name));
     _componentFactory.Register<EndLevelPickupComponent>(EndLevelPickupComponent::GetIdFromName(EndLevelPickupComponent::g_Name));
     _componentFactory.Register<PowerupSparkleAIComponent>(PowerupSparkleAIComponent::GetIdFromName(PowerupSparkleAIComponent::g_Name));
     _componentFactory.Register<ProjectileAIComponent>(ProjectileAIComponent::GetIdFromName(ProjectileAIComponent::g_Name));
     _componentFactory.Register<LootComponent>(LootComponent::GetIdFromName(LootComponent::g_Name));
+    _componentFactory.Register<BouncingPickupComponent>(BouncingPickupComponent::GetIdFromName(BouncingPickupComponent::g_Name));
     _componentFactory.Register<DestroyableComponent>(DestroyableComponent::GetIdFromName(DestroyableComponent::g_Name));
     _componentFactory.Register<ExplodeableComponent>(ExplodeableComponent::GetIdFromName(ExplodeableComponent::g_Name));
+    _componentFactory.Register<PowderKegComponent>(PowderKegComponent::GetIdFromName(PowderKegComponent::g_Name));
     _componentFactory.Register<AreaDamageComponent>(AreaDamageComponent::GetIdFromName(AreaDamageComponent::g_Name));
     _componentFactory.Register<GlitterComponent>(GlitterComponent::GetIdFromName(GlitterComponent::g_Name));
     _componentFactory.Register<CheckpointComponent>(CheckpointComponent::GetIdFromName(CheckpointComponent::g_Name));
     _componentFactory.Register<EnemyAIComponent>(EnemyAIComponent::GetIdFromName(EnemyAIComponent::g_Name));
+    _componentFactory.Register<LiftableEnemyComponent>(LiftableEnemyComponent::GetIdFromName(LiftableEnemyComponent::g_Name));
     _componentFactory.Register<PatrolEnemyAIStateComponent>(PatrolEnemyAIStateComponent::GetIdFromName(PatrolEnemyAIStateComponent::g_Name));
     _componentFactory.Register<ParryEnemyAIStateComponent>(ParryEnemyAIStateComponent::GetIdFromName(ParryEnemyAIStateComponent::g_Name));
     _componentFactory.Register<MeleeAttackAIStateComponent>(MeleeAttackAIStateComponent::GetIdFromName(MeleeAttackAIStateComponent::g_Name));
@@ -107,13 +115,12 @@ ActorFactory::ActorFactory()
     _componentFactory.Register<DiveAttackAIStateComponent>(DiveAttackAIStateComponent::GetIdFromName(DiveAttackAIStateComponent::g_Name));
     _componentFactory.Register<PredefinedMoveComponent>(PredefinedMoveComponent::GetIdFromName(PredefinedMoveComponent::g_Name));
     _componentFactory.Register<SoundTriggerComponent>(SoundTriggerComponent::GetIdFromName(SoundTriggerComponent::g_Name));
-    _componentFactory.Register<GlobalAmbientSoundComponent>(GlobalAmbientSoundComponent::GetIdFromName(GlobalAmbientSoundComponent::g_Name));
+    _componentFactory.Register<AmbientSoundComponent>(AmbientSoundComponent::GetIdFromName(AmbientSoundComponent::g_Name));
     _componentFactory.Register<FollowableComponent>(FollowableComponent::GetIdFromName(FollowableComponent::g_Name));
     _componentFactory.Register<DamageAuraComponent>(DamageAuraComponent::GetIdFromName(DamageAuraComponent::g_Name));
     _componentFactory.Register<SingleAnimationComponent>(SingleAnimationComponent::GetIdFromName(SingleAnimationComponent::g_Name));
     _componentFactory.Register<TakeDamageAIStateComponent>(TakeDamageAIStateComponent::GetIdFromName(TakeDamageAIStateComponent::g_Name));
     _componentFactory.Register<ProjectileSpawnerComponent>(ProjectileSpawnerComponent::GetIdFromName(ProjectileSpawnerComponent::g_Name));
-    _componentFactory.Register<LocalAmbientSoundComponent>(LocalAmbientSoundComponent::GetIdFromName(LocalAmbientSoundComponent::g_Name));
     _componentFactory.Register<BossStagerTriggerComponent>(BossStagerTriggerComponent::GetIdFromName(BossStagerTriggerComponent::g_Name));
     _componentFactory.Register<LaRauxBossAIStateComponent>(LaRauxBossAIStateComponent::GetIdFromName(LaRauxBossAIStateComponent::g_Name));
     _componentFactory.Register<PathElevatorComponent>(PathElevatorComponent::GetIdFromName(PathElevatorComponent::g_Name));
@@ -137,6 +144,18 @@ ActorFactory::ActorFactory()
     _componentFactory.Register<MarrowFloorComponent>();
     _componentFactory.Register<AquatisAIStateComponent>();
     _componentFactory.Register<RedTailAIStateComponent>();
+    _componentFactory.Register<RedTailWindComponent>();
+    _componentFactory.Register<AquatisCrackComponent>();
+    _componentFactory.Register<AquatisDynamiteComponent>();
+    _componentFactory.Register<AquatisTentacleStateComponent>();
+    _componentFactory.Register<OmarAIStateComponent>();
+    _componentFactory.Register<TimedTrapComponent>();
+    _componentFactory.Register<LavaHandComponent>();
+    _componentFactory.Register<CrabNestComponent>();
+    _componentFactory.Register<CrateStackComponent>();
+    _componentFactory.Register<BombBlastComponent>();
+    _componentFactory.Register<EarthquakeComponent>();
+    _componentFactory.Register<StalactiteComponent>();
 }
 
 StrongActorPtr ActorFactory::CreateActor(TiXmlElement* pActorRoot, TiXmlElement* overrides)
@@ -150,7 +169,7 @@ StrongActorPtr ActorFactory::CreateActor(TiXmlElement* pActorRoot, TiXmlElement*
         return NULL;
     }
 
-    // Loop through each child element and load the component
+    // Carica un componente per ogni elemento figlio
     for (TiXmlElement* node = pActorRoot->FirstChildElement(); node != NULL; node = node->NextSiblingElement())
     {
         StrongActorComponentPtr component = VCreateComponent(node);
@@ -172,7 +191,7 @@ StrongActorPtr ActorFactory::CreateActor(TiXmlElement* pActorRoot, TiXmlElement*
         ModifyActor(actor, overrides);
     }
 
-    // Place for some hacks
+    // Posto per qualche aggiustamento
 
     actor->PostInit();
     actor->PostPostInit();
@@ -182,7 +201,7 @@ StrongActorPtr ActorFactory::CreateActor(TiXmlElement* pActorRoot, TiXmlElement*
 
 StrongActorPtr ActorFactory::CreateActor(const char* actorResource, TiXmlElement* overrides)
 {
-    // Grab the root XML node
+    // Prende la radice dell'XML
     auto deleter = [](TiXmlElement *e) { delete e->GetDocument(); };
 
     std::unique_ptr<TiXmlElement, decltype(deleter)> root { XmlResourceLoader::LoadAndReturnRootXmlElement(actorResource, true), deleter};
@@ -195,6 +214,7 @@ StrongActorPtr ActorFactory::CreateActor(const char* actorResource, TiXmlElement
     return CreateActor(root.get(), overrides);
 }
 
+// Cambia un attore gia' creato. I componenti che non aveva vengono aggiunti
 void ActorFactory::ModifyActor(StrongActorPtr actor, TiXmlElement* overrides)
 {
     for (TiXmlElement* node = overrides->FirstChildElement(); node != NULL; node = node->NextSiblingElement())
@@ -225,7 +245,7 @@ StrongActorComponentPtr ActorFactory::VCreateComponent(TiXmlElement* data)
     const char* name = data->Value();
     StrongActorComponentPtr component(_componentFactory.Create(ActorComponent::GetIdFromName(name)));
 
-    // Initialize the component if we found one
+    // Se il componente esiste, lo prepara
     if (component)
     {
         if (!component->VInit(data))

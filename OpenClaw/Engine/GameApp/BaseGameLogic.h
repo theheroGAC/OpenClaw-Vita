@@ -12,12 +12,13 @@ class GameSaveMgr;
 class LevelData;
 class ActorFactory;
 class BaseGameApp;
+// La partita: attori, livello, fisica e salvataggi
 class BaseGameLogic : public IGameLogic
 {
-    // This is just to give game app access to game views
+    // Solo per far arrivare il gioco alle sue viste
     friend class BaseGameApp;
 
-    // Command handler should have unlimited access
+    // Chi esegue i comandi puo' toccare tutto
     friend class CommandHandler;
 
 public:
@@ -39,11 +40,11 @@ public:
 
     // BaseGameLogic*/
 
-    // View management
+    // Gestione delle viste
     virtual void VAddView(shared_ptr<IGameView> pView, uint32 actorId = INVALID_ACTOR_ID);
     virtual void VRemoveView(shared_ptr<IGameView> pView);
 
-    // Actor management
+    // Gestione degli attori
     virtual StrongActorPtr VCreateActor(const std::string& xmlActorResource, TiXmlElement* overrides);
     virtual StrongActorPtr VCreateActor(TiXmlElement* pActorRoot, TiXmlElement* overrides);
     virtual void VDestroyActor(const uint32 actorId);
@@ -54,25 +55,25 @@ public:
 
     std::string GetActorXml(uint32 actorId);
 
-    // Level management
+    // Gestione dei livelli
 
-    // Subclasses can't override this function, they have to use VLoadGameDelegate() instead
+    // Le classi derivate non riscrivono questa: devono usare VLoadGameDelegate()
     virtual bool VLoadGame(const char* xmlLevelResource);
     virtual bool VLoadScoreScreen(const char* xmlScoreScreenResource);
     virtual bool VEnterMenu(const char* xmlMenuResource);
     virtual void VSetProxy();
 
-    // Logic update
+    // Aggiornamento del gioco
     virtual void VOnUpdate(uint32 msDiff);
 
-    // Changing game logic state
+    // Cambio di stato del gioco
     virtual void VChangeState(GameState newState);
     const GameState GetGameState() const { return m_GameState; }
 
     // ???
     virtual void VResetLevel();
 
-    // Render diagnostics
+    // Disegni per le prove
     void ToggleRenderDiagnostics() { m_RenderDiagnostics = !m_RenderDiagnostics; }
     virtual void VRenderDiagnostics(SDL_Renderer* pRenderer, shared_ptr<CameraNode> pCamera);
     virtual shared_ptr<IGamePhysics> VGetGamePhysics() { return m_pPhysics; }
@@ -81,14 +82,36 @@ public:
 
     shared_ptr<LevelData> GetCurrentLevelData() { return m_pCurrentLevel; }
     shared_ptr<GameSaveMgr> GetGameSaveMgr() { return m_pGameSaveMgr; }
+    // Quando cambia il giocatore
+    void SetGameSaveMgr(shared_ptr<GameSaveMgr> pGameSaveMgr) { m_pGameSaveMgr = pGameSaveMgr; }
 
     void UnloadLevel();
     void SetLevelData(shared_ptr<LevelData> pLevelData) { m_pCurrentLevel = pLevelData; }
+
+    /* I caricamenti chiesti da un evento aspettano il prossimo VOnUpdate:
+     * li' UnloadLevel puo' togliere il livello vecchio senza problemi
+     * prima di caricare quello nuovo. */
+    void RequestLevelLoad() { m_bLevelLoadPending = true; }
 
     void SetRunning(bool running) { m_bRunning = running; }
     bool IsRunning() { return m_bRunning; }
 
     StrongActorPtr GetClawActor();
+
+    // Millisecondi di gioco, fermi quando il gioco e' in pausa
+    uint32 GetLevelTime() const { return m_LevelTime; }
+    void SetLevelTime(uint32 levelTime) { m_LevelTime = levelTime; }
+    // Grandezza del livello in punti, zero quando non ce n'e' uno
+    Point GetLevelSize() const { return m_LevelSize; }
+    void SetLevelSize(const Point& levelSize) { m_LevelSize = levelSize; }
+    int GetActorCount() const { return (int)m_ActorMap.size(); }
+    const ActorMap& GetActors() const { return m_ActorMap; }
+    // Chi puo' trovarsi a meno di quella distanza, nello stesso ordine di GetActors. Chi dorme lontano e' gia'
+    // escluso; per gli altri la distanza vera va controllata
+    std::vector<Actor*> GetActorsNear(const Point& position, double distanceX, double distanceY) const;
+    // Un personaggio nato in anticipo: resta fermo, nascosto e intoccabile finche' non viene rilasciato
+    void HoldActor(const StrongActorPtr& pActor);
+    void ReleaseActor(const StrongActorPtr& pActor);
 
     StrongActorPtr FindActorByName(const std::string& name, bool bIsUnique);
     ActorList FindActorByName(const std::string& name);
@@ -98,6 +121,7 @@ protected:
 
     virtual bool VLoadGameDelegate(TiXmlElement* pLevelData) { return true; }
 
+    void UpdateSleepingActors();
     void MoveActorDelegate(IEventDataPtr pEventData);
     void RequestNewActorDelegate(IEventDataPtr pEventData);
     void CollideableTileCreatedDelegate(IEventDataPtr pEventData);
@@ -111,8 +135,31 @@ protected:
     void WorldFinishedLoadingDelegate(IEventDataPtr pEventData);
 
     uint32 m_Lifetime;
+    uint32 m_LevelTime;
     ProcessMgr* m_pProcessMgr;
+    uint32 UpdateActors(uint32 msDiff);
+    void AddToUpdateList(const StrongActorPtr& pActor);
+    void RemoveFromUpdateList(uint32 actorId);
+
     ActorMap m_ActorMap;
+
+    // Gli stessi personaggi di m_ActorMap, nello stesso ordine ma tutti in fila: un livello ne ha fino a
+    // 4500 e quasi tutti dormono. Ripassare la mappa a ogni fotogramma costava 4 millesimi sulla Vita
+    struct UpdateEntry
+    {
+        uint32 id;
+        Actor* pActor;              // NULL: distrutto, da togliere
+        double x, y;                // Dove dorme
+        float zoneWidth, zoneHeight;
+        bool bSleeping;
+    };
+    std::vector<UpdateEntry> m_UpdateList;
+    std::vector<UpdateEntry>::iterator FindInUpdateList(uint32 actorId);
+    std::vector<uint32> m_ReleasedList;
+    std::vector<uint32> m_AwakeList;    // Righe di m_UpdateList da aggiornare in questo fotogramma
+    bool m_bUpdateListHasHoles = false;
+    Point m_ZoneCenter;
+    Point m_LevelSize;
     uint32 m_LastActorId;
     GameState m_GameState;
 
@@ -125,6 +172,7 @@ protected:
 
     bool m_Proxy;
     bool m_bRunning;
+    bool m_bLevelLoadPending = false;
 
     bool m_RenderDiagnostics;
     shared_ptr<IGamePhysics> m_pPhysics;
@@ -147,7 +195,7 @@ private:
 };
 
 //=====================================================================================================================
-// class LeveData
+// LevelData
 //=====================================================================================================================
 
 struct TileCollisionRectangle
@@ -156,6 +204,7 @@ struct TileCollisionRectangle
     SDL_Rect collisionRect;
 };
 
+// Le parti solide di un quadretto
 struct TileCollisionPrototype
 {
     int32 id;
@@ -164,6 +213,7 @@ struct TileCollisionPrototype
     std::vector<TileCollisionRectangle> collisionRectangles;
 };
 
+// Un riquadro dentro il quadretto
 struct TileRect
 {
     int32 left;
@@ -172,6 +222,7 @@ struct TileRect
     int32 bottom;
 };
 
+// Come si comporta un quadretto: solido, scala, mortale...
 struct TileDescription
 {
     int tileId;
@@ -181,20 +232,22 @@ struct TileDescription
     int insideAttrib;
     int outsideAttrib;
     TileRect rect;
+    bool bUnderPlank;   // Sotto un'asse che si rompe
 };
 
 typedef std::map<int32, TileDescription> TileDescriptionMap;
 typedef std::map<int32, TileCollisionPrototype> TileCollisionPrototypeMap;
 typedef std::map<PickupType, int> PickupMap;
 
-// Class containing level (meta)data
+// Dati del livello
 class LevelData
 {
     friend class BaseGameLogic;
 
 public:
-    LevelData(int levelNumber, bool isNewGame, int loadedCheckpoint)
+    LevelData(int levelNumber, bool isNewGame, int loadedCheckpoint, const std::string& customLevel = "")
     {
+        m_CustomLevel = customLevel;
         m_bIsNewGame = isNewGame;
         m_LeveNumber = levelNumber;
         m_LoadedCheckpoint = loadedCheckpoint;
@@ -217,12 +270,17 @@ public:
     uint32 GetLevelNumber() const { return m_LeveNumber; }
     uint32 GetLoadedCheckpointNumber() const { return m_LoadedCheckpoint; }
 
+    // I livelli personalizzati usano immagini e suoni di un livello del gioco; non si salvano
+    bool IsCustom() const { return !m_CustomLevel.empty(); }
+    const std::string& GetCustomLevel() const { return m_CustomLevel; }
+
     const PickupMap* GetLootedItems() { return &m_LootedPickupsMap; }
 
 private:
     std::string m_LevelName;
     std::string m_LevelAuthor;
     std::string m_LevelCreatedDate;
+    std::string m_CustomLevel;
 
     bool m_bIsNewGame;
     uint32 m_LeveNumber;
@@ -231,7 +289,7 @@ private:
     TileDescriptionMap m_TileDescriptionMap;
     TileCollisionPrototypeMap m_TileCollisionPrototypeMap;
 
-    // How many times were certain pickups picked up
+    // Quante volte e' stato raccolto ogni oggetto
     PickupMap m_LootedPickupsMap;
     PickupMap m_TotalPickupsMap;
 };

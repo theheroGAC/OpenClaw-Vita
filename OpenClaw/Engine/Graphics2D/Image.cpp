@@ -1,7 +1,18 @@
 #include <assert.h>
+#include <algorithm>
 #include <SDL2/SDL_image.h>
 #include "Image.h"
 #include "../SharedDefines.h"
+
+size_t Image::s_TexturesSize = 0;
+
+void Image::CountTexture()
+{
+    // 4 byte per punto, righe arrotondate a 8 punti come sulla Vita
+    s_TexturesSize -= m_TextureSize;
+    m_TextureSize = m_pTexture ? (size_t)((m_Width + 7) & ~7) * m_Height * 4 : 0;
+    s_TexturesSize += m_TextureSize;
+}
 
 Image::Image()
     :
@@ -22,16 +33,20 @@ Image::Image(SDL_Texture* pSDLTexture)
 {
     assert(pSDLTexture != NULL);
     SDL_QueryTexture(pSDLTexture, NULL, NULL, &m_Width, &m_Height);
+    CountTexture();
 }
 
+// Libera la texture
 Image::~Image()
 {
     if (m_pTexture) {
         SDL_DestroyTexture(m_pTexture);
         m_pTexture = NULL;
+        CountTexture();
     }
 }
 
+// Il riquadro dell'immagine, con il centro nel punto dato
 SDL_Rect Image::GetPositonRect(int32_t x, int32_t y)
 {
     int positionX = x - m_Width / 2 + m_OffsetX;
@@ -40,40 +55,6 @@ SDL_Rect Image::GetPositonRect(int32_t x, int32_t y)
     SDL_Rect rect = { positionX, positionY, m_Width, m_Height };
 
     return rect;
-}
-
-static void PutPixel(SDL_Surface *surface, int x, int y, Uint32 pixel)
-{
-    int bpp = surface->format->BytesPerPixel;
-    /* Here p is the address to the pixel we want to set */
-    Uint8 *p = (Uint8 *)surface->pixels + y * surface->pitch + x * bpp;
-
-    switch (bpp) {
-    case 1:
-        *p = pixel;
-        break;
-
-    case 2:
-        *(Uint16 *)p = pixel;
-        break;
-
-    case 3:
-        if (SDL_BYTEORDER == SDL_BIG_ENDIAN) {
-            p[0] = (pixel >> 16) & 0xff;
-            p[1] = (pixel >> 8) & 0xff;
-            p[2] = pixel & 0xff;
-        }
-        else {
-            p[0] = pixel & 0xff;
-            p[1] = (pixel >> 8) & 0xff;
-            p[2] = (pixel >> 16) & 0xff;
-        }
-        break;
-
-    case 4:
-        *(Uint32 *)p = pixel;
-        break;
-    }
 }
 
 SDL_Texture* Image::GetTextureFromPid(WapPid* pid, SDL_Renderer* renderer)
@@ -87,15 +68,20 @@ SDL_Texture* Image::GetTextureFromPid(WapPid* pid, SDL_Renderer* renderer)
     SDL_Surface* surface = Util::CreateRGBSurface(0, width, height, 32);
     assert(surface != NULL);
 
-    uint32_t colorIdx;
-    uint32_t colorsCount = pid->colorsCount;
-    for (colorIdx = 0; colorIdx < colorsCount; colorIdx++)
+    // Copia riga per riga: la superficie tiene i colori come R, G, B, A in quest'ordine
+    const uint32_t pixelsCount = std::min<uint32_t>(pid->colorsCount, width * height);
+    for (uint32_t firstPixel = 0; firstPixel < pixelsCount; firstPixel += width)
     {
-        WAP_ColorRGBA color = pid->colors[colorIdx];
-        uint32_t x = colorIdx % width;
-        uint32_t y = colorIdx / width;
-
-        PutPixel(surface, x, y, SDL_MapRGBA(surface->format, color.r, color.g, color.b, color.a));
+        const WAP_ColorRGBA* pColor = &pid->colors[firstPixel];
+        const uint32_t rowPixels = std::min(width, pixelsCount - firstPixel);
+        Uint8* pOut = (Uint8*)surface->pixels + (firstPixel / width) * surface->pitch;
+        for (uint32_t x = 0; x < rowPixels; x++, pColor++, pOut += 4)
+        {
+            pOut[0] = pColor->r;
+            pOut[1] = pColor->g;
+            pOut[2] = pColor->b;
+            pOut[3] = pColor->a;
+        }
     }
 
     SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, surface);
@@ -106,6 +92,7 @@ SDL_Texture* Image::GetTextureFromPid(WapPid* pid, SDL_Renderer* renderer)
     return texture;
 }
 
+// Immagine da un file PID del gioco
 Image* Image::CreateImage(WapPid* pid, SDL_Renderer* renderer)
 {
     Image* image = new Image();
@@ -132,7 +119,16 @@ Image* Image::CreatePcxImage(char* rawBuffer, uint32_t size, SDL_Renderer* rende
 
     if (useColorKey)
     {
-        SDL_SetColorKey(pSurface, SDL_TRUE, SDL_MapRGB(pSurface->format, colorKey.r, colorKey.g, colorKey.b));
+        // Nelle immagini PCX e' trasparente il colore numero 0, che cambia
+        // da un'edizione all'altra (nero in alcune, magenta per esempio in quella polacca)
+        if (pSurface->format->palette != NULL)
+        {
+            SDL_SetColorKey(pSurface, SDL_TRUE, 0);
+        }
+        else
+        {
+            SDL_SetColorKey(pSurface, SDL_TRUE, SDL_MapRGB(pSurface->format, colorKey.r, colorKey.g, colorKey.b));
+        }
     }
 
     SDL_Texture* pTexture = SDL_CreateTextureFromSurface(renderer, pSurface);
@@ -156,6 +152,7 @@ Image* Image::CreatePcxImage(char* rawBuffer, uint32_t size, SDL_Renderer* rende
     return pImage;
 }
 
+// Immagine da un file PNG
 Image* Image::CreatePngImage(char* rawBuffer, uint32_t size, SDL_Renderer* renderer)
 {
     Image* pImage = new Image();
@@ -189,6 +186,7 @@ Image* Image::CreatePngImage(char* rawBuffer, uint32_t size, SDL_Renderer* rende
     return pImage;
 }
 
+// Rettangolo di un solo colore
 Image* Image::CreateImageFromColor(SDL_Color color, int w, int h, SDL_Renderer* pRenderer)
 {
     Image* pImage = new Image();
@@ -217,6 +215,7 @@ Image* Image::CreateImageFromColor(SDL_Color color, int w, int h, SDL_Renderer* 
     return pImage;
 }
 
+// Disegna il PID e ricorda misure e spostamento
 bool Image::Initialize(WapPid* pid, SDL_Renderer* renderer)
 {
     if (pid == NULL || renderer == NULL)
@@ -235,9 +234,11 @@ bool Image::Initialize(WapPid* pid, SDL_Renderer* renderer)
         return false;
     }
 
+    CountTexture();
     return true;
 }
 
+// Prende le misure dalla texture
 bool Image::Initialize(SDL_Texture* pTexture)
 {
     if (pTexture == NULL)
@@ -249,5 +250,6 @@ bool Image::Initialize(SDL_Texture* pTexture)
     m_OffsetX = m_OffsetY = 0;
     m_pTexture = pTexture;
 
+    CountTexture();
     return true;
 }

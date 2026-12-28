@@ -1,3 +1,4 @@
+#include <cmath>
 #include <SDL2/SDL.h>
 #include "Scene.h"
 #include "TilePlaneSceneNode.h"
@@ -9,7 +10,9 @@ SDL2TilePlaneSceneNode::SDL2TilePlaneSceneNode(const uint32 actorId,
     BaseRenderComponent* pRenderComponent,
     RenderPass renderPass,
     Point position)
-    : SceneNode(actorId, pRenderComponent, renderPass, position)
+    // Le caselle si disegnano sempre prima degli oggetti dello stesso gruppo, qualunque profondita' abbiano:
+    // i pali dell'arena del livello 13 stanno a -1000 e si devono vedere davanti allo sfondo
+    : SceneNode(actorId, pRenderComponent, renderPass, position, INT32_MIN)
 {
 
 }
@@ -26,10 +29,19 @@ void SDL2TilePlaneSceneNode::VRender(Scene* pScene)
     const TilePlaneProperties* pProperties = pRenderComponent->GetTilePlaneProperties();
     const TileImageList* pImageList = pRenderComponent->GetTileImageList();
 
+    // MPTOPLESS, MPMIDLESS e MPBOTLESS
+    const GameCheats* pCheats = g_pApp->GetGameCheats();
+    if ((pProperties->isMainPlane && pCheats->hideMain) ||
+        (!pProperties->isMainPlane && pProperties->name == "Front" && (pCheats->hideFront || !g_pApp->GetGameConfig()->frontLayer)) ||
+        (!pProperties->isMainPlane && pProperties->name != "Front" && pCheats->hideBack))
+    {
+        return;
+    }
+
     shared_ptr<CameraNode> camera = pScene->GetCamera();
     SDL_Renderer* renderer = pScene->GetRenderer();
 
-    // Multiple times user variables
+    // Valori usati piu' volte
     int32 tilePixelWidth = pProperties->tilePixelWidth;
     int32 tilePixelHeight = pProperties->tilePixelHeight;
 
@@ -40,33 +52,56 @@ void SDL2TilePlaneSceneNode::VRender(Scene* pScene)
     float movementRatioX = pProperties->movementPercentX / 100.0f;
     float movementRatioY = pProperties->movementPercentY / 100.0f;
 
-    float parallaxCameraPosX = (float) cameraRect.x * movementRatioX;
-    float parallaxCameraPosY = (float) cameraRect.y * movementRatioY;
+    // La percentuale si applica al centro dello schermo, non all'angolo:
+    // altrimenti nell'arena del livello 13 si vede il nero sotto lo sfondo
+    float halfWidth = cameraRect.w / 2;
+    float halfHeight = cameraRect.h / 2;
+    float parallaxCameraPosX = cameraRect.x;
+    float parallaxCameraPosY = cameraRect.y;
+    if (!pProperties->isMainPlane)
+    {
+        // Gli altri strati seguono quello che si guarda anche quando l'inquadratura e' ferma al bordo del livello,
+        // e chi non si ripete si ferma al proprio bordo
+        const Point wanted = camera->GetWantedPosition();
+        parallaxCameraPosX = std::floor((std::floor(wanted.x) + halfWidth) * movementRatioX - halfWidth);
+        parallaxCameraPosY = std::floor((std::floor(wanted.y) + halfHeight) * movementRatioY - halfHeight);
+        if (!pProperties->isWrappedX)
+        {
+            parallaxCameraPosX = (std::max)(0.0f, (std::min)(parallaxCameraPosX, (float)(pProperties->planePixelWidth - cameraRect.w)));
+        }
+        if (!pProperties->isWrappedY)
+        {
+            parallaxCameraPosY = (std::max)(0.0f, (std::min)(parallaxCameraPosY, (float)(pProperties->planePixelHeight - cameraRect.h)));
+        }
+    }
 
-    int32_t startCol = (int32_t)(parallaxCameraPosX / tilePixelWidth) - numTilesPadding;
-    int32_t startRow = (int32_t)(parallaxCameraPosY / tilePixelHeight) - numTilesPadding;
+    // floor, cosi' a sinistra e sopra l'inizio del piano le caselle sono negative
+    int32_t startCol = (int32_t)std::floor(parallaxCameraPosX / tilePixelWidth) - numTilesPadding;
+    int32_t startRow = (int32_t)std::floor(parallaxCameraPosY / tilePixelHeight) - numTilesPadding;
 
-    // We need to add 2 due to startCol/startRow + colTilesToRender/rowTilesToRender float->int casting
+    // Se ne aggiungono 2 per gli arrotondamenti di startCol/startRow e colTilesToRender/rowTilesToRender
     int32_t colTilesToRender = (uint32_t)(cameraRect.w / tilePixelWidth) + 2 + numTilesPadding;
     int32_t rowTilesToRender = (uint32_t)(cameraRect.h / tilePixelHeight) + 2 + numTilesPadding;
 
-    // Some planes (Back, Front) repeat themselves, which means they can be rendered
-    // even when out of bounds
+    // Alcuni piani (sfondo, primo piano) si ripetono,
+    // quindi si disegnano anche fuori dai bordi
     int32_t maxTileIdxX = pProperties->tilesOnAxisX;
     int32_t maxTileIdxY = pProperties->tilesOnAxisY;
     int32_t minTileIdxX = 0;
     int32_t minTileIdxY = 0;
-    // TODO: Wrap even when when out of bounds on the negative side
     if (pProperties->isWrappedX)
     {
         maxTileIdxX = INT32_MAX;
-        minTileIdxX = 0;
+        minTileIdxX = INT32_MIN;
     }
     if (pProperties->isWrappedY)
     {
         maxTileIdxY = INT32_MAX;
-        minTileIdxY = 0;
+        minTileIdxY = INT32_MIN;
     }
+
+    // Casella ripetuta, anche per righe e colonne negative
+    auto wrapIndex = [](int32_t idx, int32_t count) { return ((idx % count) + count) % count; };
 
     int32_t row, col;
     for (row = startRow; row < (startRow + rowTilesToRender) && row <= maxTileIdxY; row++)
@@ -75,16 +110,16 @@ void SDL2TilePlaneSceneNode::VRender(Scene* pScene)
         {
             continue;
         }
-        const int rowTileIndex = row % pProperties->tilesOnAxisY;
+        const int rowTileIndex = wrapIndex(row, pProperties->tilesOnAxisY);
 
         for (col = startCol; col < (startCol + colTilesToRender) && col <= maxTileIdxX; col++)
         {
-            // Dont render anything out of bounds
+            // Fuori dai bordi non disegna niente
             if (col < minTileIdxX)
             {
                 continue;
             }
-            const int colTileIndex = col % pProperties->tilesOnAxisX;
+            const int colTileIndex = wrapIndex(col, pProperties->tilesOnAxisX);
 
             Image* image = (*pImageList)[rowTileIndex * pProperties->tilesOnAxisX + colTileIndex];
 

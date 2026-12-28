@@ -11,6 +11,7 @@
 
 const char* CheckpointComponent::g_Name = "CheckpointComponent";
 
+// Legge dove si riparte e se qui si salva la partita
 CheckpointComponent::CheckpointComponent()
     :
     m_SpawnPosition(Point(0, 0)),
@@ -48,6 +49,12 @@ void CheckpointComponent::VCreateInheritedXmlElements(TiXmlElement* pBaseElement
 
 bool CheckpointComponent::VOnApply(Actor* pActorWhoPickedThis)
 {
+    if (m_bReached)
+    {
+        return false;
+    }
+    m_bReached = true;
+
     shared_ptr<AnimationComponent> pAnimationComponent =
         MakeStrongPtr(m_pOwner->GetComponent<AnimationComponent>(AnimationComponent::g_Name));
     assert(pAnimationComponent);
@@ -61,7 +68,7 @@ bool CheckpointComponent::VOnApply(Actor* pActorWhoPickedThis)
     shared_ptr<EventData_Checkpoint_Reached> pEvent(new EventData_Checkpoint_Reached(pActorWhoPickedThis->GetGUID(), m_SpawnPosition, m_IsSaveCheckpoint, m_SaveCheckpointNumber));
     IEventMgr::Get()->VQueueEvent(pEvent);
 
-    // I Need to specify this here since I return false
+    // Va scritto qui perche' la funzione restituisce falso
     /*SoundInfo soundInfo(SOUND_GAME_FLAG_RISE);
     IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Request_Play_Sound(soundInfo)));*/
 

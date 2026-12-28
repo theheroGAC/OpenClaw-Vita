@@ -1,6 +1,8 @@
 #include "HumanView.h"
+#include "../Language/Language.h"
 #include "../GameApp/BaseGameApp.h"
 #include "../GameApp/BaseGameLogic.h"
+#include "../GameApp/GameSaves.h"
 #include "../Events/EventMgr.h"
 #include "../Events/Events.h"
 #include "../Audio/Audio.h"
@@ -9,13 +11,20 @@
 #include "../Resource/Loaders/XmlLoader.h"
 #include "../Util/PrimeSearch.h"
 #include "ScoreScreen/EndLevelScoreScreen.h"
+#include "Cutscene.h"
+#include "../GameApp/TestPlayer.h"
+#include "../Actor/Components/ControllableComponent.h"
+#include "RaceView.h"
+#include "../Network/Race.h"
 
 const uint32 g_InvalidGameViewId = 0xFFFFFFFF;
 
 HumanView::HumanView(SDL_Renderer* renderer)
     :
     m_bRendering(true),
-    m_bPostponeRenderPresent(false)
+    m_bPostponeRenderPresent(false),
+    m_pMessageTexture(NULL),
+    m_MessageTimeLeftMs(0)
 {
     m_pProcessMgr = new ProcessMgr();
 
@@ -39,6 +48,7 @@ HumanView::HumanView(SDL_Renderer* renderer)
     }
 }
 
+// Chiude menu e barra e smette di ascoltare gli eventi
 HumanView::~HumanView()
 {
     RemoveAllDelegates();
@@ -49,14 +59,27 @@ HumanView::~HumanView()
     }
 
     SAFE_DELETE(m_pProcessMgr);
+
+    if (m_pMessageTexture)
+    {
+        SDL_DestroyTexture(m_pMessageTexture);
+    }
 }
 
+// Decide chi esegue i comandi della console
 void HumanView::RegisterConsoleCommandHandler(void(*handler)(const char*, void*), void* userdata)
 {
     if (m_pConsole)
     {
         m_pConsole->SetCommandHandler(handler, (void*)m_pConsole.get());
     }
+}
+
+// Righe nere sopra e sotto il gioco: a ogni passo il due per cento dello schermo
+int HumanView::GetGameAreaBorder()
+{
+    const int steps = 10 - g_pApp->GetGameConfig()->gameArea;
+    return steps > 0 ? (int)(g_pApp->GetWindowSizeScaled().y * 0.02 * steps) : 0;
 }
 
 void HumanView::VOnRender(uint32 msDiff)
@@ -80,39 +103,68 @@ void HumanView::VOnRender(uint32 msDiff)
     {
         //PROFILE_CPU(".");
 
-        // If we render out of bounds, render it as black color
+        // Fuori dal livello si riempie di nero
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
 
         SDL_RenderClear(renderer);
 
-        // Sort screen elements
+        // Mette in ordine gli elementi
         m_ScreenElements.sort(SortBy_SharedPtr_Content<IScreenElement>());
 
         for (shared_ptr<IScreenElement>& screenElement : m_ScreenElements)
         {
             if (screenElement->VIsVisible())
             {
+                // Il gioco si puo' abbassare dal menu Display, i menu restano a schermo intero
+                const int border = GetGameAreaBorder();
+                const bool bIsGame = border > 0 && (screenElement == m_pScene || screenElement == m_pHUD);
+                if (bIsGame)
+                {
+                    const Point size = g_pApp->GetWindowSizeScaled();
+                    const SDL_Rect area = { 0, border, (int)size.x, (int)size.y - 2 * border };
+                    SDL_RenderSetClipRect(renderer, &area);
+                }
                 screenElement->VOnRender(msDiff);
+                if (bIsGame)
+                {
+                    SDL_RenderSetClipRect(renderer, NULL);
+                }
             }
         }
         //LOG("SCREEN ELEMENTS: " + ToStr(m_ScreenElements.size()))
 
         g_pApp->GetGameLogic()->VRenderDiagnostics(renderer, m_pCamera);
 
+        RaceView::Render(renderer);
+        RenderMessage(renderer);
+
         m_pConsole->OnRender(renderer);
 
         if (!m_bPostponeRenderPresent)
         {
-            SDL_RenderPresent(renderer);
+            Util::RenderPresent(renderer);
         }
     }
 }
 
+// Un passo di tutto quello che si vede
 void HumanView::VOnUpdate(uint32 msDiff)
 {
+    if (m_bRecreateMenu)
+    {
+        RecreateMenu();
+    }
+    m_CheatCodes.Update();
     m_pProcessMgr->UpdateProcesses(msDiff);
 
+    RaceView::Update(msDiff);
+
     m_pConsole->OnUpdate(msDiff);
+
+    if (m_MessageTimeLeftMs > 0)
+    {
+        m_MessageTimeLeftMs -= msDiff;
+    }
 
     for (shared_ptr<IScreenElement> &element : m_ScreenElements)
     {
@@ -122,14 +174,20 @@ void HumanView::VOnUpdate(uint32 msDiff)
 
 bool HumanView::VOnEvent(SDL_Event& evt)
 {
-    // First let console try to eat this event
+    // Mentre il livello si srotola i tasti premuti non contano
+    if (LevelUnrollProcess::IsRunning() && (evt.type == SDL_KEYDOWN || evt.type == SDL_MOUSEBUTTONDOWN))
+    {
+        return true;
+    }
+
+    // Prima prova la console
     if (m_pConsole->OnEvent(evt))
     {
         //LOG("command eaten !");
         return true;
     }
 
-    // Then screen layers in reverse order
+    // Poi gli altri elementi, da quello piu' davanti
     for (ScreenElementList::reverse_iterator i = m_ScreenElements.rbegin(); i != m_ScreenElements.rend(); ++i)
     {
         if ((*i)->VIsVisible())
@@ -142,6 +200,11 @@ bool HumanView::VOnEvent(SDL_Event& evt)
     }
 
     
+
+    if (RaceView::OnEvent(evt))
+    {
+        return true;
+    }
 
     switch (evt.type)
     {
@@ -156,6 +219,15 @@ bool HumanView::VOnEvent(SDL_Event& evt)
                 {
                     m_pIngameMenu->VSetVisible(true);
                     return true;
+                }
+
+                if (StrongActorPtr pClaw = g_pApp->GetGameLogic()->GetClawActor())
+                {
+                    pClaw->GetRawComponent<ClawControllableComponent>(true)->OnAnyKeyPressed();
+                    if (g_pApp->GetGameLogic()->GetGameState() == GameState_IngameRunning && !Race::Get().IsRacing())
+                    {
+                        m_CheatCodes.OnKey(evt.key.keysym.sym);
+                    }
                 }
 
                 return m_pKeyboardHandler->VOnKeyDown(evt.key.keysym.sym);
@@ -204,9 +276,11 @@ void HumanView::VOnLostDevice()
 
 }
 
+// Apre il menu principale, o cambia la pagina se era gia' aperto
 bool HumanView::EnterMenu(TiXmlElement* pMenuData)
 {
-    if (m_pMenu == nullptr)
+    const bool bNew = m_pMenu == nullptr;
+    if (bNew)
     {
         m_pMenu.reset(new ScreenElementMenu(g_pApp->GetRenderer()));
         if (!m_pMenu->Initialize(pMenuData))
@@ -218,10 +292,12 @@ bool HumanView::EnterMenu(TiXmlElement* pMenuData)
 
     m_ScreenElements.clear();
     VPushElement(m_pMenu);
+    m_pMenu->OnEnter(bNew);
 
     return true;
 }
 
+// Chiude il livello e apre la schermata del punteggio
 void HumanView::LoadScoreScreen(TiXmlElement* pScoreScreenRootElem)
 {
     m_ScreenElements.clear();
@@ -254,18 +330,30 @@ bool HumanView::LoadGame(TiXmlElement* pLevelXmlElem, LevelData* pLevelData)
 {
     m_pScene->SortSceneNodesByZCoord();
 
-    // Start playing background music
     m_CurrentLevelMusic = "/LEVEL" + ToStr(pLevelData->GetLevelNumber()) +
         "/MUSIC/PLAY.XMI";
 
+    // Le prove automatiche contano i fotogrammi: per loro il livello comincia subito
+    if (TestPlayer::Get().IsActive() || g_pApp->GetDebugOptions()->telemetryObjects)
+    {
+        StartLevelMusic();
+    }
+    else
+    {
+        m_pProcessMgr->AttachProcess(StrongProcessPtr(new LevelUnrollProcess()));
+    }
+
+    return VLoadGameDelegate(pLevelXmlElem, pLevelData);
+}
+
+// Fa partire la musica del livello, che si ripete sempre
+void HumanView::StartLevelMusic()
+{
     SoundInfo soundInfo(m_CurrentLevelMusic);
     soundInfo.isMusic = true;
     soundInfo.loops = -1;
     soundInfo.soundVolume = g_pApp->GetGameConfig()->musicVolume;
-
     IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Request_Play_Sound(soundInfo)));
-
-    return VLoadGameDelegate(pLevelXmlElem, pLevelData);
 }
 
 void HumanView::VPushElement(shared_ptr<IScreenElement> element)
@@ -278,6 +366,7 @@ void HumanView::VRemoveElement(shared_ptr<IScreenElement> element)
     m_ScreenElements.remove(element);
 }
 
+// Sposta l'inquadratura, per esempio quando trema
 void HumanView::VSetCameraOffset(int32 offsetX, int32 offsetY)
 {
     if (m_pCamera)
@@ -290,6 +379,7 @@ void HumanView::VSetCameraOffset(int32 offsetX, int32 offsetY)
     }
 }
 
+// Eventi che cambiano quello che si vede e si sente
 void HumanView::RegisterAllDelegates()
 {
     IEventMgr* pEventMgr = IEventMgr::Get();
@@ -310,6 +400,10 @@ void HumanView::RegisterAllDelegates()
     IEventMgr::Get()->VAddListener(MakeDelegate(
         this, &HumanView::SoundEnabledChangedDelegate), EventData_Sound_Enabled_Changed::sk_EventType);
     IEventMgr::Get()->VAddListener(MakeDelegate(
+        this, &HumanView::FullscreenChangedDelegate), EventData_Fullscreen_Changed::sk_EventType);
+    IEventMgr::Get()->VAddListener(MakeDelegate(
+        this, &HumanView::ChangeMenuOptionDelegate), EventData_Change_Menu_Option::sk_EventType);
+    IEventMgr::Get()->VAddListener(MakeDelegate(
         this, &HumanView::ClawDiedDelegate), EventData_Claw_Died::sk_EventType);
     IEventMgr::Get()->VAddListener(MakeDelegate(
         this, &HumanView::TeleportActorDelegate), EventData_Teleport_Actor::sk_EventType);
@@ -323,9 +417,16 @@ void HumanView::RegisterAllDelegates()
         this, &HumanView::BossFightEndedDelegate), EventData_Boss_Fight_Ended::sk_EventType);
     IEventMgr::Get()->VAddListener(MakeDelegate(
         this, &HumanView::IngameMenuEndGameDelegate), EventData_IngameMenu_End_Game::sk_EventType);
+    IEventMgr::Get()->VAddListener(MakeDelegate(
+        this, &HumanView::PlayCutsceneDelegate), EventData_Play_Cutscene::sk_EventType);
+    IEventMgr::Get()->VAddListener(MakeDelegate(
+        this, &HumanView::ShowMessageDelegate), EventData_Show_Message::sk_EventType);
+    IEventMgr::Get()->VAddListener(MakeDelegate(
+        this, &HumanView::RestoreDefaultKeyBindingsDelegate), EventData_Restore_Default_Key_Bindings::sk_EventType);
     
 }
 
+// Smette di ascoltare gli eventi
 void HumanView::RemoveAllDelegates()
 {
     IEventMgr* pEventMgr = IEventMgr::Get();
@@ -346,6 +447,10 @@ void HumanView::RemoveAllDelegates()
     IEventMgr::Get()->VRemoveListener(MakeDelegate(
         this, &HumanView::SoundEnabledChangedDelegate), EventData_Sound_Enabled_Changed::sk_EventType);
     IEventMgr::Get()->VRemoveListener(MakeDelegate(
+        this, &HumanView::FullscreenChangedDelegate), EventData_Fullscreen_Changed::sk_EventType);
+    IEventMgr::Get()->VRemoveListener(MakeDelegate(
+        this, &HumanView::ChangeMenuOptionDelegate), EventData_Change_Menu_Option::sk_EventType);
+    IEventMgr::Get()->VRemoveListener(MakeDelegate(
         this, &HumanView::ClawDiedDelegate), EventData_Claw_Died::sk_EventType);
     IEventMgr::Get()->VRemoveListener(MakeDelegate(
         this, &HumanView::TeleportActorDelegate), EventData_Teleport_Actor::sk_EventType);
@@ -359,10 +464,16 @@ void HumanView::RemoveAllDelegates()
         this, &HumanView::BossFightEndedDelegate), EventData_Boss_Fight_Ended::sk_EventType);
     IEventMgr::Get()->VRemoveListener(MakeDelegate(
         this, &HumanView::BossFightEndedDelegate), EventData_Boss_Fight_Ended::sk_EventType);
+    IEventMgr::Get()->VRemoveListener(MakeDelegate(
+        this, &HumanView::PlayCutsceneDelegate), EventData_Play_Cutscene::sk_EventType);
+    IEventMgr::Get()->VRemoveListener(MakeDelegate(
+        this, &HumanView::ShowMessageDelegate), EventData_Show_Message::sk_EventType);
+    IEventMgr::Get()->VRemoveListener(MakeDelegate(
+        this, &HumanView::RestoreDefaultKeyBindingsDelegate), EventData_Restore_Default_Key_Bindings::sk_EventType);
 }
 
 //=====================================================================================================================
-// Delegates
+// Risposte agli eventi
 //=====================================================================================================================
 
 void HumanView::NewHUDElementDelegate(IEventDataPtr pEventData)
@@ -391,7 +502,7 @@ void HumanView::ScoreUpdatedDelegate(IEventDataPtr pEventData)
                 shared_ptr<EventData_New_Life> pEvent(new EventData_New_Life(pCastEventData->GetActorId(), 1));
                 IEventMgr::Get()->VQueueEvent(pEvent);
 
-                // Play new life sound
+                // Suono della vita in piu'
                 SoundInfo soundInfo(SOUND_GAME_EXTRA_LIFE);
                 IEventMgr::Get()->VTriggerEvent(IEventDataPtr(
                     new EventData_Request_Play_Sound(soundInfo)));
@@ -404,6 +515,7 @@ void HumanView::ScoreUpdatedDelegate(IEventDataPtr pEventData)
     }
 }
 
+// Aggiorna le vite sulla barra
 void HumanView::LivesUpdatedDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Updated_Lives> pCastEventData = static_pointer_cast<EventData_Updated_Lives>(pEventData);
@@ -417,6 +529,7 @@ void HumanView::LivesUpdatedDelegate(IEventDataPtr pEventData)
     }
 }
 
+// Aggiorna la salute sulla barra
 void HumanView::HealthUpdatedDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Updated_Health> pCastEventData = static_pointer_cast<EventData_Updated_Health>(pEventData);
@@ -436,7 +549,7 @@ void HumanView::AmmoUpdatedDelegate(IEventDataPtr pEventData)
     {
         shared_ptr<EventData_Updated_Ammo> pCastEventData = static_pointer_cast<EventData_Updated_Ammo>(pEventData);
 
-        // TODO: This should be more generic
+        // TODO: renderlo piu' generale
         if ((pCastEventData->GetAmmoType() == AmmoType_Pistol && m_pHUD->IsElementVisible("pistol")) ||
             (pCastEventData->GetAmmoType() == AmmoType_Magic && m_pHUD->IsElementVisible("magic")) ||
             (pCastEventData->GetAmmoType() == AmmoType_Dynamite && m_pHUD->IsElementVisible("dynamite")))
@@ -464,7 +577,7 @@ void HumanView::AmmoTypeUpdatedDelegate(IEventDataPtr pEventData)
 
     if (m_pHUD)
     {
-        // TODO: Redo this to be more general
+        // TODO: renderlo piu' generale
         m_pHUD->SetElementVisible("pistol", false);
         m_pHUD->SetElementVisible("magic", false);
         m_pHUD->SetElementVisible("dynamite", false);
@@ -483,6 +596,7 @@ void HumanView::AmmoTypeUpdatedDelegate(IEventDataPtr pEventData)
     }
 }
 
+// Aggiorna il tempo del potere sulla barra
 void HumanView::PowerupUpdatedTimeDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Updated_Powerup_Time> pCastEventData = static_pointer_cast<EventData_Updated_Powerup_Time>(pEventData);
@@ -511,7 +625,7 @@ void HumanView::PowerupUpdatedStatusDelegate(IEventDataPtr pEventData)
 
         if (!hadPowerup && m_pHUD->IsElementVisible("stopwatch"))
         {
-            // Acquired powerup
+            // Potere preso
             SoundInfo soundInfo("/GAME/MUSIC/POWERUP.XMI");
             soundInfo.isMusic = true;
             soundInfo.loops = -1;
@@ -525,7 +639,7 @@ void HumanView::PowerupUpdatedStatusDelegate(IEventDataPtr pEventData)
         }
         else if (hadPowerup && !m_pHUD->IsElementVisible("stopwatch"))
         {
-            // Lost powerup
+            // Potere finito
             assert(!m_CurrentLevelMusic.empty());
             SoundInfo soundInfo(m_CurrentLevelMusic);
             soundInfo.isMusic = true;
@@ -541,9 +655,9 @@ void HumanView::PowerupUpdatedStatusDelegate(IEventDataPtr pEventData)
 }
 
 #include <cmath>
-// TODO: Handle somehow volume of specific track
-// Mix_VolumeChunk for sound
-// Music has only 1 channel as far as I know so setting volume for music globally should be fine
+// TODO: gestire il volume di ogni traccia.
+// Mix_VolumeChunk vale per un suono; la musica ha un canale solo,
+// quindi va bene un volume unico
 void HumanView::RequestPlaySoundDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Request_Play_Sound> pCastEventData = static_pointer_cast<EventData_Request_Play_Sound>(pEventData);
@@ -556,11 +670,11 @@ void HumanView::RequestPlaySoundDelegate(IEventDataPtr pEventData)
             return;
         }
 
-        if (pSoundInfo->isMusic) // Background music - instrumental
+        if (pSoundInfo->isMusic) // Musica di sottofondo
         {
 #ifdef __EMSCRIPTEN__
-            // TODO: [EMSCRIPTEN] Disable midi sounds for now.
-            // All midi must be converted to MP3 or another web browser compatible formats
+            // TODO: [EMSCRIPTEN] per ora niente musiche MIDI:
+            // andrebbero convertite in MP3 o in un altro formato letto dai browser
             return;
 #endif
             shared_ptr<MidiFile> pMidiFile = MidiResourceLoader::LoadAndReturnMidiFile(pSoundInfo->soundToPlay.c_str());
@@ -568,73 +682,41 @@ void HumanView::RequestPlaySoundDelegate(IEventDataPtr pEventData)
 
             g_pApp->GetAudio()->PlayMusic(pMidiFile->data, pMidiFile->size, pSoundInfo->loops != 0);
         }
-        else // Effect / Speech etc. - WAV
+        else // Effetti, voci e cosi' via - WAV
         {
             SoundProperties soundProperties;
             soundProperties.volume = pSoundInfo->soundVolume;
             soundProperties.loops = pSoundInfo->loops;
 
+            // Il volume non cambia con la distanza: un suono si sente intero o non si sente
             Point soundSourcePos = pSoundInfo->soundSourcePosition;
-            if (pSoundInfo->setPositionEffect)
-            {
-                assert(!soundSourcePos.IsZeroXY());
-            }
-
-            if (pSoundInfo->setDistanceEffect)
-            {
-                /*assert(!soundSourcePos.IsZeroXY());
-                Point soundDistanceDelta = m_pCamera->GetCenterPosition() - soundSourcePos;
-                float length = soundDistanceDelta.Length();
-                float distanceRatio = length / (m_pCamera->GetWidth() / 2);
-                int sdlDistance = std::min(distanceRatio * 255, (float)255);
-                LOG("SDL DISTANCE: " + ToStr(sdlDistance));*/
-            }
-
             bool play = true;
             if (!soundSourcePos.IsZeroXY())
             {
-                const float paddingPx = 150.0f;
-                const float paddingRatio = paddingPx / (float)m_pCamera->GetWidth();
-                if (m_pCamera->IntersectsWithPoint(soundSourcePos, 1.0f + paddingRatio))
+                const float paddingRatio = 150.0f / (float)m_pCamera->GetWidth();
+                play = m_pCamera->IntersectsWithPoint(soundSourcePos, 1.0f + paddingRatio);
+                if (pSoundInfo->setPositionEffect)
                 {
-                    if (pSoundInfo->setDistanceEffect)
-                    {
-                        Point soundDistanceDelta = m_pCamera->GetCenterPosition() - soundSourcePos;
-                        double length = soundDistanceDelta.Length();
-
-                        float distanceRatio = length / ((m_pCamera->GetWidth() / 2) * (1.0f + paddingRatio));
-                        //float distanceRatio = length / pSoundInfo->maxHearDistance;
-                        int sdlDistance = std::min(distanceRatio * 150, (float)150);
-                        /*LOG("SDL DISTANCE: " + ToStr(sdlDistance));
-                        LOG("Length: " + ToStr(length));*/
-                        soundProperties.distance = sdlDistance;
-
-                        if (pSoundInfo->setPositionEffect)
-                        {
-                            double dot = soundDistanceDelta.y;
-                            double det = soundDistanceDelta.x;
-                            double angle = std::atan2(det, dot);
-                            angle *= 180 / M_PI;
-                            angle -= 180;
-
-                            if (angle < 0) angle = fabs(angle) + 180;
-
-                            soundProperties.angle = angle;
-                        }
-                    }
-
-                    /*LOG("CenterPosition: " + m_pCamera->GetCenterPosition().ToString());
-                    LOG("SoundSourcePos: " + soundSourcePos.ToString());*/
-                } else {
-                    play = false;
+                    const int side = (int)m_pCamera->GetWidth() / 3;
+                    const int pan = (int)(soundSourcePos.x - m_pCamera->GetCenterPosition().x) * 100 / side;
+                    soundProperties.pan = (std::max)(-100, (std::min)(100, pan));
                 }
             }
 
             if (play)
             {
+                // Per le prove: con questa variabile ogni suono che parte finisce nel registro
+                static const bool s_bLogSounds = SDL_getenv("OPENCLAW_SOUND_LOG") != NULL;
+                if (s_bLogSounds && g_pApp->GetAudio()->IsSoundActive())
+                {
+                    LOG("SUONO " + ToStr((int)SDL_GetTicks()) + " " + pSoundInfo->soundToPlay +
+                        " " + ToStr(soundProperties.volume) + " " + ToStr(soundProperties.pan));
+                }
                 shared_ptr<Mix_Chunk> pSound = WavResourceLoader::LoadAndReturnSound(pSoundInfo->soundToPlay.c_str());
-                assert(pSound != nullptr);
-                g_pApp->GetAudio()->PlaySound(pSound.get(), soundProperties);
+                if (pSound != nullptr)
+                {
+                    g_pApp->GetAudio()->PlaySound(pSound.get(), soundProperties);
+                }
             }
         }
     }
@@ -642,11 +724,11 @@ void HumanView::RequestPlaySoundDelegate(IEventDataPtr pEventData)
 
 void HumanView::RequestResetLevelDelegate(IEventDataPtr pEventData)
 {
-    // This event actually has nothing but the information that someone requested level reset
+    // Questo evento dice solo che qualcuno ha chiesto di ricominciare il livello
     shared_ptr<EventData_Request_Reset_Level> pCastEventData = 
         static_pointer_cast<EventData_Request_Reset_Level>(pEventData);
 
-    // Reset Graphical representation of level
+    // Ricomincia la parte grafica del livello
     m_ScreenElements.clear();
 
     m_pScene.reset(new ScreenElementScene(g_pApp->GetRenderer()));
@@ -670,7 +752,7 @@ void HumanView::LoadGameDelegate(IEventDataPtr pEventData)
         int levelNumber = pCastEventData->GetLevelNumber();
         int checkpointNumber = pCastEventData->GetCheckpointNumber();
 
-        // Reset Graphical representation of level
+        // Ricomincia la parte grafica del livello
         m_ScreenElements.clear();
         m_pMenu.reset();
         m_pScene.reset(new ScreenElementScene(g_pApp->GetRenderer()));
@@ -678,19 +760,110 @@ void HumanView::LoadGameDelegate(IEventDataPtr pEventData)
         m_pScene->AddChild(INVALID_ACTOR_ID, m_pCamera);
         m_pScene->SetCamera(m_pCamera);
 
-        // Go to menu after finishing last implemented level
+        // Finito l'ultimo livello si torna al menu
         if (levelNumber > g_pApp->GetDebugOptions()->lastImplementedLevel)
         {
             IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Enter_Menu()));
+            // Dopo il livello 14 il gioco e' finito: nessun avviso
+            if (levelNumber <= (int)LEVELS_COUNT)
+            {
+                IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Show_Message("LevelNotImplemented")));
+            }
         }
         else
         {
-            shared_ptr<LevelData> pLevelData(new LevelData(levelNumber, isNewGame, checkpointNumber));
+            shared_ptr<LevelData> pLevelData(new LevelData(levelNumber, isNewGame, checkpointNumber, pCastEventData->GetCustomLevel()));
             g_pApp->GetGameLogic()->SetLevelData(pLevelData);
 
-            g_pApp->GetGameLogic()->VChangeState(GameState_LoadingLevel);
+            /* Rimandato a VOnUpdate: qui si stanno elaborando gli eventi, il livello
+             * vecchio non si puo' togliere e due insieme riempiono la memoria. */
+            g_pApp->GetGameLogic()->RequestLevelLoad();
         }
     }
+}
+
+void HumanView::ShowMessageDelegate(IEventDataPtr pEventData)
+{
+    shared_ptr<EventData_Show_Message> pCastEventData =
+        static_pointer_cast<EventData_Show_Message>(pEventData);
+
+    // Messaggi nella lingua dei dati del gioco. Quelli polacchi sono senza accenti,
+    // che mancano nel carattere della console.
+    static const std::map<std::string, std::pair<std::string, std::string>> s_Messages =
+    {
+        { "NotImplemented", { "This feature is not implemented yet", "Ta funkcja nie jest jeszcze zaimplementowana" } },
+        { "LevelNotImplemented", { "Next level is not implemented yet", "Kolejny poziom nie jest jeszcze zaimplementowany" } },
+    };
+
+    // Con = davanti e' gia' il testo da mostrare
+    const std::string messageId = pCastEventData->GetMessageId();
+    const bool bPlainText = !messageId.empty() && messageId[0] == '=';
+    auto findIt = s_Messages.find(messageId);
+    if (!bPlainText && findIt == s_Messages.end())
+    {
+        LOG_WARNING("Unknown message: " + pCastEventData->GetMessageId());
+        return;
+    }
+
+    const std::string text = bPlainText ? Tr(messageId.substr(1)) :
+        (g_pApp->GetGameDataLanguage() == "pl" ? findIt->second.second : Tr(findIt->second.first));
+
+    if (m_pMessageTexture)
+    {
+        SDL_DestroyTexture(m_pMessageTexture);
+        m_pMessageTexture = NULL;
+    }
+
+    SDL_Surface* pSurface = TTF_RenderUTF8_Blended(g_pApp->GetConsoleFont(), text.c_str(), { 255, 255, 255, 255 });
+    if (pSurface == NULL)
+    {
+        LOG_WARNING("Failed to render message: " + text);
+        return;
+    }
+    m_pMessageTexture = SDL_CreateTextureFromSurface(g_pApp->GetRenderer(), pSurface);
+    SDL_FreeSurface(pSurface);
+
+    m_MessageTimeLeftMs = 3000;
+}
+
+void HumanView::RenderMessage(SDL_Renderer* pRenderer)
+{
+    if (m_pMessageTexture == NULL || m_MessageTimeLeftMs <= 0)
+    {
+        return;
+    }
+
+    // Il quadro non e' ingrandito, quindi il testo si ingrandisce come il resto del gioco
+    float oldScaleX, oldScaleY;
+    SDL_RenderGetScale(pRenderer, &oldScaleX, &oldScaleY);
+    SDL_RenderSetScale(pRenderer, 1.0f, 1.0f);
+
+    const GameOptions* pOptions = g_pApp->GetGameConfig();
+    // Un po' piu' piccolo del resto, per starci sotto l'ultima voce del menu
+    const double scale = (pOptions->scale > 0 ? pOptions->scale : 1.0) * 0.75;
+
+    int textWidth, textHeight;
+    SDL_QueryTexture(m_pMessageTexture, NULL, NULL, &textWidth, &textHeight);
+
+    SDL_Rect textRect;
+    textRect.w = (int)(textWidth * scale);
+    textRect.h = (int)(textHeight * scale);
+    textRect.x = (pOptions->windowWidth - textRect.w) / 2;
+    const int padding = (int)(8 * scale);
+
+    // In fondo, sotto le voci del menu
+    textRect.y = pOptions->windowHeight - textRect.h - 2 * padding;
+    SDL_Rect boxRect = { textRect.x - padding, textRect.y - padding, textRect.w + 2 * padding, textRect.h + 2 * padding };
+
+    SDL_SetRenderDrawBlendMode(pRenderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 200);
+    SDL_RenderFillRect(pRenderer, &boxRect);
+    SDL_SetRenderDrawColor(pRenderer, 200, 170, 60, 255);
+    SDL_RenderDrawRect(pRenderer, &boxRect);
+    SDL_RenderCopy(pRenderer, m_pMessageTexture, NULL, &textRect);
+
+    SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 255);
+    SDL_RenderSetScale(pRenderer, oldScaleX, oldScaleY);
 }
 
 void HumanView::EnterMenuDelegate(IEventDataPtr pEventData)
@@ -711,6 +884,37 @@ void HumanView::EnterMenuDelegate(IEventDataPtr pEventData)
     //g_pApp->GetGameLogic()->UnloadLevel();
 
     g_pApp->GetGameLogic()->VChangeState(GameState_LoadingMenu);
+}
+
+void HumanView::PlayCutsceneDelegate(IEventDataPtr pEventData)
+{
+    shared_ptr<EventData_Play_Cutscene> pCastEventData =
+        static_pointer_cast<EventData_Play_Cutscene>(pEventData);
+
+    // -1 vuol dire tutti quelli sbloccati
+    std::vector<int> movies = pCastEventData->GetMovies();
+    if (movies.size() == 1 && movies[0] < 0)
+    {
+        movies = Cutscenes::GetUnlockedMovies();
+    }
+
+    m_ScreenElements.clear();
+    m_pScene.reset();
+    m_pHUD.reset();
+    m_pIngameMenu.reset();
+
+    m_pCamera->SetParent(nullptr);
+    m_pCamera->SetTarget(nullptr);
+
+    g_pApp->GetAudio()->StopAllSounds();
+    if (g_pApp->GetGameLogic()->GetGameState() != GameState_Cutscene)
+    {
+        g_pApp->GetGameLogic()->VChangeState(GameState_Cutscene);
+    }
+
+    shared_ptr<ScreenElementCutscene> pCutscene(new ScreenElementCutscene(g_pApp->GetRenderer(),
+        movies, pCastEventData->GetFinishedEvent()));
+    VPushElement(pCutscene);
 }
 
 void HumanView::FinishedLevelDelegate(IEventDataPtr pEventData)
@@ -752,7 +956,7 @@ void HumanView::BossFightEndedDelegate(IEventDataPtr pEventData)
 
     m_pHUD->SetElementVisible("bossbar", false);
 
-    // Does music go back to original level one once the boss is defeated ?
+    // Battuto il boss, torna la musica del livello?
     /*SoundInfo soundInfo(m_CurrentLevelMusic);
     soundInfo.isMusic = true;
     soundInfo.loops = -1;
@@ -768,12 +972,14 @@ void HumanView::SetVolumeDelegate(IEventDataPtr pEventData)
 
     if (pCastEventData)
     {
+        bool bChanged = false;
         if (pCastEventData->GetIsMusicVolume())
         {
             if (pCastEventData->GetIsDelta())
             {
                 int currentVolume = g_pApp->GetAudio()->GetMusicVolume();
                 g_pApp->GetAudio()->SetMusicVolume(currentVolume + pCastEventData->GetVolume());
+                bChanged = g_pApp->GetAudio()->GetMusicVolume() != currentVolume;
             }
             else
             {
@@ -786,15 +992,27 @@ void HumanView::SetVolumeDelegate(IEventDataPtr pEventData)
             {
                 int currentVolume = g_pApp->GetAudio()->GetSoundVolume();
                 g_pApp->GetAudio()->SetSoundVolume(currentVolume + pCastEventData->GetVolume());
+                bChanged = g_pApp->GetAudio()->GetSoundVolume() != currentVolume;
             }
             else
             {
                 g_pApp->GetAudio()->SetSoundVolume(pCastEventData->GetVolume());
             }
         }
+
+        // Il cursore suona solo se si e' mosso: a fine corsa resta zitto
+        if (bChanged)
+        {
+            SoundInfo soundInfo(pCastEventData->GetIsMusicVolume() ? "/STATES/MENU/MUSIC/CHORD.XMI" : SOUND_MENU_CHANGE_MENU_ITEM);
+            soundInfo.isMusic = pCastEventData->GetIsMusicVolume();
+            IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Request_Play_Sound(soundInfo)));
+        }
+
+        g_pApp->SaveGameOptions();
     }
 }
 
+// Dal menu si accendono o spengono suoni e musica
 void HumanView::SoundEnabledChangedDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Sound_Enabled_Changed> pCastEventData =
@@ -810,7 +1028,87 @@ void HumanView::SoundEnabledChangedDelegate(IEventDataPtr pEventData)
         {
             g_pApp->GetAudio()->SetSoundActive(pCastEventData->GetIsEnabled());
         }
+
+        g_pApp->SaveGameOptions();
     }
+}
+
+void HumanView::ChangeMenuOptionDelegate(IEventDataPtr pEventData)
+{
+    shared_ptr<EventData_Change_Menu_Option> pCastEventData =
+        static_pointer_cast<EventData_Change_Menu_Option>(pEventData);
+
+    int* pValue = g_pApp->GetMenuOption(pCastEventData->GetOption());
+    if (pValue == NULL)
+    {
+        LOG_ERROR("Unknown menu option: " + pCastEventData->GetOption());
+        return;
+    }
+
+    const int delta = pCastEventData->GetDelta();
+    const bool bLanguage = pCastEventData->GetOption() == "Language";
+    const int value = bLanguage ? delta : delta == 0 ? !*pValue : (std::max)(1, (std::min)(10, *pValue + delta));
+    if (value == *pValue)
+    {
+        return;
+    }
+    *pValue = value;
+    if (delta != 0 && !bLanguage)
+    {
+        IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Request_Play_Sound(SoundInfo(SOUND_MENU_CHANGE_MENU_ITEM))));
+    }
+    // Il menu si rifa' al prossimo giro: adesso sta ancora rispondendo al tasto
+    m_bRecreateMenu |= bLanguage || pCastEventData->GetOption() == "WideScreen";
+    g_pApp->SaveGameOptions();
+}
+
+void HumanView::RecreateMenu()
+{
+    m_bRecreateMenu = false;
+    g_pApp->ApplyLanguage();
+    g_pApp->ApplyScreenFormat();
+    // Quello della pausa se c'e' una partita, altrimenti il principale
+    shared_ptr<ScreenElementMenu>& pOldMenu = m_pIngameMenu ? m_pIngameMenu : m_pMenu;
+    TiXmlElement* pMenuData = XmlResourceLoader::LoadAndReturnRootXmlElement(m_pIngameMenu ? "INGAME_MENU.XML" : "MENU.XML");
+    if (!pOldMenu || pMenuData == NULL)
+    {
+        return;
+    }
+    if (shared_ptr<ScreenElementMenu> pMenu = pOldMenu->Recreate(pMenuData))
+    {
+        for (shared_ptr<IScreenElement>& pElement : m_ScreenElements)
+        {
+            if (pElement == pOldMenu)
+            {
+                pElement = pMenu;
+            }
+        }
+        pOldMenu = pMenu;
+    }
+    if (m_pIngameMenu)
+    {
+        // Il menu principale si rifara' tornandoci, con la larghezza nuova
+        m_pMenu.reset();
+    }
+}
+
+// Dal menu si passa a schermo intero o a finestra
+void HumanView::FullscreenChangedDelegate(IEventDataPtr pEventData)
+{
+    shared_ptr<EventData_Fullscreen_Changed> pCastEventData =
+        static_pointer_cast<EventData_Fullscreen_Changed>(pEventData);
+
+    if (pCastEventData)
+    {
+        g_pApp->SetFullscreen(pCastEventData->GetIsFullscreen());
+        g_pApp->SaveGameOptions();
+    }
+}
+
+void HumanView::RestoreDefaultKeyBindingsDelegate(IEventDataPtr pEventData)
+{
+    g_pApp->GetKeyBindings()->SetDefaults(g_pApp->GetControlOptions()->useAlternateControls);
+    g_pApp->SaveGameOptions();
 }
 
 void HumanView::ClawDiedDelegate(IEventDataPtr pEventData)
@@ -818,6 +1116,7 @@ void HumanView::ClawDiedDelegate(IEventDataPtr pEventData)
     shared_ptr<EventData_Claw_Died> pCastEventData =
         static_pointer_cast<EventData_Claw_Died>(pEventData);
 
+    // La partita finisce quando Claw muore senza vite di scorta
     if (pCastEventData->GetRemainingLives() < 0)
     {
         TiXmlElement* pXmlGameOverMenuRoot = XmlResourceLoader::LoadAndReturnRootXmlElement("GAME_OVER_MENU.XML");
@@ -836,7 +1135,7 @@ void HumanView::ClawDiedDelegate(IEventDataPtr pEventData)
         StrongProcessPtr pDeathProcess(
             new DeathFadeInOutProcess(pCastEventData->GetDeathPosition(), 1450, 1450, 0, 0));
         m_pProcessMgr->AttachProcess(pDeathProcess);
-        // Needs to be called here
+        // Va chiamata qui
         pDeathProcess->VOnInit();
     }
 }
@@ -851,19 +1150,20 @@ void HumanView::TeleportActorDelegate(IEventDataPtr pEventData)
         StrongProcessPtr pTeleportSfxProcess(
             new TeleportFadeInOutProcess(1150, 1150));
         m_pProcessMgr->AttachProcess(pTeleportSfxProcess);
-        // Needs to be called here
+        // Va chiamata qui
         pTeleportSfxProcess->VOnInit();
     }
 }
 
 void HumanView::IngameMenuEndGameDelegate(IEventDataPtr pEventData)
 {
+    Race::Get().Leave();
     IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Enter_Menu()));
 }
 
 //=================================================================================================
-// 
-// class SpecialEffectProcess
+//
+// SpecialEffectProcess
 //
 //=================================================================================================
 
@@ -881,8 +1181,185 @@ void SpecialEffectProcess::VRestoreStates()
 }
 
 //=================================================================================================
-// 
-// class DeathFadeInOutProcess
+//
+// LevelUnrollProcess
+//
+//=================================================================================================
+
+static const int UNROLL_TIME = 1500;
+static const int UNROLL_RADIUS = 50;
+static const int UNROLL_WIDTH = UNROLL_RADIUS * 2;
+// Quanto foglio resta avvolto oltre il raggio: vicino al bordo destro il rotolo si consuma
+static const int UNROLL_EDGE = (int)(M_PI * UNROLL_RADIUS) - UNROLL_RADIUS;
+
+bool LevelUnrollProcess::s_bRunning = false;
+
+LevelUnrollProcess::LevelUnrollProcess()
+    :
+    SpecialEffectProcess(),
+    m_pPicture(NULL),
+    m_CurrentTime(0)
+{
+
+}
+
+LevelUnrollProcess::~LevelUnrollProcess()
+{
+    if (m_pPicture != NULL)
+    {
+        SDL_DestroyTexture(m_pPicture);
+    }
+    // Finito o interrotto a meta', il gioco deve ripartire: ci pensa la classe madre
+    s_bRunning = false;
+}
+
+void LevelUnrollProcess::VRestoreStates()
+{
+    s_bRunning = false;
+    SpecialEffectProcess::VRestoreStates();
+}
+
+// Disegna il gioco su un'immagine invece che sullo schermo
+bool LevelUnrollProcess::TakePicture()
+{
+    SDL_Renderer* pRenderer = g_pApp->GetRenderer();
+    const Point size = g_pApp->GetWindowSizeScaled();
+    const Point scale = g_pApp->GetScale();
+    m_pPicture = SDL_CreateTexture(pRenderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
+        (int)(size.x * scale.x), (int)(size.y * scale.y));
+    if (m_pPicture == NULL)
+    {
+        return false;
+    }
+
+    SDL_Texture* pOldTarget = SDL_GetRenderTarget(pRenderer);
+    const bool bTaken = SDL_SetRenderTarget(pRenderer, m_pPicture) == 0;
+    if (bTaken)
+    {
+        SDL_RenderSetScale(pRenderer, (float)scale.x, (float)scale.y);
+        g_pApp->GetHumanView()->SetPostponeRenderPresent(true);
+        g_pApp->GetHumanView()->VOnRender(0);
+        SDL_SetRenderTarget(pRenderer, pOldTarget);
+    }
+    SDL_RenderSetScale(pRenderer, (float)scale.x, (float)scale.y);
+    return bTaken;
+}
+
+void LevelUnrollProcess::VOnUpdate(uint32 msDiff)
+{
+    HumanView* pView = g_pApp->GetHumanView();
+    if (m_pPicture == NULL)
+    {
+        // Aspetta che il gioco abbia fatto il primo passo: prima l'inquadratura non e' a posto
+        pView->SetRendering(false);
+        s_bRunning = true;
+        if (g_pApp->GetGameLogic()->GetGameState() != GameState_IngameRunning ||
+            g_pApp->GetGameLogic()->GetLevelTime() == 0)
+        {
+            return;
+        }
+
+        pView->SetRendering(true);
+        if (!TakePicture())
+        {
+            LOG_WARNING("Cannot draw into a texture, the level starts at once");
+            pView->StartLevelMusic();
+            Succeed();
+            return;
+        }
+        pView->SetRendering(false);
+        g_pApp->GetGameLogic()->SetRunning(false);
+        Util::PlaySimpleSound(SOUND_GAME_FLAG_WAVE);
+    }
+    else
+    {
+        // Un'immagine in ritardo non deve far saltare il rotolo
+        m_CurrentTime += (std::min)((int)msDiff, 50);
+    }
+
+    if (m_CurrentTime >= UNROLL_TIME)
+    {
+        pView->StartLevelMusic();
+        Succeed();
+        return;
+    }
+    VRender(msDiff);
+}
+
+void LevelUnrollProcess::VRender(uint32 msDiff)
+{
+    SDL_Renderer* pRenderer = g_pApp->GetRenderer();
+    const Point size = g_pApp->GetWindowSizeScaled();
+    const Point scale = g_pApp->GetScale();
+    const int height = (int)size.y;
+    const int pictureHeight = (int)(size.y * scale.y);
+    const int steps = (int)size.x - UNROLL_WIDTH;
+    const int step = steps * m_CurrentTime / UNROLL_TIME;
+    const int toEdge = steps - step;
+
+    SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 255);
+    SDL_RenderClear(pRenderer);
+
+    // La parte gia' srotolata. Vicino al bordo la si vede anche dove il rotolo e' finito
+    int first = 0;
+    int shown = step;
+    if (toEdge <= UNROLL_EDGE)
+    {
+        first = UNROLL_WIDTH - toEdge * UNROLL_WIDTH / UNROLL_EDGE;
+        shown = step + UNROLL_WIDTH;
+    }
+    SDL_SetTextureColorMod(m_pPicture, 255, 255, 255);
+    SDL_SetTextureBlendMode(m_pPicture, SDL_BLENDMODE_NONE);
+    SDL_Rect source = { 0, 0, (int)(shown * scale.x), pictureHeight };
+    SDL_Rect target = { 0, 0, shown, height };
+    SDL_RenderCopy(pRenderer, m_pPicture, &source, &target);
+
+    // Il rotolo: colonna per colonna il retro del foglio, scuro ai lati e chiaro in mezzo
+    source.w = (std::max)(1, (int)scale.x);
+    target.w = 1;
+    for (int i = first; i < UNROLL_WIDTH; i++)
+    {
+        const int column = step + (int)(acos((double)(i - UNROLL_RADIUS) / UNROLL_RADIUS) * UNROLL_RADIUS);
+        source.x = (int)(column * scale.x);
+        target.x = step + i;
+        if (column >= (int)size.x)
+        {
+            SDL_SetRenderDrawBlendMode(pRenderer, SDL_BLENDMODE_NONE);
+            SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 255);
+            SDL_RenderFillRect(pRenderer, &target);
+            continue;
+        }
+
+        const int light = 16 + (int)(sin((double)i / UNROLL_WIDTH * M_PI) * 32.0);
+        SDL_SetTextureBlendMode(m_pPicture, SDL_BLENDMODE_NONE);
+        if (light < 32)
+        {
+            const Uint8 shade = (Uint8)(255 * (32 + light) / 64);
+            SDL_SetTextureColorMod(m_pPicture, shade, shade, shade);
+            SDL_RenderCopy(pRenderer, m_pPicture, &source, &target);
+            continue;
+        }
+
+        // Nella parte chiara il colore sale di 16 e poi cresce fino a una volta e mezza
+        const int more = light - 32;
+        const Uint8 extra = (Uint8)(255 * more / 32);
+        const Uint8 base = (Uint8)(16 + 16 * more / 32);
+        SDL_SetTextureColorMod(m_pPicture, 255, 255, 255);
+        SDL_RenderCopy(pRenderer, m_pPicture, &source, &target);
+        SDL_SetTextureBlendMode(m_pPicture, SDL_BLENDMODE_ADD);
+        SDL_SetTextureColorMod(m_pPicture, extra, extra, extra);
+        SDL_RenderCopy(pRenderer, m_pPicture, &source, &target);
+        SDL_SetRenderDrawBlendMode(pRenderer, SDL_BLENDMODE_ADD);
+        SDL_SetRenderDrawColor(pRenderer, base, base, base, 255);
+        SDL_RenderFillRect(pRenderer, &target);
+    }
+
+    Util::RenderForcePresent(pRenderer);
+}
+
+//=================================================================================================
+//
+// DeathFadeInOutProcess
 //
 //=================================================================================================
 
@@ -914,25 +1391,25 @@ void DeathFadeInOutProcess::VOnInit()
     assert(g_pApp->GetHumanView());
     assert(g_pApp->GetHumanView()->GetCamera());
 
-    // Recalc epicenter to screen-local coordinates
+    // Porta il centro in coordinate dello schermo
     Point windowSize = g_pApp->GetWindowSizeScaled();
     shared_ptr<CameraNode> pCamera = g_pApp->GetHumanView()->GetCamera();
     Point cameraPos = pCamera->GetPosition();
 
     m_Epicenter.Set(m_Epicenter.x - cameraPos.x, m_Epicenter.y - cameraPos.y);
 
-    // Apply scale
+    // Applica l'ingrandimento
     Point scale = g_pApp->GetScale();
     m_Epicenter.Set(m_Epicenter.x / scale.x, m_Epicenter.y / scale.y);
 
-    // Stop game logic update during fade in/out
+    // Durante la dissolvenza il gioco si ferma
     g_pApp->GetGameLogic()->SetRunning(false);
 
-    // Also we will render as we want to
+    // E a disegnare ci pensiamo noi
     g_pApp->GetHumanView()->SetRendering(false);
     g_pApp->GetHumanView()->SetPostponeRenderPresent(true);
 
-    // Calculate graphics fade speed
+    // Velocita' della dissolvenza
     m_FadeInSpeed.x = (windowSize.x / (double)m_FadeInDuration) / 2.0;
     m_FadeInSpeed.y = (windowSize.y / (double)m_FadeInDuration) / 2.0;
 
@@ -991,11 +1468,14 @@ void DeathFadeInOutProcess::VOnUpdate(uint32 msDiff)
             {
                 Succeed();
 
-                // This should not be here, since it does not know that Claw died here...
+                // Non dovrebbe stare qui: non sa che Claw e' morto...
                 StrongActorPtr pClaw = g_pApp->GetGameLogic()->GetClawActor();
                 assert(pClaw != nullptr);
 
                 IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Claw_Respawned(pClaw->GetGUID())));
+
+                // Da qui mostra di nuovo il gioco: mostrare anche noi farebbe aspettare due giri di schermo
+                return;
             }
             break;
         }
@@ -1019,7 +1499,7 @@ void DeathFadeInOutProcess::VRender(uint32 msDiff)
     g_pApp->GetHumanView()->VOnRender(msDiff);
     g_pApp->GetHumanView()->SetRendering(false);*/
 
-    // Render fade in/outs according to current state
+    // Disegna la dissolvenza secondo il punto in cui e'
     int referenceTime = 0;
     Point *fadeSpeed = &m_FadeInSpeed;
     if (m_DeathFadeState == DeathFadeState_FadingIn)
@@ -1032,40 +1512,35 @@ void DeathFadeInOutProcess::VRender(uint32 msDiff)
         fadeSpeed = &m_FadeOutSpeed;
     }
 
-    // Left -> right rect
+    // Strisce nere: riempirle costa niente, crearne le immagini a ogni fotogramma dimezzava la velocita' sulla Vita
+    SDL_SetRenderDrawBlendMode(pRenderer, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 255);
+
+    // Da sinistra a destra
     int currentWidth = (int)((double)referenceTime * fadeSpeed->x);
     //LOG("Current width: " + ToStr(currentWidth));
     SDL_Rect leftRect = { 0, 0, currentWidth, (int)windowSize.y };
-    SDL_Texture* pLeftRectTexture = Util::CreateSDLTextureRect(leftRect.w, leftRect.h, COLOR_BLACK, pRenderer);
-    SDL_RenderCopy(pRenderer, pLeftRectTexture, NULL, &leftRect);
+    SDL_RenderFillRect(pRenderer, &leftRect);
 
-    // Right -> left rect
+    // Da destra a sinistra
     SDL_Rect rightRect = { (int)windowSize.x - currentWidth , 0, currentWidth, (int)windowSize.y };
-    SDL_Texture* pRightRectTexture = Util::CreateSDLTextureRect(rightRect.w, rightRect.h, COLOR_BLACK, pRenderer);
-    SDL_RenderCopy(pRenderer, pRightRectTexture, NULL, &rightRect);
+    SDL_RenderFillRect(pRenderer, &rightRect);
 
     int currentHeight = (int)((double)referenceTime * fadeSpeed->y);
-    // Top -> Down
+    // Dall'alto in basso
     SDL_Rect topRect = { 0, 0, (int)windowSize.x, currentHeight };
-    SDL_Texture* pTopTexture = Util::CreateSDLTextureRect(topRect.w, topRect.h, COLOR_BLACK, pRenderer);
-    SDL_RenderCopy(pRenderer, pTopTexture, NULL, &topRect);
+    SDL_RenderFillRect(pRenderer, &topRect);
 
-    // Down -> Top
+    // Dal basso in alto
     SDL_Rect bottomRect = { 0, (int)windowSize.y - currentHeight, (int)windowSize.x, currentHeight };
-    SDL_Texture* pBottomTexture = Util::CreateSDLTextureRect(bottomRect.w, bottomRect.h, COLOR_BLACK, pRenderer);
-    SDL_RenderCopy(pRenderer, pBottomTexture, NULL, &bottomRect);
-
-    SDL_DestroyTexture(pLeftRectTexture);
-    SDL_DestroyTexture(pRightRectTexture);
-    SDL_DestroyTexture(pTopTexture);
-    SDL_DestroyTexture(pBottomTexture);
+    SDL_RenderFillRect(pRenderer, &bottomRect);
 
     Util::RenderForcePresent(pRenderer);
 }
 
 //=================================================================================================
-// 
-// class FadingLine - helper that represents line on the screen that is fading in or out
+//
+// FadingLine - una riga dello schermo che appare o sparisce
 //
 //=================================================================================================
 
@@ -1126,7 +1601,7 @@ void FadingLine::Update(uint32 msDiff)
 
     if (m_CurrentTime >= m_SingleFragmentFadeTime)
     {
-        // TODO: Handle possible overflow
+        // TODO: gestire il tempo che avanza
         //m_CurrentTime -= m_SingleFragmentFadeTime;
         m_CurrentTime = 0;
         int fadedElemIdx = m_pPrimeSearch->GetNext();
@@ -1140,6 +1615,7 @@ void FadingLine::Update(uint32 msDiff)
     }
 }
 
+// Riporta la linea all'inizio, da riempire o da svuotare
 void FadingLine::Reset(int fadeDelay, bool isFadingIn)
 {
     m_bIsActive = false;
@@ -1196,8 +1672,8 @@ void FadingLine::Render(SDL_Renderer* pRenderer, SDL_Texture* pFragmentTexture, 
 }
 
 //=================================================================================================
-// 
-// class TeleportFadeInOutProcess
+//
+// TeleportFadeInOutProcess
 //
 //=================================================================================================
 
@@ -1225,14 +1701,14 @@ void TeleportFadeInOutProcess::VOnInit()
     assert(g_pApp->GetHumanView());
     assert(g_pApp->GetHumanView()->GetCamera());
 
-    // Stop game logic update during fade in/out
+    // Durante la dissolvenza il gioco si ferma
     g_pApp->GetGameLogic()->SetRunning(false);
     g_pApp->GetHumanView()->SetPostponeRenderPresent(true);
     g_pApp->GetHumanView()->SetRendering(false);
 
     Point windowSize = g_pApp->GetWindowSizeScaled();
 
-    // Calculate graphics fade speed
+    // Velocita' della dissolvenza
     m_FadeInSpeed.x = (windowSize.x / (double)m_FadeInDuration) / 2.0;
     m_FadeInSpeed.y = (windowSize.y / (double)m_FadeInDuration) / 2.0;
 
@@ -1292,6 +1768,7 @@ void TeleportFadeInOutProcess::VOnUpdate(uint32 msDiff)
             if (m_CurrentTime >= m_FadeOutDuration)
             {
                 Succeed();
+                return;     // Come sopra: qui mostra di nuovo il gioco
             }
             break;
 
@@ -1309,7 +1786,7 @@ void TeleportFadeInOutProcess::VRender(uint32 msDiff)
 
     Point windowSize = g_pApp->GetWindowSizeScaled();
 
-    // Render fade in/outs according to current state
+    // Disegna la dissolvenza secondo il punto in cui e'
     int referenceTime = 0;
     Point *fadeSpeed = &m_FadeInSpeed;
     if (m_TeleportState == TeleportState_FadingIn)
@@ -1324,20 +1801,19 @@ void TeleportFadeInOutProcess::VRender(uint32 msDiff)
 
     referenceTime = max(0, referenceTime);
 
-    // Left -> right rect
+    // Strisce nere: riempirle costa niente, crearne le immagini a ogni fotogramma dimezzava la velocita' sulla Vita
+    SDL_SetRenderDrawBlendMode(pRenderer, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 255);
+
+    // Da sinistra a destra
     int currentWidth = (int)((double)referenceTime * fadeSpeed->x);
     //LOG("Current width: " + ToStr(currentWidth));
     SDL_Rect leftRect = { 0, 0, currentWidth, (int)windowSize.y };
-    SDL_Texture* pLeftRectTexture = Util::CreateSDLTextureRect(leftRect.w, leftRect.h, COLOR_BLACK, pRenderer);
-    SDL_RenderCopy(pRenderer, pLeftRectTexture, NULL, &leftRect);
+    SDL_RenderFillRect(pRenderer, &leftRect);
 
-    // Right -> left rect
+    // Da destra a sinistra
     SDL_Rect rightRect = { (int)windowSize.x - currentWidth, 0, currentWidth, (int)windowSize.y };
-    SDL_Texture* pRightRectTexture = Util::CreateSDLTextureRect(rightRect.w, rightRect.h, COLOR_BLACK, pRenderer);
-    SDL_RenderCopy(pRenderer, pRightRectTexture, NULL, &rightRect);
-
-    SDL_DestroyTexture(pLeftRectTexture);
-    SDL_DestroyTexture(pRightRectTexture);
+    SDL_RenderFillRect(pRenderer, &rightRect);
 
     Util::RenderForcePresent(pRenderer);
 }

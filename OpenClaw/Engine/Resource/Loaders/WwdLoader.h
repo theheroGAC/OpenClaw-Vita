@@ -5,6 +5,7 @@
 #include <tinyxml.h>
 #include "../ResourceCache.h"
 
+// Un livello tenuto in memoria
 class WwdResourceExtraData : public IResourceExtraData
 {
 public:
@@ -14,10 +15,15 @@ public:
     void LoadWwd(char* rawBuffer, uint32 size);
     WapWwd* GetWwd() { return _wapWorldLevel; }
 
+    /* Libera il livello letto ma tiene i dati grezzi: LoadAndReturnWwd lo rilegge
+     * quando serve. Sulla console fa risparmiare memoria mentre nascono gli attori. */
+    void ReleaseWwd();
+
 private:
     WapWwd* _wapWorldLevel;
 };
 
+// Legge i file WWD: i livelli
 class WwdResourceLoader : public IResourceLoader
 {
 public:
@@ -28,6 +34,7 @@ public:
     virtual bool VLoadResource(char* rawBuffer, uint32 rawSize, std::shared_ptr<ResourceHandle> handle);
 
     static WapWwd* LoadAndReturnWwd(const char* resourceString);
+    static void ReleaseCachedWwd(const char* resourceString);
     static std::shared_ptr<WwdResourceLoader> Create();
 };
 

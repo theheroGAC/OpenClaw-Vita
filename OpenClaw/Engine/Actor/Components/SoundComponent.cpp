@@ -34,7 +34,7 @@ bool SoundComponent::VInit(TiXmlElement* data)
 
             auto result = _soundMap.insert(std::make_pair(soundNameKey, sound));
 
-            // Check if we dont already have the sound loaded
+            // Controlla che il suono non sia gia' caricato
             bool inserted = result.second;
             if (!inserted)
             {
@@ -61,6 +61,7 @@ TiXmlElement* SoundComponent::VGenerateXml()
     return baseElement;
 }
 
+// Un suono dell'attore, dato il nome
 weak_ptr<Mix_Chunk> SoundComponent::GetSound(std::string soundName)
 {
     if (HasSound(soundName))

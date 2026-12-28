@@ -94,7 +94,7 @@ void TriggerComponent::VPostInit()
         int offsetX = 0;
         int offsetY = 0;
 
-        // Set size from current image if necessary
+        // Prende la grandezza dall'immagine, se serve
         if (fabs(m_Size.x) < DBL_EPSILON || fabs(m_Size.y) < DBL_EPSILON)
         {
             shared_ptr<ActorRenderComponent> pRenderComponent =
@@ -139,7 +139,7 @@ void TriggerComponent::OnActorEntered(Actor* pActor, FixtureType triggerType)
         return;
     }
 
-    // Part of the actor may already be inside the trigger. If it is, ignore it
+    // Se una parte dell'attore era gia' dentro, non conta
     if (HasOverlappingActor(pActor))
     {
         AddOverlappingActor(pActor);
@@ -151,7 +151,6 @@ void TriggerComponent::OnActorEntered(Actor* pActor, FixtureType triggerType)
     {
         SoundInfo soundInfo(findIt->second);
         soundInfo.soundSourcePosition = m_pOwner->GetPositionComponent()->GetPosition();
-        soundInfo.setPositionEffect = true;
         IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Request_Play_Sound(soundInfo)));
     }
 
@@ -173,6 +172,7 @@ void TriggerComponent::OnActorEntered(Actor* pActor, FixtureType triggerType)
     }*/
 }
 
+// Un attore e' uscito dalla zona. Se la tocca ancora con un'altra parte non conta
 void TriggerComponent::OnActorLeft(Actor* pActor, FixtureType triggerType)
 {
     if (m_DeactivatedTriggerTypesMap[triggerType] == true)
@@ -191,13 +191,13 @@ void TriggerComponent::OnActorLeft(Actor* pActor, FixtureType triggerType)
     {
         SoundInfo soundInfo(findIt->second);
         soundInfo.soundSourcePosition = m_pOwner->GetPositionComponent()->GetPosition();
-        soundInfo.setPositionEffect = true;
         IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Request_Play_Sound(soundInfo)));
     }
 
     NotifyLeaveTrigger(pActor, triggerType);
 }
 
+// Posizione e misure della zona
 SDL_Rect TriggerComponent::GetTriggerArea()
 {
     SDL_Rect triggerArea = { 0 };
@@ -219,6 +219,7 @@ void TriggerComponent::AddOverlappingActor(Actor* pActor)
     m_ActorsInsideList.push_back(pActor);
 }
 
+// L'attore non tocca piu' la zona
 void TriggerComponent::RemoveOverlappingActor(Actor* pActor)
 {
     for (auto iter = m_ActorsInsideList.begin(); iter != m_ActorsInsideList.end(); ++iter)
@@ -232,6 +233,7 @@ void TriggerComponent::RemoveOverlappingActor(Actor* pActor)
     LOG_WARNING("Could not remove overlapping actor - no such actor found")
 }
 
+// Vero se l'attore e' nella zona
 bool TriggerComponent::HasOverlappingActor(Actor* pActor)
 {
     if (std::find(m_ActorsInsideList.begin(), m_ActorsInsideList.end(), pActor) != m_ActorsInsideList.end())
@@ -243,7 +245,7 @@ bool TriggerComponent::HasOverlappingActor(Actor* pActor)
 }
 
 //=====================================================================================================================
-// TriggerSubject implementation
+// TriggerSubject
 //=====================================================================================================================
 
 void TriggerSubject::NotifyEnterTrigger(Actor* pActorWhoEntered, FixtureType triggerType)
@@ -254,6 +256,7 @@ void TriggerSubject::NotifyEnterTrigger(Actor* pActorWhoEntered, FixtureType tri
     }
 }
 
+// Un attore e' uscito dalla zona
 void TriggerSubject::NotifyLeaveTrigger(Actor* pActorWhoLeft, FixtureType triggerType)
 {
     for (TriggerObserver* pObserver : m_Observers)

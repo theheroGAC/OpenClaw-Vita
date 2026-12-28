@@ -7,13 +7,13 @@
 
 #include "EventMgr.h"
 
-// Auxiliary data decls ...
+// Dati aggiuntivi
 //
-// data that is passed per-event in the userData parameter
-// 
-// ( for some, but not all, events )
+// passati insieme all'evento nel parametro userData
+//
+// (solo per alcuni eventi)
 
-//-- new object notification
+// -- e' nato un oggetto
 
 
 //void RegisterEngineScriptEvents(void);
@@ -60,7 +60,7 @@ private: \
 //MAKE_EVENT_1_PARAM(Stop_Jump, bool, Now)
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_NewActor - This event is sent out when an actor is *actually* created.
+// EventData_NewActor - un attore e' stato creato *davvero*
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_New_Actor : public BaseEventData
 {
@@ -123,7 +123,7 @@ private:
 
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Destroy_Actor - sent when actors are destroyed    
+// EventData_Destroy_Actor - un attore viene distrutto
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Destroy_Actor : public BaseEventData
 {
@@ -169,7 +169,7 @@ private:
 
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Move_Actor - sent when actors are moved
+// EventData_Move_Actor - un attore si e' spostato
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Move_Actor : public BaseEventData
 {
@@ -233,7 +233,7 @@ private:
 
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_New_Render_Component - This event is sent out when an actor is *actually* created.
+// EventData_New_Render_Component - e' nato un componente da disegnare
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_New_Render_Component : public BaseEventData
 {
@@ -293,7 +293,7 @@ private:
 
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Modified_Render_Component - This event is sent out when a render component is changed
+// EventData_Modified_Render_Component - e' cambiato un componente da disegnare
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Modified_Render_Component : public BaseEventData
 {
@@ -347,7 +347,7 @@ private:
 
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Environment_Loaded - this event is sent when a new game is started
+// EventData_Environment_Loaded - comincia una partita nuova
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Environment_Loaded : public BaseEventData
 {
@@ -365,14 +365,9 @@ public:
 
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Environment_Loaded - this event is sent when a client has loaded its environment
-//   This is special because we only want this event to go from client to server, and stop there. The
-//   EventData_Environment_Loaded is received by server and proxy logics alike. Thy to do this with just the above 
-//   event and you'll get into an endless loop of the EventData_Environment_Loaded event making infinite round trips
-//   from client to server.
-//
-// FUTURE_WORK: It would be an interesting idea to add a "Private" type of event that is addressed only to a specific 
-//              listener. Of course, that might be a really dumb idea too - someone will have to try it!
+// EventData_Remote_Environment_Loaded - un giocatore in rete ha finito di caricare
+//   Deve andare solo dal giocatore al server e fermarsi li': usando l'evento qui sopra
+//   i due continuerebbero a rimandarselo all'infinito.
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Remote_Environment_Loaded : public BaseEventData
 {
@@ -390,7 +385,7 @@ public:
 
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Request_Start_Game - this is sent by the authoritative game logic to all views so they will load a game level.
+// EventData_Request_Start_Game - la partita chiede a tutte le viste di caricare un livello
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Request_Start_Game : public BaseEventData
 {
@@ -417,9 +412,9 @@ public:
 };
 
 
-/**** HOLY CRAP THIS ISN"T USED ANYMORE????
+/**** Non viene piu' usato
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Game_State - sent whenever the game state is changed (look for "BGS_" to see the different states)
+// EventData_Game_State - e' cambiato lo stato del gioco (gli stati cominciano con "BGS_")
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Game_State : public BaseEventData
 {
@@ -483,9 +478,9 @@ return m_parameter;
 
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Remote_Client                        - Chapter 19, page 687
-// 
-//   Sent whenever a new client attaches to a game logic acting as a server                
+// EventData_Remote_Client
+//
+//   Un nuovo giocatore si e' collegato alla partita che fa da server
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Remote_Client : public BaseEventData
 {
@@ -547,7 +542,7 @@ private:
 
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Update_Tick - sent by the game logic each game tick
+// EventData_Update_Tick - mandato a ogni giro del gioco
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Update_Tick : public BaseEventData
 {
@@ -585,7 +580,7 @@ private:
 
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Network_Player_Actor_Assignment - sent by the server to the clients when a network view is assigned a player number
+// EventData_Network_Player_Actor_Assignment - il server dice a un giocatore in rete che numero ha
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Network_Player_Actor_Assignment : public BaseEventData
 {
@@ -649,7 +644,7 @@ private:
 
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Decompress_Request - sent to a multithreaded game event listener to decompress something in the resource file
+// EventData_Decompress_Request - chiede a un altro thread di scompattare un file delle risorse
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Decompress_Request : public BaseEventData
 {
@@ -698,7 +693,7 @@ private:
 
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Decompression_Progress - sent by the decompression thread to report progress
+// EventData_Decompression_Progress - il thread dice a che punto e'
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Decompression_Progress : public BaseEventData
 {
@@ -742,10 +737,9 @@ private:
 
 
 //---------------------------------------------------------------------------------------------------------------------
-// class EventData_Request_New_Actor                
-// This event is sent by a server asking Client proxy logics to create new actors from their local resources.
-// It can be sent from script or via code.
-// This event is also sent from the server game logic to client logics AFTER it has created a new actor. The logics will allow follow suit to stay in sync.
+// EventData_Request_New_Actor
+// Chiede di creare un attore nuovo, dal gioco, da uno script o dal server verso i giocatori.
+// Il server lo manda DOPO averlo creato, cosi' tutti restano allineati.
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Request_New_Actor : public BaseEventData
 {
@@ -829,8 +823,8 @@ private:
 
 /*
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Request_Destroy_Actor - sent by any system requesting that the game logic destroy an actor    
-//    FUTURE WORK - This event shouldn't really exist - subsystems should never ask the game logic to destroy something through an event, should they?
+// EventData_Request_Destroy_Actor - chiede al gioco di distruggere un attore    
+//    TODO: forse non dovrebbe esistere: le altre parti non dovrebbero chiedere questo con un evento
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Request_Destroy_Actor : public ScriptEvent
 {
@@ -892,7 +886,7 @@ public:
 */
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_PlaySound - sent by any system wishing for a HumanView to play a sound
+// EventData_PlaySound - chiede di far sentire un suono
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_PlaySound : public BaseEventData
 {
@@ -942,11 +936,11 @@ private:
 };
 
 //=====================================================================================================================
-// My events begin here
+// Da qui gli eventi aggiunti per Claw
 //=====================================================================================================================
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Attach_Actor - sent when controllable actor is loaded
+// EventData_Attach_Actor - e' pronto il personaggio da comandare
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Attach_Actor : public BaseEventData
 {
@@ -1000,7 +994,7 @@ private:
 };
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Collideable_Tile_Created - sent when collidable tile has been created
+// EventData_Collideable_Tile_Created - e' nata una casella su cui si sbatte
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Collideable_Tile_Created : public BaseEventData
 {
@@ -1082,7 +1076,7 @@ private:
 };
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Start_Climb - sent when climb up or down is requested (down or up arrow is pressed)
+// EventData_Start_Climb - si vuole salire o scendere (freccia su o giu')
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Start_Climb : public BaseEventData
 {
@@ -1144,7 +1138,7 @@ private:
 };
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Actor_Fire - Sent when Fire button is pressed. Fires projectile like pellet / magic
+// EventData_Actor_Fire - premuto il tasto per sparare: parte un colpo o una magia
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Actor_Fire : public BaseEventData
 {
@@ -1196,7 +1190,7 @@ private:
 };
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Actor_Fire_Ended - When fire button is released
+// EventData_Actor_Fire_Ended - lasciato il tasto per sparare
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Actor_Fire_Ended : public BaseEventData
 {
@@ -1222,7 +1216,7 @@ private:
 };
 
 //---------------------------------------------------------------------------------------------------------------------
-// EventData_Actor_Attack - Sent when attack button is pressed.
+// EventData_Actor_Attack - premuto il tasto di attacco
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Actor_Attack : public BaseEventData
 {
@@ -1267,6 +1261,58 @@ public:
     virtual const char* GetName(void) const
     {
         return "EventData_Actor_Attack";
+    }
+
+private:
+    uint32 m_ActorId;
+};
+
+//---------------------------------------------------------------------------------------------------------------------
+// EventData_Actor_Lift - premuto il tasto per alzare e lanciare
+//---------------------------------------------------------------------------------------------------------------------
+class EventData_Actor_Lift : public BaseEventData
+{
+public:
+    static const EventType sk_EventType;
+
+    EventData_Actor_Lift(void)
+    {
+        m_ActorId = INVALID_ACTOR_ID;
+    }
+
+    EventData_Actor_Lift(uint32 actorId)
+    {
+        m_ActorId = actorId;
+    }
+
+    virtual const EventType& VGetEventType(void) const
+    {
+        return sk_EventType;
+    }
+
+    virtual IEventDataPtr VCopy() const
+    {
+        return IEventDataPtr(new EventData_Actor_Lift(m_ActorId));
+    }
+
+    virtual void VSerialize(std::ostringstream& out) const
+    {
+        out << m_ActorId;
+    }
+
+    virtual void VDeserialize(std::istringstream& in)
+    {
+        in >> m_ActorId;
+    }
+
+    uint32 GetActorId(void) const
+    {
+        return m_ActorId;
+    }
+
+    virtual const char* GetName(void) const
+    {
+        return "EventData_Actor_Lift";
     }
 
 private:
@@ -2299,8 +2345,10 @@ public:
         m_CheckpointNumber = -1;
     }
 
-    EventData_Menu_LoadGame(int levelNumber, bool isNewGame, int checkpointNumber)
+    // customLevel: file del livello personalizzato, vuoto per i livelli del gioco
+    EventData_Menu_LoadGame(int levelNumber, bool isNewGame, int checkpointNumber, const std::string& customLevel = "")
     {
+        m_CustomLevel = customLevel;
         m_bIsNewGame = isNewGame;
         m_LevelNumber = levelNumber;
         m_CheckpointNumber = checkpointNumber;
@@ -2309,7 +2357,7 @@ public:
     virtual const EventType& VGetEventType(void) const { return sk_EventType; }
     virtual IEventDataPtr VCopy() const
     {
-        return IEventDataPtr(new EventData_Menu_LoadGame(m_LevelNumber, m_bIsNewGame, m_CheckpointNumber));
+        return IEventDataPtr(new EventData_Menu_LoadGame(m_LevelNumber, m_bIsNewGame, m_CheckpointNumber, m_CustomLevel));
     }
     virtual void VSerialize(std::ostringstream& out) const { out << m_LevelNumber << m_bIsNewGame << m_CheckpointNumber; }
     virtual void VDeserialize(std::istringstream& in) { in >> m_LevelNumber >> m_bIsNewGame >> m_CheckpointNumber; }
@@ -2317,6 +2365,7 @@ public:
     bool GetIsNewGame() { return m_bIsNewGame; }
     int GetLevelNumber() { return m_LevelNumber; }
     int GetCheckpointNumber() { return m_CheckpointNumber; }
+    const std::string& GetCustomLevel() const { return m_CustomLevel; }
 
     virtual const char* GetName(void) const { return "EventData_Menu_LoadGame"; }
 
@@ -2324,6 +2373,31 @@ private:
     bool m_bIsNewGame;
     int m_LevelNumber;
     int m_CheckpointNumber;
+    std::string m_CustomLevel;
+};
+
+//---------------------------------------------------------------------------------------------------------------------
+// EventData_Open_Dialog
+// Apre una finestra del menu: CustomLevel, EditPlayers...
+//---------------------------------------------------------------------------------------------------------------------
+class EventData_Open_Dialog : public BaseEventData
+{
+public:
+    static const EventType sk_EventType;
+
+    EventData_Open_Dialog(const std::string& dialogName = "") : m_DialogName(dialogName) { }
+
+    virtual const EventType& VGetEventType(void) const { return sk_EventType; }
+    virtual IEventDataPtr VCopy() const { return IEventDataPtr(new EventData_Open_Dialog(m_DialogName)); }
+    virtual void VSerialize(std::ostringstream& out) const { out << m_DialogName; }
+    virtual void VDeserialize(std::istringstream& in) { in >> m_DialogName; }
+
+    const std::string& GetDialogName() const { return m_DialogName; }
+
+    virtual const char* GetName(void) const { return "EventData_Open_Dialog"; }
+
+private:
+    std::string m_DialogName;
 };
 
 //---------------------------------------------------------------------------------------------------------------------
@@ -2425,6 +2499,65 @@ private:
 };
 
 //---------------------------------------------------------------------------------------------------------------------
+// EventData_Fullscreen_Changed
+//---------------------------------------------------------------------------------------------------------------------
+class EventData_Fullscreen_Changed : public BaseEventData
+{
+public:
+    static const EventType sk_EventType;
+
+    EventData_Fullscreen_Changed()
+    {
+        m_bIsFullscreen = false;
+    }
+
+    EventData_Fullscreen_Changed(bool isFullscreen)
+    {
+        m_bIsFullscreen = isFullscreen;
+    }
+
+    virtual const EventType& VGetEventType(void) const { return sk_EventType; }
+    virtual IEventDataPtr VCopy() const
+    {
+        return IEventDataPtr(new EventData_Fullscreen_Changed(m_bIsFullscreen));
+    }
+    virtual void VSerialize(std::ostringstream& out) const { out << m_bIsFullscreen; }
+    virtual void VDeserialize(std::istringstream& in) { in >> m_bIsFullscreen; }
+
+    bool GetIsFullscreen() { return m_bIsFullscreen; }
+
+    virtual const char* GetName(void) const { return "EventData_Fullscreen_Changed"; }
+
+private:
+    bool m_bIsFullscreen;
+};
+
+//---------------------------------------------------------------------------------------------------------------------
+// EventData_Change_Menu_Option - una scelta dei menu Audio e Display; delta 0 la capovolge
+//---------------------------------------------------------------------------------------------------------------------
+class EventData_Change_Menu_Option : public BaseEventData
+{
+public:
+    static const EventType sk_EventType;
+
+    EventData_Change_Menu_Option(const std::string& option = "", int delta = 0) : m_Option(option), m_Delta(delta) { }
+
+    virtual const EventType& VGetEventType(void) const { return sk_EventType; }
+    virtual IEventDataPtr VCopy() const { return IEventDataPtr(new EventData_Change_Menu_Option(m_Option, m_Delta)); }
+    virtual void VSerialize(std::ostringstream& out) const { out << m_Option << " " << m_Delta; }
+    virtual void VDeserialize(std::istringstream& in) { in >> m_Option >> m_Delta; }
+
+    const std::string& GetOption() const { return m_Option; }
+    int GetDelta() const { return m_Delta; }
+
+    virtual const char* GetName(void) const { return "EventData_Change_Menu_Option"; }
+
+private:
+    std::string m_Option;
+    int m_Delta;
+};
+
+//---------------------------------------------------------------------------------------------------------------------
 // EventData_Enter_Menu
 //---------------------------------------------------------------------------------------------------------------------
 class EventData_Enter_Menu : public BaseEventData
@@ -2443,6 +2576,84 @@ public:
     virtual void VDeserialize(std::istringstream& in) { assert(false && "Cannot be serialized"); }
 
     virtual const char* GetName(void) const { return "EventData_Enter_Menu"; }
+};
+
+//---------------------------------------------------------------------------------------------------------------------
+// EventData_Show_Message - mostra una breve scritta tradotta sopra il menu o il gioco, per esempio "NotImplemented"
+//---------------------------------------------------------------------------------------------------------------------
+class EventData_Show_Message : public BaseEventData
+{
+public:
+    static const EventType sk_EventType;
+
+    EventData_Show_Message() { }
+    EventData_Show_Message(const std::string& messageId) : m_MessageId(messageId) { }
+
+    virtual const EventType& VGetEventType(void) const { return sk_EventType; }
+    virtual IEventDataPtr VCopy() const
+    {
+        return IEventDataPtr(new EventData_Show_Message(m_MessageId));
+    }
+    virtual void VSerialize(std::ostringstream& out) const { out << m_MessageId; }
+    virtual void VDeserialize(std::istringstream& in) { in >> m_MessageId; }
+
+    virtual const char* GetName(void) const { return "EventData_Show_Message"; }
+
+    const std::string& GetMessageId() const { return m_MessageId; }
+
+private:
+    std::string m_MessageId;
+};
+
+//---------------------------------------------------------------------------------------------------------------------
+// EventData_Restore_Default_Key_Bindings - rimette i tasti di partenza e li salva
+//---------------------------------------------------------------------------------------------------------------------
+class EventData_Restore_Default_Key_Bindings : public BaseEventData
+{
+public:
+    static const EventType sk_EventType;
+
+    EventData_Restore_Default_Key_Bindings() { }
+
+    virtual const EventType& VGetEventType(void) const { return sk_EventType; }
+    virtual IEventDataPtr VCopy() const
+    {
+        return IEventDataPtr(new EventData_Restore_Default_Key_Bindings());
+    }
+    virtual void VSerialize(std::ostringstream& out) const { }
+    virtual void VDeserialize(std::istringstream& in) { }
+
+    virtual const char* GetName(void) const { return "EventData_Restore_Default_Key_Bindings"; }
+};
+
+//---------------------------------------------------------------------------------------------------------------------
+// EventData_Play_Cutscene - mostra i filmati uno dopo l'altro, poi mette in coda l'evento finale (se c'e')
+//---------------------------------------------------------------------------------------------------------------------
+class EventData_Play_Cutscene : public BaseEventData
+{
+public:
+    static const EventType sk_EventType;
+
+    EventData_Play_Cutscene() { }
+    EventData_Play_Cutscene(const std::vector<int>& movies, IEventDataPtr pFinishedEvent)
+        : m_Movies(movies), m_pFinishedEvent(pFinishedEvent) { }
+
+    virtual const EventType& VGetEventType(void) const { return sk_EventType; }
+    virtual IEventDataPtr VCopy() const
+    {
+        return IEventDataPtr(new EventData_Play_Cutscene(m_Movies, m_pFinishedEvent));
+    }
+    virtual void VSerialize(std::ostringstream& out) const { assert(false && "Cannot be serialized"); }
+    virtual void VDeserialize(std::istringstream& in) { assert(false && "Cannot be serialized"); }
+
+    virtual const char* GetName(void) const { return "EventData_Play_Cutscene"; }
+
+    const std::vector<int>& GetMovies() const { return m_Movies; }
+    IEventDataPtr GetFinishedEvent() const { return m_pFinishedEvent; }
+
+private:
+    std::vector<int> m_Movies;
+    IEventDataPtr m_pFinishedEvent;
 };
 
 //---------------------------------------------------------------------------------------------------------------------
@@ -2518,7 +2729,7 @@ public:
 
     uint32 GetControllerId() { return m_ControllerId; }
 
-    // Unimplemented
+    // Da scrivere
     uint32 GetBossId() { assert(false && "Unimplemented"); return m_BossId; }
 
 private:
@@ -2551,7 +2762,7 @@ public:
 
     uint32 GetControllerId() { return m_ControllerId; }
 
-    // Unimplemented
+    // Da scrivere
     uint32 GetBossId() { assert(false && "Unimplemented"); return m_BossId; }
 
 private:

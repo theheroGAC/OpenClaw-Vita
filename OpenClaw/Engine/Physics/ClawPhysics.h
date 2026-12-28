@@ -12,18 +12,19 @@ typedef std::vector<std::pair<uint32, b2Body*>> ActorIdAndBodyList;
 
 class PhysicsContactListener;
 class PhysicsDebugDrawer;
+// La fisica del gioco. Per il peso e gli urti usa Box2D
 class ClawPhysics : public IGamePhysics
 {
 public:
     ClawPhysics();
     virtual ~ClawPhysics();
 
-    // Initialization and maintanance of the Physics World
+    // Avvio e aggiornamento della fisica
     virtual bool VInitialize() override;
     virtual void VSyncVisibleScene() override;
     virtual void VOnUpdate(const uint32_t msDiff) override;
 
-    // Initialization of Physics Objects
+    // Creazione degli oggetti
     virtual void VAddCircle(float radius, uint32_t thickness, WeakActorPtr pTargetActor) override;
     virtual void VAddRect(uint32_t thickness, WeakActorPtr pTargetActor) override;
     virtual void VAddLine(Point from, Point to, uint32_t thickness) override;
@@ -37,10 +38,10 @@ public:
     virtual void VAddActorBody(const ActorBodyDef* actorBodyDef) override;
     virtual void VAddActorFixtureToBody(uint32_t actorId, const ActorFixtureDef* pFixtureDef) override;
 
-    // Debugging
+    // Per le prove
     virtual void VRenderDiagnostics(SDL_Renderer* pRenderer, shared_ptr<CameraNode> pCamera) override;
 
-    // Physics world modifiers
+    // Modifiche al mondo
     virtual void VCreateTrigger(WeakActorPtr pActor, const Point& pos, Point& size, bool isStatic) override;
     virtual void VApplyForce(uint32_t actorId, const Point& force) override;
     virtual void VApplyLinearImpulse(uint32_t actorId, const Point& impulse) override;
@@ -48,9 +49,10 @@ public:
 
     virtual Point GetGravity() const override;
 
-    // Physics actor states
+    // Stato degli attori
     virtual void VStopActor(uint32_t actorId) override;
     virtual Point VGetVelocity(uint32_t actorId) override;
+    virtual b2Body* VGetActorBody(uint32_t actorId) override { return FindBox2DBody(actorId); }
     virtual void SetVelocity(uint32_t actorId, const Point& velocity) override;
     virtual void VTranslate(uint32_t actorId, const Point& dir) override;
     virtual void VAddLinearSpeed(uint32_t actorId, const Point& speedIncrement) override;
@@ -60,9 +62,13 @@ public:
     virtual bool VIsAwake(uint32_t actorId) override;
 
     virtual void VChangeCollisionFlag(uint32_t actorId, uint32 fromFlag, uint32 toFlag) override;
+    virtual void VSetCollisionMask(uint32_t actorId, uint32 collisionMask) override;
+    virtual std::vector<std::pair<uint32_t, uint32_t>> VGetCollisionFilters(uint32_t actorId) override;
+    virtual void VSetCollisionFilters(uint32_t actorId, const std::vector<std::pair<uint32_t, uint32_t>>& filters) override;
 
     virtual void VActivate(uint32_t actorId) override;
     virtual void VDeactivate(uint32_t actorId) override;
+    virtual bool VIsActive(uint32_t actorId) override;
 
     virtual void VSetPosition(uint32_t actorId, const Point& position) override;
     virtual Point VGetPosition(uint32_t actorId) override;
@@ -71,15 +77,31 @@ public:
     virtual bool VIsActorOverlap(uint32_t actorId, FixtureType overlapType) override;
 
     virtual RaycastResult VRayCast(const Point& fromPoint, const Point& toPoint, uint32 filterMask) override;
+    virtual bool VFindFloor(double x, double fromY, double toY, double& floorY) override;
+    virtual void VSetTile(int left, int top, const SDL_Rect& size, const SDL_Rect& inside, int insideType, int outsideType) override;
+    virtual int VGetTileType(int x, int y) override;
+    virtual int VGetLevelBottom() override;
+    virtual void VSetTileHidden(int x, int y, bool bHidden) override;
 
     virtual void VScaleActor(uint32_t actorId, double scale) override;
 
 private:
+    struct Tile { SDL_Rect inside; int insideType; int outsideType; bool bHidden; };
+    std::map<uint32_t, Tile> m_Tiles;
+    int m_TileWidth = 64;
+    int m_TileHeight = 64;
+    int m_LastTileX = 0;
+    int m_LastTileY = 0;
+
     b2Body* FindBox2DBody(uint32 actorId);
     uint32 FindActorId(b2Body* pBody);
     void ScheduleActorForRemoval(uint32 actorId) { m_ActorsToBeDestroyed.push_back(actorId); }
     void AddActorFixtureToBody(b2Body* pBody, const ActorFixtureDef* pFixtureDef);
     
+    // Tempo avanzato dai passi della fisica. Sta nella classe perche' deve ripartire
+    // da zero insieme al mondo (livello nuovo o ricominciato).
+    float m_PhysicsAccumulator;
+
     unique_ptr<b2World> m_pWorld;
     unique_ptr<PhysicsDebugDrawer> m_pDebugDrawer;
     unique_ptr<PhysicsContactListener> m_pPhysicsContactListener;
@@ -114,6 +136,10 @@ extern IGamePhysics* CreateClawPhysics();
 
 const float METERS_TO_PIXELS = 75.0f;
 
+// Gravita' del mondo, in metri al secondo quadrato. Ha un nome perche' serve anche a
+// PhysicsComponent, per sapere quanto sale ancora Claw quando si lascia il salto.
+const float WORLD_GRAVITY = 9.8f;
+
 inline b2Vec2 PixelsToMeters(const b2Vec2& pixels)
 {
     return b2Vec2(pixels.x / METERS_TO_PIXELS, pixels.y / METERS_TO_PIXELS);
@@ -145,7 +171,7 @@ inline b2Vec2 PointToB2Vec2(const Point& point)
 }
 
 //-------------------------------------------------------------------------------------------------
-// NullPhysics - everything is stubbed out
+// NullPhysics - non fa niente
 //-------------------------------------------------------------------------------------------------
 
 class NullPhysics : public IGamePhysics
@@ -154,12 +180,12 @@ public:
     NullPhysics() { }
     virtual ~NullPhysics() { }
 
-    // Initialization and maintanance of the Physics World
+    // Avvio e aggiornamento della fisica
     virtual bool VInitialize() override { return true; }
     virtual void VSyncVisibleScene() override { }
     virtual void VOnUpdate(const uint32_t msDiff) override { }
 
-    // Initialization of Physics Objects
+    // Creazione degli oggetti
     virtual void VAddCircle(float radius, uint32_t thickness, WeakActorPtr pTargetActor) override { }
     virtual void VAddRect(uint32_t thickness, WeakActorPtr pTargetActor) override { }
     virtual void VAddLine(Point from, Point to, uint32_t thickness) override { }
@@ -173,10 +199,10 @@ public:
     virtual void VAddActorBody(const ActorBodyDef* actorBodyDef) override { }
     virtual void VAddActorFixtureToBody(uint32_t actorId, const ActorFixtureDef* pFixtureDef) override { }
 
-    // Debugging
+    // Per le prove
     virtual void VRenderDiagnostics(SDL_Renderer* pRenderer, shared_ptr<CameraNode> pCamera) override { }
 
-    // Physics world modifiers
+    // Modifiche al mondo
     virtual void VCreateTrigger(WeakActorPtr pActor, const Point& pos, Point& size, bool isStatic) override { }
     virtual void VApplyForce(uint32_t actorId, const Point& force) override { }
     virtual void VApplyLinearImpulse(uint32_t actorId, const Point& impulse) override { }
@@ -184,9 +210,10 @@ public:
 
     virtual Point GetGravity() const override { return Point(); }
 
-    // Physics actor states
+    // Stato degli attori
     virtual void VStopActor(uint32_t actorId) override { }
     virtual Point VGetVelocity(uint32_t actorId) override { return Point(); }
+    virtual b2Body* VGetActorBody(uint32_t actorId) override { return NULL; }
     virtual void SetVelocity(uint32_t actorId, const Point& velocity) override { }
     virtual void VTranslate(uint32_t actorId, const Point& dir) override { }
     virtual void VAddLinearSpeed(uint32_t actorId, const Point& speedIncrement) override { }
@@ -196,9 +223,13 @@ public:
     virtual bool VIsAwake(uint32_t actorId) override { return false; }
 
     virtual void VChangeCollisionFlag(uint32_t actorId, uint32 fromFlag, uint32 toFlag) override { }
+    virtual void VSetCollisionMask(uint32_t actorId, uint32 collisionMask) override { }
+    virtual std::vector<std::pair<uint32_t, uint32_t>> VGetCollisionFilters(uint32_t actorId) override { return {}; }
+    virtual void VSetCollisionFilters(uint32_t actorId, const std::vector<std::pair<uint32_t, uint32_t>>& filters) override { }
 
     virtual void VActivate(uint32_t actorId) override { }
     virtual void VDeactivate(uint32_t actorId) override { }
+    virtual bool VIsActive(uint32_t actorId) override { return false; }
 
     virtual void VSetPosition(uint32_t actorId, const Point& position) override { }
     virtual Point VGetPosition(uint32_t actorId) override { return Point(); }
@@ -207,6 +238,11 @@ public:
     virtual bool VIsActorOverlap(uint32_t actorId, FixtureType overlapType) { return false; }
 
     virtual RaycastResult VRayCast(const Point& fromPoint, const Point& toPoint, uint32 filterMask) override { return RaycastResult(); }
+    virtual bool VFindFloor(double x, double fromY, double toY, double& floorY) override { return false; }
+    virtual void VSetTile(int left, int top, const SDL_Rect& size, const SDL_Rect& inside, int insideType, int outsideType) override { }
+    virtual int VGetTileType(int x, int y) override { return 0; }
+    virtual int VGetLevelBottom() override { return 0; }
+    virtual void VSetTileHidden(int x, int y, bool bHidden) override { }
 
     virtual void VScaleActor(uint32_t actorId, double scale) override { }
 };

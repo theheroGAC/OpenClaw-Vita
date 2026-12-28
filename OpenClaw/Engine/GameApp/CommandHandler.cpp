@@ -37,6 +37,7 @@ std::vector<std::string> g_AvailableCheats;
     } \
 }
 
+// Da' un potere a Claw
 bool CommandHandler::AddPowerup(PowerupType type, int duration, bool& executed, std::string command, Console* pConsole)
 {
     if (StrongActorPtr pClaw = g_pApp->GetGameLogic()->GetClawActor())
@@ -67,7 +68,7 @@ void CommandHandler::HandleCommand(const char* command, void* userdata)
     std::transform(commandStr.begin(), commandStr.end(), commandStr.begin(), ::tolower);
     bool wasCommandExecuted = false;
 
-    // Ignore comments
+    // Salta i commenti
     if (commandStr.length() > 0 && commandStr[0] == '#')
     {
         return;

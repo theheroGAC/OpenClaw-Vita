@@ -4,6 +4,7 @@
 #include "PositionComponent.h"
 #include "../../UserInterface/HumanView.h"
 #include "RenderComponent.h"
+#include "../../Physics/ClawPhysics.h"
 
 const char* ProjectileSpawnerComponent::g_Name = "ProjectileSpawnerComponent";
 
@@ -11,7 +12,10 @@ ProjectileSpawnerComponent::ProjectileSpawnerComponent()
     :
     m_ActorsInTriggerArea(0),
     m_bReady(false),
-    m_StartDelayLeft(0)
+    m_StartDelayLeft(0),
+    m_PauseLeft(0),
+    m_FirePeriod(0),
+    m_NextFireTime(0)
 {
 
 }
@@ -21,6 +25,7 @@ ProjectileSpawnerComponent::~ProjectileSpawnerComponent()
 
 }
 
+// Legge che colpo tira, ogni quanto e verso dove
 bool ProjectileSpawnerComponent::VInit(TiXmlElement* pData)
 {
     assert(pData != NULL);
@@ -28,6 +33,7 @@ bool ProjectileSpawnerComponent::VInit(TiXmlElement* pData)
     m_Properties.LoadFromXml(pData, true);
 
     m_StartDelayLeft = m_Properties.startSpawnDelay;
+    ParseValueFromXmlElem(&m_FirePeriod, pData->FirstChildElement("FirePeriod"));
 
     return true;
 }
@@ -37,6 +43,7 @@ TiXmlElement* ProjectileSpawnerComponent::VGenerateXml()
     return m_Properties.ToXml();
 }
 
+// Alcuni lanciatori non si vedono finche' non tirano
 void ProjectileSpawnerComponent::VPostInit()
 {
     m_pAnimationComponent = 
@@ -62,6 +69,7 @@ void ProjectileSpawnerComponent::VPostInit()
     pTriggerComponent->AddObserver(this);
 }
 
+// Aggiunge la zona in cui deve entrare Claw per far partire i colpi
 void ProjectileSpawnerComponent::VPostPostInit()
 {
     if (!m_Properties.triggerAreaSize.IsZeroXY() && !m_Properties.isAlwaysOn)
@@ -81,6 +89,23 @@ void ProjectileSpawnerComponent::VPostPostInit()
 
 void ProjectileSpawnerComponent::VUpdate(uint32 msDiff)
 {
+    if (m_Properties.idleAnim == "INVISIBLE")
+    {
+        if (IsFiring() || m_PauseLeft > 0)
+        {
+            m_PauseLeft -= msDiff;
+            m_bReady = m_PauseLeft <= 0;
+            return;
+        }
+        if (m_ActorsInTriggerArea <= 0)
+        {
+            // Chi entra di nuovo aspetta un'altra volta il primo colpo
+            m_StartDelayLeft = m_Properties.startSpawnDelay;
+            m_bReady = false;
+            return;
+        }
+    }
+
     if (!m_bReady)
     {
         m_StartDelayLeft -= msDiff;
@@ -93,11 +118,15 @@ void ProjectileSpawnerComponent::VUpdate(uint32 msDiff)
     TryToFire();
 }
 
+// Claw e' entrato nella zona: comincia a tirare
 void ProjectileSpawnerComponent::VOnActorEnteredTrigger(Actor* pActorWhoEntered, FixtureType triggerType)
 {
     m_ActorsInTriggerArea++;
-    m_pARC->SetVisible(true);
-    TryToFire();
+    if (m_Properties.idleAnim != "INVISIBLE")
+    {
+        m_pARC->SetVisible(true);
+        TryToFire();
+    }
     assert(m_ActorsInTriggerArea >= 0);
 }
 
@@ -107,6 +136,7 @@ void ProjectileSpawnerComponent::VOnActorLeftTrigger(Actor* pActorWhoLeft, Fixtu
     assert(m_ActorsInTriggerArea >= 0);
 }
 
+// Finito un tiro si prepara al prossimo
 void ProjectileSpawnerComponent::VOnAnimationLooped(Animation* pAnimation)
 {
     if (pAnimation->GetName() == m_Properties.fireAnim && m_Properties.projectileSpawnAnimFrameIdx == 0)
@@ -118,6 +148,8 @@ void ProjectileSpawnerComponent::VOnAnimationLooped(Animation* pAnimation)
     {
         m_pARC->SetVisible(false);
         m_pAnimationComponent->PauseAnimation();
+        m_PauseLeft = m_Properties.minSpawnDelay;
+        return;
     }
     else
     {
@@ -131,18 +163,31 @@ void ProjectileSpawnerComponent::SpawnProjectile()
 {
     assert(g_pApp->GetHumanView() && g_pApp->GetHumanView()->GetCamera());
 
-    // Check if the spawned projectile is within some bounds of Claw's Human View display
-    // If not, then we can't either hear it nor do we care that there is some projectile
+    // Guarda se il proiettile nasce vicino a quello che si vede.
+    // Se e' lontano non si sente e non interessa
     Point projectilePos = m_pOwner->GetPositionComponent()->GetPosition();
     if (g_pApp->GetHumanView()->GetCamera()->IntersectsWithPoint(projectilePos, 1.25f))
     {
-        // Spawn the projectile
+        // Crea il proiettile
         Point projectilePosition = m_pOwner->GetPositionComponent()->GetPosition() + m_Properties.projectileSpawnOffset;
-        ActorTemplates::CreateActor_Projectile(
+        StrongActorPtr pProjectile = ActorTemplates::CreateActor_Projectile(
             m_Properties.projectileProto,
             projectilePosition,
             m_Properties.projectileDirection,
             m_pOwner->GetGUID());
+
+        if (pProjectile && m_Properties.projectileSpeed > 0)
+        {
+            // Il verso lo decide gia' il prototipo
+            shared_ptr<IGamePhysics> pPhysics = g_pApp->GetGameLogic()->VGetGamePhysics();
+            double speed = m_Properties.projectileSpeed / METERS_TO_PIXELS;
+            Point velocity = pPhysics->VGetVelocity(pProjectile->GetGUID());
+            const double length = sqrt(velocity.x * velocity.x + velocity.y * velocity.y);
+            if (length > DBL_EPSILON)
+            {
+                pPhysics->VSetLinearSpeed(pProjectile->GetGUID(), Point(velocity.x / length * speed, velocity.y / length * speed));
+            }
+        }
     }
 }
 
@@ -168,6 +213,7 @@ void ProjectileSpawnerComponent::VOnAnimationFrameChanged(
     }
 }
 
+// Il lanciatore nascosto appare quando comincia a tirare
 void ProjectileSpawnerComponent::VOnAnimationEndedDelay(Animation* pAnimation)
 {
     if (m_Properties.idleAnim == "INVISIBLE")
@@ -188,21 +234,36 @@ bool ProjectileSpawnerComponent::TryToFire()
         m_pARC->SetVisible(true);
     }*/
 
-    // If it is already firing, dont do anything
+    // Se sta gia' sparando non fa niente
     if (IsFiring())
     {
         return false;
     }
 
-    // If we can fire, do just that
+    if (m_FirePeriod > 0)
+    {
+        const uint32 now = g_pApp->GetGameLogic()->GetLevelTime();
+        if (now < m_NextFireTime)
+        {
+            return false;
+        }
+        m_NextFireTime = now + m_FirePeriod;
+        m_pAnimationComponent->SetAnimation(m_Properties.fireAnim);
+        m_pAnimationComponent->ResumeAnimation();
+        return true;
+    }
+
+    // Se puo' sparare, spara
     if ((m_Properties.isAlwaysOn || m_ActorsInTriggerArea > 0))
     {
+        m_pAnimationComponent->SetAnimation(m_Properties.fireAnim);
         if (m_Properties.idleAnim == "INVISIBLE")
         {
-            m_pARC->SetVisible(false);
+            m_pAnimationComponent->ResetAnimation();
+            m_pAnimationComponent->ResumeAnimation();
+            m_pARC->SetVisible(true);
+            return true;
         }
-
-        m_pAnimationComponent->SetAnimation(m_Properties.fireAnim);
         m_pAnimationComponent->ResumeAnimation();
         int randDelay = Util::GetRandomNumber(m_Properties.minSpawnDelay, m_Properties.maxSpawnDelay);
         m_pAnimationComponent->SetDelay(randDelay);

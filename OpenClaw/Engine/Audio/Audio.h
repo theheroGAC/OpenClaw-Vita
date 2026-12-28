@@ -6,6 +6,7 @@
 
 #include "../GameApp/BaseGameApp.h"
 
+// Suoni e musica del gioco
 class Audio
 {
 public:
@@ -19,13 +20,19 @@ public:
     bool PlaySound(Mix_Chunk* sound, const SoundProperties& soundProperties);
     void SetSoundVolume(int volumePercentage); 
 
+    // Da 0-100 a quanto si sente davvero: dimezzando il numero si perdono 10 decibel
+    static float PercentToGain(int percent);
+    // Da -100 (tutto a sinistra) a 100 (tutto a destra)
+    static void SetChannelPan(int channel, int pan);
+
     void PlayMusic(const char* musicData, size_t musicSize, bool looping);
     void PauseMusic();
     void ResumeMusic();
     void StopMusic();
     void SetMusicVolume(int volumePercentage);
 
-    void StopAllSounds();
+    void StopAllSounds(int fadeTime = 0);
+    void StopSound(Mix_Chunk* pSound);
 
     void PauseAllSounds();
     void ResumeAllSounds();
@@ -40,7 +47,7 @@ public:
     int GetMusicVolume();
 
 private:
-    //##### Methods #####//
+    //##### Funzioni #####//
     bool InitializeMidiRPC(const std::string& midiRpcServerPath);
     bool InitializeMidiRPCServer(const std::string& midiRpcServerPath);
     bool InitializeMidiRPCClient();
@@ -48,7 +55,7 @@ private:
 
     void TerminateMidiRPC();
 
-    //##### Members #####//
+    //##### Dati #####//
     bool m_bIsServerInitialized;
     bool m_bIsClientInitialized;
     bool m_bIsMidiRpcInitialized;

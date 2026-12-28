@@ -3,7 +3,7 @@
 #include "../Events/Events.h"
 
 //=================================================================================================
-// Scene Implementation
+// Scene
 //
 
 Scene::Scene(SDL_Renderer* renderer)
@@ -11,13 +11,14 @@ Scene::Scene(SDL_Renderer* renderer)
     m_pRoot.reset(new RootNode());
     m_pRenderer = renderer;
 
-    // Register event delegates here
+    // Qui si registra chi risponde agli eventi
     IEventMgr* pEventMgr = IEventMgr::Get();
     pEventMgr->VAddListener(MakeDelegate(this, &Scene::NewRenderComponentDelegate), EventData_New_Render_Component::sk_EventType);
     pEventMgr->VAddListener(MakeDelegate(this, &Scene::MoveActorDelegate), EventData_Move_Actor::sk_EventType);
     pEventMgr->VAddListener(MakeDelegate(this, &Scene::DestroyActorDelegate), EventData_Destroy_Actor::sk_EventType);
 }
 
+// Smette di ascoltare gli eventi
 Scene::~Scene()
 {
     IEventMgr* pEventMgr = IEventMgr::Get();
@@ -31,6 +32,7 @@ void Scene::OnUpdate(uint32 msDiff)
     return m_pRoot->VOnUpdate(this, msDiff);
 }
 
+// Disegna tutto il livello visto dall'inquadratura
 void Scene::OnRender()
 {
     if (m_pRoot && m_pCamera)
@@ -44,6 +46,7 @@ void Scene::OnRender()
     }
 }
 
+// Il nodo di un attore, vuoto se non c'e'
 shared_ptr<ISceneNode> Scene::FindActor(uint32 actorId)
 {
     SceneActorMap::iterator iter = m_ActorMap.find(actorId);
@@ -55,6 +58,7 @@ shared_ptr<ISceneNode> Scene::FindActor(uint32 actorId)
     return iter->second;
 }
 
+// Aggiunge un nodo e ricorda di che attore e'
 bool Scene::AddChild(uint32 actorId, shared_ptr<ISceneNode> kid)
 {
     if (actorId != INVALID_ACTOR_ID)
@@ -89,13 +93,24 @@ bool Scene::RemoveChild(uint32 actorId)
     return m_pRoot->VRemoveChild(actorId);
 }
 
+// Cambia chi sta davanti: il nodo si toglie e si rimette al posto giusto
+void Scene::SetActorDepth(uint32 actorId, int32 zCoord)
+{
+    shared_ptr<SceneNode> pNode = static_pointer_cast<SceneNode>(FindActor(actorId));
+    if (pNode && pNode->GetZCoord() != zCoord && m_pRoot->VRemoveChild(actorId))
+    {
+        pNode->SetZCoord(zCoord);
+        m_pRoot->VAddChild(pNode);
+    }
+}
+
 void Scene::SortSceneNodesByZCoord()
 {
     m_pRoot->SortChildrenByZCoord();
 }
 
 //---------------------------------------------------------------------------------------------------------------------
-// Event delegates
+// Risposte agli eventi
 //---------------------------------------------------------------------------------------------------------------------
 
 void Scene::NewRenderComponentDelegate(IEventDataPtr pEventData)
@@ -120,6 +135,7 @@ void Scene::DestroyActorDelegate(IEventDataPtr pEventData)
     RemoveChild(pCastEventData->GetActorId());
 }
 
+// Sposta il nodo insieme all'attore
 void Scene::MoveActorDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Move_Actor> pCastEventData = static_pointer_cast<EventData_Move_Actor>(pEventData);

@@ -1,3 +1,4 @@
+#include "EnemyBrain.h"
 #include "EnemyAIStateComponent.h"
 
 #include "EnemyAIComponent.h"
@@ -5,6 +6,8 @@
 #include "../PhysicsComponent.h"
 #include "../PositionComponent.h"
 #include "../RenderComponent.h"
+#include "../EncounterUtil.h"
+#include "../AuraComponents/AuraComponent.h"
 
 #include "../../../GameApp/BaseGameLogic.h"
 #include "../../../GameApp/BaseGameApp.h"
@@ -13,6 +16,8 @@
 
 #include "../../../Events/EventMgr.h"
 #include "../../../Events/Events.h"
+#include "../../../UserInterface/HumanView.h"
+#include "../../../Scene/SceneNodes.h"
 
 #include <time.h>
 
@@ -36,7 +41,7 @@ const char* RollEnemyAIStateComponent::g_Name = "RollEnemyAIStateComponent";
 #define MAX_STATE_PRIORITY INT32_MAX
 #define MIN_STATE_PRIORITY INT32_MIN
 
-// TODO: Returning pointer like this is inconsistent...
+// TODO: restituire un puntatore cosi' non e' uniforme
 static shared_ptr<EnemyAttackAction> XmlToEnemyAttackActionPtr(TiXmlElement* pElem)
 {
     assert(pElem != NULL);
@@ -74,7 +79,7 @@ static shared_ptr<EnemyAttackAction> XmlToEnemyAttackActionPtr(TiXmlElement* pEl
         pAttackAction->damage = std::stoi(pDamageElem->GetText());
     }
 
-    // This should be used, the stuff behind (AttackFxImageSet, AttackAreaSize, ...) is deprecated
+    // Va usato questo; quello che segue (AttackFxImageSet, AttackAreaSize...) e' superato
     std::string projectileProtoStr;
     if (ParseValueFromXmlElem(&projectileProtoStr, pElem->FirstChildElement("ProjectilePrototype")))
     {
@@ -106,6 +111,7 @@ BaseEnemyAIStateComponent::BaseEnemyAIStateComponent(const std::string &stateNam
 
 }
 
+// Legge quanto e' importante questo stato rispetto agli altri
 bool BaseEnemyAIStateComponent::VInit(TiXmlElement* pData)
 {
     assert(pData);
@@ -115,6 +121,7 @@ bool BaseEnemyAIStateComponent::VInit(TiXmlElement* pData)
     return VDelegateInit(pData);
 }
 
+// Prende i componenti che servono e si aggiunge agli stati del nemico
 void BaseEnemyAIStateComponent::VPostInit()
 {
     m_pAnimationComponent = 
@@ -155,11 +162,26 @@ bool BaseEnemyAIStateComponent::IsActorWithinLOS(Actor* pActor)
         CollisionFlag_Solid);
     if (raycastResult.foundIntersection)
     {
-        // Vision is obstructed
+        // Qualcosa copre la vista
         return false;
     }
 
     return true;
+}
+
+// I nemici attaccano solo quando sono sullo schermo: le loro zone hanno misura fissa,
+// e senza questo controllo colpirebbero da fuori
+bool BaseEnemyAIStateComponent::IsVisibleOnScreen()
+{
+    HumanView* pHumanView = g_pApp->GetHumanView();
+    if (pHumanView == NULL || !pHumanView->GetCamera() || m_pRenderComponent == NULL)
+    {
+        return true;
+    }
+
+    SDL_Rect cameraRect = pHumanView->GetCamera()->GetCameraRect();
+    SDL_Rect renderRect = m_pRenderComponent->VGetPositionRect();
+    return SDL_HasIntersection(&renderRect, &cameraRect) == SDL_TRUE;
 }
 
 //=====================================================================================================================
@@ -172,6 +194,7 @@ TakeDamageAIStateComponent::TakeDamageAIStateComponent()
 
 }
 
+// Legge le animazioni del nemico colpito
 bool TakeDamageAIStateComponent::VDelegateInit(TiXmlElement* pData)
 {
     for (TiXmlElement* pElem = pData->FirstChildElement("TakeDamageAnimation");
@@ -204,7 +227,7 @@ void TakeDamageAIStateComponent::VOnStateEnter(BaseEnemyAIStateComponent* pPrevi
     std::string takeDamageAnim = m_TakeDamageAnimations[randomAnimIdx];
     m_pAnimationComponent->SetAnimation(takeDamageAnim);
 
-    // When taking damage, nothing can interrupt him
+    // Mentre viene ferito niente lo interrompe
     m_StatePriority = MAX_STATE_PRIORITY;
 
     m_IsActive = true;
@@ -223,7 +246,7 @@ void TakeDamageAIStateComponent::VOnAnimationAtLastFrame(Animation* pAnimation)
         return;
     }
 
-    // When done taking damage, everything takes precedence
+    // Finita la ferita, tutto il resto ha la precedenza
     m_StatePriority = MIN_STATE_PRIORITY;
 
     m_pEnemyAIComponent->EnterBestState(true);
@@ -250,9 +273,8 @@ bool FallAIStateComponent::VDelegateInit(TiXmlElement* pData)
 
 void FallAIStateComponent::VUpdate(uint32 msDiff)
 {
-    // This is not sticking to original design, but there is no easy way around it
-    // I need to constantly check if this unit is in air to be able to force
-    // state transition as soon as it is in air
+    // Non e' il modo piu' pulito, ma bisogna controllare di continuo se e' in aria,
+    // per cambiare stato appena si stacca da terra
 
     if (m_bAlreadyFell)
     {
@@ -338,6 +360,15 @@ PatrolEnemyAIStateComponent::~PatrolEnemyAIStateComponent()
 bool PatrolEnemyAIStateComponent::VDelegateInit(TiXmlElement* pData)
 {
     assert(pData);
+
+    if (TiXmlElement* pBrainElem = pData->FirstChildElement("OriginalBrain"))
+    {
+        m_pBrain.reset(new EnemyBrain);
+        if (!m_pBrain->Init(pBrainElem))
+        {
+            return false;
+        }
+    }
 
     m_pPhysics = g_pApp->GetGameLogic()->VGetGamePhysics();
     assert(m_pPhysics);
@@ -429,21 +460,40 @@ bool PatrolEnemyAIStateComponent::VDelegateInit(TiXmlElement* pData)
     return true;
 }
 
+// Parte da fermo
 void PatrolEnemyAIStateComponent::VPostInit()
 {
     BaseEnemyAIStateComponent::VPostInit();
 
     m_pAnimationComponent->AddObserver(this);
+    if (m_pBrain)
+    {
+        m_pBrain->PostInit(m_pOwner.get());
+    }
 
     Point noSpeed(0, 0);
     m_pPhysics->VSetLinearSpeed(m_pOwner->GetGUID(), noSpeed);
 }
 
+// Trova fin dove puo' camminare e comincia la ronda
 void PatrolEnemyAIStateComponent::VPostPostInit()
 {
-    if (m_bRecalculatePatrolBorders && !m_IsAlwaysIdle)
+    if (m_pBrain)
+    {
+        m_pBrain->PutOnGround();
+        m_pBrain->SetHasLevelBorders(m_LeftPatrolBorder != 0 && m_RightPatrolBorder != 0);
+    }
+    if (m_pBrain && m_pBrain->UsesLevelBorders())
+    {
+        m_pBrain->SetLevelBorders(m_LeftPatrolBorder, m_RightPatrolBorder);
+    }
+    else if (m_bRecalculatePatrolBorders && !m_IsAlwaysIdle)
     {
         CalculatePatrolBorders();
+    }
+    if (m_pBrain && !m_pBrain->UsesLevelBorders())
+    {
+        m_pBrain->SetBorders(m_LeftPatrolBorder, m_RightPatrolBorder, m_IsAlwaysIdle);
     }
 
     if (m_bChaseEnemy)
@@ -462,7 +512,27 @@ void PatrolEnemyAIStateComponent::VUpdate(uint32 msDiff)
         return;
     }
 
-    // If this unit does not have room to move, just let it be idle
+    if (m_pBrain)
+    {
+        m_pBrain->Update(msDiff);
+        if (m_pBrain->TakeNeedsBorders())
+        {
+            // Ora sta su un altro piano
+            m_LeftPatrolBorder = m_RightPatrolBorder = 0;
+            m_IsAlwaysIdle = false;
+            m_pBrain->SetHasLevelBorders(false);
+            if (m_pBrain->UsesLevelBorders())
+            {
+                m_pBrain->SetLevelBorders(0, 0);
+                return;
+            }
+            CalculatePatrolBorders();
+            m_pBrain->SetBorders(m_LeftPatrolBorder, m_RightPatrolBorder, m_IsAlwaysIdle);
+        }
+        return;
+    }
+
+    // Se non ha spazio per muoversi resta fermo
     if (m_IsAlwaysIdle)
     {
         if (m_pIdleAction && !m_pIdleAction->isActive)
@@ -478,7 +548,7 @@ void PatrolEnemyAIStateComponent::VUpdate(uint32 msDiff)
         TryChaseEnemy();
     }
 
-    // Only makes sense to check for stuff when walking
+    // Ha senso controllare solo mentre cammina
     if (m_pWalkAction->isActive)
     {
         if (fabs(m_pPhysics->VGetVelocity(m_pOwner->GetGUID()).x) < 0.1)
@@ -496,6 +566,11 @@ void PatrolEnemyAIStateComponent::VUpdate(uint32 msDiff)
 void PatrolEnemyAIStateComponent::VOnStateEnter(BaseEnemyAIStateComponent* pPreviousState)
 {
     m_IsActive = true;
+    if (m_pBrain)
+    {
+        m_pBrain->Enter();
+        return;
+    }
     //CommenceIdleBehaviour();
     TryChaseEnemy();
     ChangeDirection(m_Direction);
@@ -504,18 +579,28 @@ void PatrolEnemyAIStateComponent::VOnStateEnter(BaseEnemyAIStateComponent* pPrev
 void PatrolEnemyAIStateComponent::VOnStateLeave(BaseEnemyAIStateComponent* pNextState)
 {
     m_IsActive = false;
+    if (m_pBrain)
+    {
+        m_pBrain->Leave();
+    }
 
-    // Since this state set speed to this actor, we need to stop it moving
+    // Questo stato lo faceva muovere: uscendo va fermato
     if (pNextState && pNextState->VGetStateType() != EnemyAIState_Falling)
     {
         m_pPhysics->VSetLinearSpeed(m_pOwner->GetGUID(), Point(0.0, 0.0));
     }
 }
 
+// Dopo ogni animazione passa alla successiva. Finite quelle da fermo si gira
 void PatrolEnemyAIStateComponent::VOnAnimationLooped(Animation* pAnimation)
 {
     if (!m_IsActive)
     { 
+        return;
+    }
+    if (m_pBrain)
+    {
+        m_pBrain->OnAnimationLooped();
         return;
     }
 
@@ -534,6 +619,7 @@ void PatrolEnemyAIStateComponent::VOnAnimationLooped(Animation* pAnimation)
     }
 }
 
+// Cerca quanto manca al primo buco nel pavimento, 0 se non ce ne sono
 double PatrolEnemyAIStateComponent::FindClosestHole(const Point &center, int height, float maxSearchDistance)
 {
     double leftDelta = 0.0;
@@ -575,14 +661,14 @@ void PatrolEnemyAIStateComponent::CalculatePatrolBorders()
     {
         LOG_WARNING("Did not find raycastResultLeft intersection for actor: " + m_pOwner->GetName() +
             " with position: " + m_pOwner->GetPositionComponent()->GetPosition().ToString());
-        // Dummy large value, should be sufficient
+        // Un valore grande qualunque, basta e avanza
         raycastResultLeft.deltaX = center.x - 10000;
     }
     if (!raycastResultRight.foundIntersection)
     {
         LOG_WARNING("Did not find raycastResultRight intersection for actor: " + m_pOwner->GetName() +
             " with position: " + m_pOwner->GetPositionComponent()->GetPosition().ToString());
-        // Dummy large value, should be sufficient
+        // Un valore grande qualunque, basta e avanza
         raycastResultRight.deltaX = center.x + 10000;
     }
 
@@ -619,7 +705,7 @@ void PatrolEnemyAIStateComponent::CalculatePatrolBorders()
         m_RightPatrolBorder = (int)patrolRightBorder - 25;
     }
 
-    // Some min and max x's were stupidly preset
+    // Alcuni limiti sinistro e destro erano scritti male
     if (m_RightPatrolBorder < m_LeftPatrolBorder)
     {
         m_RightPatrolBorder = (int)patrolRightBorder - 25;
@@ -628,15 +714,15 @@ void PatrolEnemyAIStateComponent::CalculatePatrolBorders()
     m_LeftPatrolBorder += 10;
     m_RightPatrolBorder -= 10;
 
-    // Not enough room for the unit to move, dont force it, it would fall
+    // Non c'e' spazio: se lo si forza a muoversi cade
     if (m_LeftPatrolBorder >= m_RightPatrolBorder)
     {
         m_IsAlwaysIdle = true;
         m_bRetainDirection = true;
     }
 
-    // Move them into the middle of their patrol path at the beginning
-    // Doing not so caused some bugs with level resets
+    // All'inizio li mette a meta' della ronda,
+    // altrimenti dava problemi quando il livello ricominciava
     /*Point spawnPosition((m_LeftPatrolBorder + m_RightPatrolBorder) / 2, m_pPositionComponent->GetY());
     m_pPhysics->VSetPosition(m_pOwner->GetGUID(), spawnPosition);
     m_pPositionComponent->SetPosition(spawnPosition);*/
@@ -660,6 +746,7 @@ void PatrolEnemyAIStateComponent::CalculatePatrolBorders()
     }
 }
 
+// Si gira e ricomincia a camminare
 void PatrolEnemyAIStateComponent::ChangeDirection(Direction newDirection)
 {
     m_Direction = newDirection;
@@ -696,9 +783,9 @@ void PatrolEnemyAIStateComponent::CommenceIdleBehaviour()
         m_pAnimationComponent->GetCurrentAnimation()->SetDelay(m_pIdleAction->animDelay);
         m_pPhysics->VSetLinearSpeed(m_pOwner->GetGUID(), Point(0.0, 0.0));
         
-        // TODO: Try to play idle sound
+        // TODO: provare a far sentire il suono da fermo
 
-        // Hack
+        // Soluzione arrangiata
         StrongActorPtr pClaw = g_pApp->GetGameLogic()->GetClawActor();
         assert(pClaw);
 
@@ -720,7 +807,7 @@ bool PatrolEnemyAIStateComponent::TryChaseEnemy()
         return false;
     }
 
-    // Just pick the first one, it can only be Claw
+    // Prende il primo: puo' essere solo Claw
     Actor* pChasedActor = m_ChasedActorsList[0];
     
 
@@ -741,6 +828,7 @@ bool PatrolEnemyAIStateComponent::TryChaseEnemy()
     return false;
 }
 
+// Claw e' vicino: lo insegue
 void PatrolEnemyAIStateComponent::VOnActorEnteredTrigger(Actor* pActorWhoEntered, FixtureType triggerType)
 {
     if (triggerType != FixtureType_Trigger_ChaseEnemyAreaSensor || pActorWhoEntered->GetName() != "Claw")
@@ -756,6 +844,7 @@ void PatrolEnemyAIStateComponent::VOnActorEnteredTrigger(Actor* pActorWhoEntered
     }
 }
 
+// Claw si e' allontanato
 void PatrolEnemyAIStateComponent::VOnActorLeftTrigger(Actor* pActorWhoLeft, FixtureType triggerType)
 {
     if (triggerType != FixtureType_Trigger_ChaseEnemyAreaSensor || pActorWhoLeft->GetName() != "Claw")
@@ -784,6 +873,7 @@ ParryEnemyAIStateComponent::ParryEnemyAIStateComponent()
 
 }
 
+// Legge i suoni della parata e le animazioni in cui non puo' parare
 bool ParryEnemyAIStateComponent::VDelegateInit(TiXmlElement* pData)
 {
     if (TiXmlElement* pParrySoundsElem = pData->FirstChildElement("ParrySounds"))
@@ -848,7 +938,7 @@ void ParryEnemyAIStateComponent::VOnStateEnter(BaseEnemyAIStateComponent* pPrevi
 
     Util::PlayRandomSoundFromList(m_ParrySoundList);
 
-    // When taking damage, nothing can interrupt him
+    // Mentre viene ferito niente lo interrompe
     m_StatePriority = MAX_STATE_PRIORITY;
 
     m_IsActive = true;
@@ -860,6 +950,7 @@ void ParryEnemyAIStateComponent::VOnStateLeave(BaseEnemyAIStateComponent* pNextS
     m_StatePriority = MIN_STATE_PRIORITY;
 }
 
+// Finita la parata torna a fare altro
 void ParryEnemyAIStateComponent::VOnAnimationLooped(Animation* pAnimation)
 {
     if (!m_IsActive)
@@ -892,7 +983,7 @@ bool ParryEnemyAIStateComponent::CanParry(DamageType damageType, EnemyAIState cu
     int parryChance = findIt->second;
     int parryRand = Util::GetRandomNumber(1, 100);
 
-    // If unit is capable of parrying and it is already parrying, he should be able to parry again
+    // Se sa parare e lo sta gia' facendo, puo' parare di nuovo
     if (currentState == EnemyAIState_Parry)
     {
         parryRand = 0;
@@ -902,7 +993,7 @@ bool ParryEnemyAIStateComponent::CanParry(DamageType damageType, EnemyAIState cu
              currentState == EnemyAIState_DuckRangedAttacking ||
              currentState == EnemyAIState_DuckRangedAttacking)
     {
-        // Lower chance to parry if enemy is already attacking 
+        // Para meno spesso se l'avversario sta gia' attaccando 
         if (m_pAnimationComponent->GetCurrentAnimation()->GetCurrentAnimationFrame()->idx > 1)
         {
             parryChance /= 2;
@@ -988,11 +1079,12 @@ void BaseAttackAIStateComponent::VPostPostInit()
             m_pOwner->GetGUID(),
             &pAttackAction->agroSensorFixture);
 
-        // Hack
+        // Soluzione arrangiata
         break;
     }
 }
 
+// Comincia ad attaccare
 void BaseAttackAIStateComponent::VOnStateEnter(BaseEnemyAIStateComponent* pPreviousState)
 {
     m_IsActive = true;
@@ -1026,9 +1118,9 @@ void BaseAttackAIStateComponent::VExecuteAttack()
         m_pRenderComponent->SetMirrored(true);
     }
 
-    srand((long)this + time(NULL));
+    srand((long)(intptr_t)this + time(NULL));
 
-    // TODO: Pick randomly melee action ?
+    // TODO: scegliere a caso il colpo da vicino?
 
     m_pAnimationComponent->SetAnimation(m_AttackActions[m_CurrentAttackActionIdx]->animation);
 }
@@ -1040,7 +1132,7 @@ void BaseAttackAIStateComponent::VOnAnimationLooped(Animation* pAnimation)
         return;
     }
 
-    // This was the last attack action
+    // Era l'ultimo colpo
     if (m_CurrentAttackActionIdx > (m_AttackActions.size() - 1))
     {
         m_CurrentAttackActionIdx = 0;
@@ -1067,7 +1159,7 @@ void BaseAttackAIStateComponent::VOnAnimationFrameChanged(
         return;
     }
 
-    // Could be leftover from past state which changed just now
+    // Puo' essere rimasto dallo stato di prima, appena cambiato
     if (m_pAnimationComponent->GetCurrentAnimation()->GetCurrentAnimationFrame() != pNewFrame)
     {
         return;
@@ -1096,6 +1188,7 @@ void BaseAttackAIStateComponent::VOnAnimationFrameChanged(
     }
 }
 
+// Claw e' a portata: attacca, e ogni tanto dice qualcosa
 void BaseAttackAIStateComponent::OnEnemyEnterAgroRange(Actor* pEnemy)
 {
     m_EnemyAgroList.push_back(pEnemy);
@@ -1110,6 +1203,7 @@ void BaseAttackAIStateComponent::OnEnemyEnterAgroRange(Actor* pEnemy)
     }
 }
 
+// Claw non e' piu' a portata
 void BaseAttackAIStateComponent::OnEnemyLeftAgroRange(Actor* pEnemy)
 {
     for (auto iter = m_EnemyAgroList.begin(); iter != m_EnemyAgroList.end(); ++iter)
@@ -1124,6 +1218,7 @@ void BaseAttackAIStateComponent::OnEnemyLeftAgroRange(Actor* pEnemy)
     LOG_WARNING("Could not remove enemy - no such actor found");
 }
 
+// L'avversario piu' vicino, NULL se non c'e' nessuno
 Actor* BaseAttackAIStateComponent::FindClosestHostileActor()
 {
     if (m_EnemyAgroList.empty())
@@ -1155,6 +1250,7 @@ Actor* BaseAttackAIStateComponent::FindClosestHostileActor()
     return pClosestEnemy;
 }
 
+// Quanto dista l'avversario piu' vicino. Se non c'e' nessuno, un punto lontanissimo
 Point BaseAttackAIStateComponent::FindClosestHostileActorOffset()
 {
     Point closest(DBL_MAX, DBL_MAX);
@@ -1178,13 +1274,18 @@ bool BaseAttackAIStateComponent::VCanEnter()
         return false;
     }
 
-    // TODO: Only Claw is the enemy at the moment, if the need to have more enemies arises, this needs to be changed
-    // Since the first found actor is picked
+    if (!IsVisibleOnScreen())
+    {
+        return false;
+    }
 
-    // TODO: Revisit this if enemy ever has more than one attack action per AttackAIStateComponent
+    // TODO: per ora l'unico avversario e' Claw e si prende il primo trovato.
+    // Se ce ne saranno altri, qui va cambiato
+
+    // TODO: da rivedere se un nemico avra' piu' colpi in uno stesso AttackAIStateComponent
     EnemyAttackAction& action = *m_AttackActions[m_CurrentAttackActionIdx];
 
-    // Check if enemy is within line of sight
+    // Guarda se l'avversario e' in vista
     Point fromPoint = m_pOwner->GetPositionComponent()->GetPosition() + action.agroSensorFixture.offset;
     Point toPoint(m_EnemyAgroList[0]->GetPositionComponent()->GetPosition().x,
             m_pOwner->GetPositionComponent()->GetPosition().y + action.agroSensorFixture.offset.y);
@@ -1195,7 +1296,7 @@ bool BaseAttackAIStateComponent::VCanEnter()
         CollisionFlag_Solid);
     if (raycastResult.foundIntersection)
     {
-        // Vision is obstructed
+        // Qualcosa copre la vista
         return false;
     }
 
@@ -1224,6 +1325,7 @@ MeleeAttackAIStateComponent::~MeleeAttackAIStateComponent()
 
 }
 
+// Legge i colpi da vicino
 bool MeleeAttackAIStateComponent::VDelegateInit(TiXmlElement* pData)
 {
     assert(pData);
@@ -1248,7 +1350,7 @@ void MeleeAttackAIStateComponent::VOnAttackFrame(std::shared_ptr<EnemyAttackActi
         dir,
         m_pOwner->GetGUID());
 
-    // Play melee attack sound
+    // Suono del colpo da vicino
     Util::PlayRandomSoundFromList(m_pEnemyAIComponent->GetMeleeAttackSounds());
 }
 
@@ -1268,6 +1370,7 @@ DuckMeleeAttackAIStateComponent::~DuckMeleeAttackAIStateComponent()
 
 }
 
+// Legge i colpi da vicino a chi e' abbassato
 bool DuckMeleeAttackAIStateComponent::VDelegateInit(TiXmlElement* pData)
 {
     assert(pData);
@@ -1292,7 +1395,7 @@ void DuckMeleeAttackAIStateComponent::VOnAttackFrame(std::shared_ptr<EnemyAttack
         dir,
         m_pOwner->GetGUID());
 
-    // Play melee attack sound
+    // Suono del colpo da vicino
     Util::PlayRandomSoundFromList(m_pEnemyAIComponent->GetMeleeAttackSounds());
 }
 
@@ -1312,6 +1415,7 @@ RangedAttackAIStateComponent::~RangedAttackAIStateComponent()
 
 }
 
+// Legge i colpi da lontano
 bool RangedAttackAIStateComponent::VDelegateInit(TiXmlElement* pData)
 {
     assert(pData);
@@ -1347,7 +1451,7 @@ void RangedAttackAIStateComponent::VOnAttackFrame(std::shared_ptr<EnemyAttackAct
             m_pOwner->GetGUID());
     }
 
-    // Play ranged attack sound
+    // Suono del colpo da lontano
     Util::PlayRandomSoundFromList(m_pEnemyAIComponent->GetRangedAttackSounds());
 }
 
@@ -1367,6 +1471,7 @@ DuckRangedAttackAIStateComponent::~DuckRangedAttackAIStateComponent()
 
 }
 
+// Legge i colpi da lontano a chi e' abbassato
 bool DuckRangedAttackAIStateComponent::VDelegateInit(TiXmlElement* pData)
 {
     assert(pData);
@@ -1402,7 +1507,7 @@ void DuckRangedAttackAIStateComponent::VOnAttackFrame(std::shared_ptr<EnemyAttac
             m_pOwner->GetGUID());
     }
 
-    // Play ranged attack sound
+    // Suono del colpo da lontano
     Util::PlayRandomSoundFromList(m_pEnemyAIComponent->GetRangedAttackSounds());
 }
 
@@ -1413,13 +1518,18 @@ bool DuckRangedAttackAIStateComponent::VCanEnter()
         return false;
     }
 
+    if (!IsVisibleOnScreen())
+    {
+        return false;
+    }
+
     Actor* pClosestEnemy = FindClosestHostileActor();
     if (pClosestEnemy == NULL)
     {
         return false;
     }
 
-    // TODO: This assumes that the only hostile actor can be Claw.
+    // TODO: da' per scontato che l'avversario sia solo Claw
     shared_ptr<ClawControllableComponent> pClawComponent =
         MakeStrongPtr(pClosestEnemy->GetComponent<ClawControllableComponent>(ClawControllableComponent::g_Name));
     if (pClawComponent == nullptr)
@@ -1440,12 +1550,15 @@ bool DuckRangedAttackAIStateComponent::VCanEnter()
 // DiveAttackAIStateComponent
 //=====================================================================================================================
 
-// --- This is a bit hacked together - serves only for Seagull enemies
-
 DiveAttackAIStateComponent::DiveAttackAIStateComponent()
 :
     BaseEnemyAIStateComponent("DiveAttackAIStateComponent"),
-    m_DiveState(DiveState_None)
+    m_FlySpeed(0),
+    m_DiveSpeed(0),
+    m_DiveState(DiveState_Flying),
+    m_DiveEndY(0),
+    m_LeftBorder(0),
+    m_RightBorder(0)
 {
 
 }
@@ -1455,6 +1568,7 @@ DiveAttackAIStateComponent::~DiveAttackAIStateComponent()
 
 }
 
+// Legge i dati dell'attacco in picchiata
 bool DiveAttackAIStateComponent::VDelegateInit(TiXmlElement* pData)
 {
     assert(pData);
@@ -1462,30 +1576,76 @@ bool DiveAttackAIStateComponent::VDelegateInit(TiXmlElement* pData)
     DO_AND_CHECK(ParseValueFromXmlElem(&m_DiveSound, pData->FirstChildElement("DiveSound")));
     DO_AND_CHECK(ParseValueFromXmlElem(&m_DiveInAnimation, pData->FirstChildElement("DiveInAnimation")));
     DO_AND_CHECK(ParseValueFromXmlElem(&m_DiveOutAnimation, pData->FirstChildElement("DiveOutAnimation")));
+    DO_AND_CHECK(ParseValueFromXmlElem(&m_FlySpeed, pData->FirstChildElement("FlySpeed")));
     DO_AND_CHECK(ParseValueFromXmlElem(&m_DiveSpeed, pData->FirstChildElement("DiveSpeed")));
-
-    for (TiXmlElement* pElem = pData->FirstChildElement("DiveAreaSensorFixture");
-        pElem != NULL;
-        pElem = pElem->NextSiblingElement("DiveAreaSensorFixture"))
-    {
-        m_DiveAreaSensorFixtureList.push_back(ActorTemplates::XmlToActorFixtureDef(pElem));
-    }
-
-    assert(m_DiveAreaSensorFixtureList.size() > 0);
 
     return true;
 }
 
 void DiveAttackAIStateComponent::VPostPostInit()
 {
-    for (const ActorFixtureDef& diveFixture : m_DiveAreaSensorFixtureList)
+    m_InitialPosition = m_pOwner->GetPositionComponent()->GetPosition();
+
+    m_LeftBorder = m_RightBorder = m_InitialPosition.x;
+    if (PatrolEnemyAIStateComponent* pPatrol = m_pOwner->GetRawComponent<PatrolEnemyAIStateComponent>())
     {
-        g_pApp->GetGameLogic()->VGetGamePhysics()->VAddActorFixtureToBody(
-            m_pOwner->GetGUID(),
-            &diveFixture);
+        m_LeftBorder = pPatrol->GetLeftPatrolBorder();
+        m_RightBorder = pPatrol->GetRightPatrolBorder();
     }
 
-    m_InitialPosition = m_pOwner->GetPositionComponent()->GetPosition();
+    // Era gia' partito senza conoscere i limiti: ora puo' scegliere da che parte andare
+    if (m_IsActive)
+    {
+        StartFlying();
+    }
+
+    // Mentre vola normale non fa male a nessuno
+    if (DamageAuraComponent* pAura = m_pOwner->GetRawComponent<DamageAuraComponent>())
+    {
+        pAura->SetEnabled(false);
+    }
+}
+
+// Vola verso il lato opposto
+void DiveAttackAIStateComponent::StartFlying()
+{
+    m_DiveState = DiveState_Flying;
+    const bool bGoRight = m_pOwner->GetPositionComponent()->GetX() < m_RightBorder;
+    m_Speed.Set(bGoRight ? m_FlySpeed : -m_FlySpeed, 0);
+    m_pRenderComponent->SetMirrored(bGoRight);
+    m_pAnimationComponent->SetAnimation(m_DiveOutAnimation);
+}
+
+void DiveAttackAIStateComponent::SetSpeedTowards(const Point& from, const Point& to)
+{
+    const Point way(to.x - from.x, to.y - from.y);
+    const double length = (std::max)(1.0, sqrt(way.x * way.x + way.y * way.y));
+    m_Speed.Set(way.x / length * m_DiveSpeed, way.y / length * m_DiveSpeed);
+}
+
+void DiveAttackAIStateComponent::TryToDive(const Point& position)
+{
+    if (!EncounterUtil::IsClawAlive() || !EncounterUtil::IsNearCamera(position, 1.0f))
+    {
+        return;
+    }
+
+    // Claw deve stare tra i due limiti, piu' in basso, davanti al becco e non troppo di lato
+    const Point claw = EncounterUtil::GetClawPosition();
+    const double distanceX = fabs(claw.x - position.x);
+    const double distanceY = claw.y - position.y;
+    if (claw.x <= m_LeftBorder || claw.x >= m_RightBorder ||
+        distanceY <= 100.0 || distanceY >= 240.0 || distanceX <= distanceY ||
+        (claw.x > position.x) != (m_Speed.x > 0.0))
+    {
+        return;
+    }
+
+    m_DiveState = DiveState_DivingIn;
+    m_DiveEndY = claw.y;
+    SetSpeedTowards(position, Point(claw.x, claw.y - 40.0));
+    m_pAnimationComponent->SetAnimation(m_DiveInAnimation);
+    EncounterUtil::PlaySoundAt(m_DiveSound, position);
 }
 
 void DiveAttackAIStateComponent::VUpdate(uint32 msDiff)
@@ -1495,112 +1655,56 @@ void DiveAttackAIStateComponent::VUpdate(uint32 msDiff)
         return;
     }
 
-    assert(m_DiveState != DiveState_None);
+    const double seconds = msDiff / 1000.0;
+    Point position = m_pOwner->GetPositionComponent()->GetPosition();
+    position.x = (std::min)((std::max)(position.x + m_Speed.x * seconds, m_LeftBorder), m_RightBorder);
+    position.y += m_Speed.y * seconds;
+    const bool bAtBorder = position.x <= m_LeftBorder || position.x >= m_RightBorder;
 
-    Point currentPosition = m_pOwner->GetPositionComponent()->GetPosition();
-    if (m_DiveState == DiveState_DivingIn)
+    if (m_DiveState == DiveState_Flying)
     {
-        if ((currentPosition.y > m_Destination.y) || fabs(m_pPhysicsComponent->GetVelocity().y) < DBL_EPSILON)
+        if (bAtBorder)
         {
-            g_pApp->GetGameLogic()->VGetGamePhysics()->VSetLinearSpeed(m_pOwner->GetGUID(), Point(0, -1.0f * m_DiveSpeed));
-            m_pAnimationComponent->SetAnimation(m_DiveOutAnimation);
+            const bool bGoRight = position.x <= m_LeftBorder;
+            m_Speed.x = bGoRight ? m_FlySpeed : -m_FlySpeed;
+            m_pRenderComponent->SetMirrored(bGoRight);
+        }
+        TryToDive(position);
+    }
+    else if (m_DiveState == DiveState_DivingIn)
+    {
+        const bool bRight = m_pRenderComponent->IsMirrored();
+        EncounterUtil::HitClaw(
+            EncounterUtil::MakeArea(position, bRight ? 5 : -26, -5, bRight ? 26 : -5, 22), 10, m_pOwner->GetGUID());
+
+        if (position.y > m_DiveEndY || bAtBorder)
+        {
+            // Risale verso il limite che ha davanti
             m_DiveState = DiveState_DivingOut;
+            SetSpeedTowards(position, Point(m_Speed.x >= 0.0 ? m_RightBorder : m_LeftBorder, m_InitialPosition.y));
+            m_pAnimationComponent->SetAnimation(m_DiveOutAnimation);
         }
     }
-    else
+    else if (position.y <= m_InitialPosition.y)
     {
-        // On its way up - if already surpassed initial position, leave state
-        if (currentPosition.y < m_InitialPosition.y)
-        {
-            g_pApp->GetGameLogic()->VGetGamePhysics()->VSetLinearSpeed(m_pOwner->GetGUID(), Point(0, 0));
-            m_EnemyAgroList.clear();
-            m_pEnemyAIComponent->EnterBestState(true);
-        }
+        position.y = m_InitialPosition.y;
+        EncounterUtil::MoveActor(m_pOwner.get(), position);
+        StartFlying();
+        return;
     }
+
+    EncounterUtil::MoveActor(m_pOwner.get(), position);
 }
 
 void DiveAttackAIStateComponent::VOnStateEnter(BaseEnemyAIStateComponent* pPreviousState)
 {
-    assert(!m_EnemyAgroList.empty());
-
-    m_DiveState = DiveState_DivingIn;
-    m_Destination = m_EnemyAgroList[0]->GetPositionComponent()->GetPosition();
-
-    Point currentPosition = m_pOwner->GetPositionComponent()->GetPosition();
-    Point positionDiff = currentPosition - m_Destination;
-    positionDiff.Set(abs(positionDiff.x), abs(positionDiff.y));
-
-    // Y speed is preset - this is the diving speed.
-    // X speed is calculated so that the dive ends up in defined location
-    float xyDistanceRatio = positionDiff.x / positionDiff.y;
-    float xSpeed = xyDistanceRatio * m_DiveSpeed;
-
-    if ((currentPosition.x - m_Destination.x) < 0)
-    {
-        m_pRenderComponent->SetMirrored(true);
-    }
-    else
-    {
-        m_pRenderComponent->SetMirrored(false);
-        xSpeed *= -1.0f;
-    }
-
-    g_pApp->GetGameLogic()->VGetGamePhysics()->VSetLinearSpeed(m_pOwner->GetGUID(), Point(xSpeed, m_DiveSpeed));
-
-    m_pAnimationComponent->SetAnimation(m_DiveInAnimation);
-
-    SoundInfo soundInfo(m_DiveSound);
-    IEventMgr::Get()->VTriggerEvent(IEventDataPtr(
-        new EventData_Request_Play_Sound(soundInfo)));
-
     m_IsActive = true;
+    StartFlying();
 }
 
 void DiveAttackAIStateComponent::VOnStateLeave(BaseEnemyAIStateComponent* pNextState)
 {
     m_IsActive = false;
-    m_DiveState = DiveState_None;
-}
-
-bool DiveAttackAIStateComponent::VCanEnter()
-{
-    if (m_EnemyAgroList.size() > 0)
-    {
-        Point currentPosition = m_pOwner->GetPositionComponent()->GetPosition();
-        Point destPosition = m_EnemyAgroList[0]->GetPositionComponent()->GetPosition();
-
-        // Can attack only in the direction where the enemy is looking
-        if (m_pRenderComponent->IsMirrored())
-        {
-            return (currentPosition.x - destPosition.x) < 0;
-        }
-        else
-        {
-            return (currentPosition.x - destPosition.x) > 0;
-        }
-    }
-
-    return false;
-}
-
-void DiveAttackAIStateComponent::OnEnemyEnterAgroRange(Actor* pActor)
-{
-    m_EnemyAgroList.push_back(pActor);
-    m_pEnemyAIComponent->EnterBestState(false);
-}
-
-void DiveAttackAIStateComponent::OnEnemyLeftAgroRange(Actor* pActor)
-{
-    for (auto iter = m_EnemyAgroList.begin(); iter != m_EnemyAgroList.end(); ++iter)
-    {
-        if ((*iter) == pActor)
-        {
-            m_EnemyAgroList.erase(iter);
-            return;
-        }
-    }
-
-    //LOG_WARNING("Could not remove enemy - no such actor found");
 }
 
 //=====================================================================================================================
@@ -1617,13 +1721,26 @@ BaseBossAIStateComponennt::BaseBossAIStateComponennt(std::string stateName)
     IEventMgr::Get()->VAddListener(MakeDelegate(this, &BaseBossAIStateComponennt::BossFightEndedDelegate), EventData_Boss_Fight_Ended::sk_EventType);
 }
 
+BaseBossAIStateComponennt* BaseBossAIStateComponennt::s_pCurrentBoss = NULL;
+
+Actor* BaseBossAIStateComponennt::GetCurrentBoss()
+{
+    return s_pCurrentBoss ? s_pCurrentBoss->m_pOwner.get() : NULL;
+}
+
+// Se il capo sparisce non e' piu' quello del livello
 BaseBossAIStateComponennt::~BaseBossAIStateComponennt()
 {
+    if (s_pCurrentBoss == this)
+    {
+        s_pCurrentBoss = NULL;
+    }
     IEventMgr::Get()->VRemoveListener(MakeDelegate(this, &BaseBossAIStateComponennt::ActorEnteredBossAreaDelegate), EventData_Entered_Boss_Area::sk_EventType);
     IEventMgr::Get()->VRemoveListener(MakeDelegate(this, &BaseBossAIStateComponennt::BossFightStartedDelegate), EventData_Boss_Fight_Started::sk_EventType);
     IEventMgr::Get()->VRemoveListener(MakeDelegate(this, &BaseBossAIStateComponennt::BossFightEndedDelegate), EventData_Boss_Fight_Ended::sk_EventType);
 }
 
+// Legge l'animazione di quando parla
 bool BaseBossAIStateComponennt::VDelegateInit(TiXmlElement* pData)
 {
     assert(pData);
@@ -1633,6 +1750,7 @@ bool BaseBossAIStateComponennt::VDelegateInit(TiXmlElement* pData)
     return true;
 }
 
+// Il capo aspetta Claw nella posa in cui gli parlera'
 void BaseBossAIStateComponennt::VPostInit()
 {
     BaseEnemyAIStateComponent::VPostInit();
@@ -1648,6 +1766,7 @@ void BaseBossAIStateComponennt::VPostInit()
     m_pAnimationComponent->SetAnimation(m_BossDialogAnimation);
 }
 
+// Aggiorna la barra della vita del capo
 void BaseBossAIStateComponennt::VOnHealthChanged(int32 oldHealth, int32 newHealth, DamageType damageType, Point impactPoint, int sourceActorId)
 {
     int maxHealth = m_pHealthComponent->GetMaxHealth();
@@ -1664,9 +1783,11 @@ void BaseBossAIStateComponennt::VOnHealthBelowZero(DamageType damageType, int so
     IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Boss_Fight_Ended(true)));
 }
 
+// Claw e' arrivato dal capo: appare la barra della vita
 void BaseBossAIStateComponennt::ActorEnteredBossAreaDelegate(IEventDataPtr pEvent)
 {
     assert(this && m_pAnimationComponent != NULL);
+    s_pCurrentBoss = this;
     m_pAnimationComponent->SetAnimation(m_BossDialogAnimation);
 
     IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Boss_Health_Changed(100, m_pHealthComponent->GetHealth())));
@@ -1685,7 +1806,7 @@ void BaseBossAIStateComponennt::BossFightEndedDelegate(IEventDataPtr pEvent)
 {
     m_bBossFightStarted = false;
 
-    // Reset health if boss did not die (Claw died) and reset his position
+    // Se e' morto Claw e non il boss, il boss riprende salute e posizione
     if (m_pHealthComponent->GetCurrentHealth() > 0)
     {
         m_pEnemyAIComponent->EnterBestState(true);
@@ -1718,6 +1839,7 @@ LaRauxBossAIStateComponent::~LaRauxBossAIStateComponent()
 
 }
 
+// Legge i dati di La Raux
 bool LaRauxBossAIStateComponent::VDelegateInit(TiXmlElement* pData)
 {
     assert(pData);
@@ -1750,6 +1872,7 @@ void LaRauxBossAIStateComponent::VOnBossFightStarted()
     m_pEnemyAIComponent->EnterBestState(true);
 }
 
+// Battuto La Raux si sentono i suoni della vittoria
 void LaRauxBossAIStateComponent::VOnBossFightEnded(bool isBossDead)
 {
     if (isBossDead)
@@ -1780,6 +1903,7 @@ KatherineBossAIStateComponent::~KatherineBossAIStateComponent()
 
 }
 
+// Legge i dati di Katherine
 bool KatherineBossAIStateComponent::VDelegateInit(TiXmlElement* pData)
 {
     assert(pData);
@@ -1812,6 +1936,7 @@ void KatherineBossAIStateComponent::VOnBossFightStarted()
     m_pEnemyAIComponent->EnterBestState(true);
 }
 
+// Battuta Katherine si sente il suono della vittoria
 void KatherineBossAIStateComponent::VOnBossFightEnded(bool isBossDead)
 {
     if (isBossDead)
@@ -1838,6 +1963,7 @@ WolvingtonBossAIStateComponent::~WolvingtonBossAIStateComponent()
 
 }
 
+// Legge i dati di Wolvington
 bool WolvingtonBossAIStateComponent::VDelegateInit(TiXmlElement* pData)
 {
     assert(pData);
@@ -1852,7 +1978,7 @@ bool WolvingtonBossAIStateComponent::VDelegateInit(TiXmlElement* pData)
 
 void WolvingtonBossAIStateComponent::VOnBossFightStarted()
 {
-    // To refresh contact list after Claw's death
+    // Per aggiornare i contatti dopo la morte di Claw
     g_pApp->GetGameLogic()->VGetGamePhysics()->VActivate(m_pOwner->GetGUID());
 
     m_pEnemyAIComponent->EnterBestState(true);
@@ -1868,7 +1994,7 @@ void WolvingtonBossAIStateComponent::VOnBossFightEnded(bool isBossDead)
     }
     else
     {
-        // To refresh contact list after Claw's death
+        // Per aggiornare i contatti dopo la morte di Claw
         g_pApp->GetGameLogic()->VGetGamePhysics()->VDeactivate(m_pOwner->GetGUID());
     }
 }
@@ -1887,6 +2013,7 @@ BaseEnemyAIStateComponent("RollState")
 
 }
 
+// Legge velocita', animazioni e zona in cui vede Claw
 bool RollEnemyAIStateComponent::VDelegateInit(TiXmlElement* pData)
 {
     m_pPhysics = g_pApp->GetGameLogic()->VGetGamePhysics();
@@ -1900,6 +2027,7 @@ bool RollEnemyAIStateComponent::VDelegateInit(TiXmlElement* pData)
     return true;
 }
 
+// Segue animazione, zona e salute
 void RollEnemyAIStateComponent::VPostInit()
 {
     BaseEnemyAIStateComponent::VPostInit();
@@ -1918,6 +2046,7 @@ void RollEnemyAIStateComponent::VPostPostInit()
     m_pPhysics->VAddActorFixtureToBody(m_pOwner->GetGUID(), &m_RollSensorFixtureDef);
 }
 
+// Rotolando si ferma ai limiti della ronda
 void RollEnemyAIStateComponent::VUpdate(uint32 msDiff)
 {
     m_ReuseTimeLeft -= msDiff;
@@ -1941,6 +2070,7 @@ bool RollEnemyAIStateComponent::VCanEnter()
     return bCanEnter;
 }
 
+// Comincia a rotolare, in avanti o all'indietro
 void RollEnemyAIStateComponent::VOnStateEnter(BaseEnemyAIStateComponent* pPreviousState)
 {
     m_IsActive = true;
@@ -1964,6 +2094,7 @@ void RollEnemyAIStateComponent::VOnStateEnter(BaseEnemyAIStateComponent* pPrevio
     m_pPhysics->VSetLinearSpeed(m_pOwner->GetGUID(), speed);
 }
 
+// Finita la capriola si ferma
 void RollEnemyAIStateComponent::VOnStateLeave(BaseEnemyAIStateComponent* pNextState)
 {
     m_IsActive = false;
@@ -1972,6 +2103,7 @@ void RollEnemyAIStateComponent::VOnStateLeave(BaseEnemyAIStateComponent* pNextSt
     m_pPhysics->VSetLinearSpeed(m_pOwner->GetGUID(), zeroSpeed);
 }
 
+// Claw e' vicino: puo' rotolare
 void RollEnemyAIStateComponent::VOnActorEnteredTrigger(Actor* pActorWhoEntered, FixtureType triggerType)
 {
     if (triggerType != FixtureType_Trigger_RollAreaSensor || pActorWhoEntered->GetName() != "Claw")
@@ -1983,6 +2115,7 @@ void RollEnemyAIStateComponent::VOnActorEnteredTrigger(Actor* pActorWhoEntered, 
     m_pEnemyAIComponent->EnterBestState(false);
 }
 
+// Claw si e' allontanato
 void RollEnemyAIStateComponent::VOnActorLeftTrigger(Actor* pActorWhoLeft, FixtureType triggerType)
 {
     if (triggerType != FixtureType_Trigger_RollAreaSensor || pActorWhoLeft->GetName() != "Claw")
@@ -2005,6 +2138,7 @@ bool RollEnemyAIStateComponent::VCanResistDamage(DamageType damageType, Point im
     return m_IsActive;
 }
 
+// Finita la capriola, prima della prossima passano almeno 650 ms
 void RollEnemyAIStateComponent::VOnAnimationLooped(Animation* pAnimation)
 {
     if (!m_IsActive)
@@ -2025,8 +2159,7 @@ Direction RollEnemyAIStateComponent::DetermineRollDirection()
     int leftPatrolBorder = m_pPatrolStateComponent->GetLeftPatrolBorder();
     int rightPatrolBorder = m_pPatrolStateComponent->GetRightPatrolBorder();
 
-    // Determine to where to roll - if he is further from left patrol border, roll to that direction
-    // and vice versa
+    // Rotola verso il limite della ronda piu' lontano
 
     int leftDelta = abs((int)m_pPositionComponent->GetX() - leftPatrolBorder);
     int rightDelta = abs((int)m_pPositionComponent->GetX() - rightPatrolBorder);

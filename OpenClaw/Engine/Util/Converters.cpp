@@ -1,10 +1,169 @@
+#include <set>
 #include "Converters.h"
+#include "../GameApp/BaseGameApp.h"
+#include "../GameApp/BaseGameLogic.h"
+#include "../Resource/ResourceCache.h"
 #include "../Events/Events.h"
+#include "../Actor/Components/EnemyAI/EnemyBrain.h"
+#include "../Network/Race.h"
 
 void FixupWwdObject(WwdObject* pObj, int levelNumber);
 
+// Quanto lontano dal centro della telecamera l'oggetto resta sveglio
+// Chi sta davanti e chi dietro. I personaggi hanno sempre la loro profondita'; gli altri oggetti usano
+// quella scritta nel livello, e se e' zero una fissa per ogni tipo
+static void SetDepth(TiXmlElement* pActorElem, const std::string& logic, int levelDepth)
+{
+    static const std::map<std::string, int> s_Always = {
+        { "Aquatis", 4010 }, { "BearSailor", 4010 }, { "Chameleon", 4010 }, { "CrazyHook", 4010 },
+        { "CutThroat", 4010 }, { "Fish", 4000 }, { "HermitCrab", 4015 }, { "Katherine", 4010 },
+        { "LavaGeyser", 8005 }, { "LavaHand", 8005 }, { "Marrow", 4010 }, { "Mercat", 4010 },
+        { "Officer", 4010 }, { "Omar", 4101 }, { "Parrot", 8500 }, { "PegLeg", 4010 }, { "PowderKeg", 4020 },
+        { "PunkRat", 3800 }, { "Rat", 4005 }, { "Raux", 4010 }, { "RedTailPirate", 4010 },
+        { "RobberThief", 4010 }, { "Seagull", 8500 }, { "Siren", 4010 }, { "Soldier", 4010 },
+        { "Tentacle", 4000 }, { "TigerGuard", 4010 }, { "TownGuard1", 4010 }, { "TownGuard2", 4010 },
+        { "Wolvington", 4010 }
+    };
+    static const std::map<std::string, int> s_WhenZero = {
+        { "AmmoPowerup", 1000 }, { "AniRope", 3990 }, { "BehindAniCandy", 990 }, { "BehindCandy", 990 },
+        { "BossWarp", 1000 }, { "CrabNest", 1 }, { "CrumblingPeg", 2000 }, { "CursePowerup", 1000 },
+        { "Elevator", 2000 }, { "EndOfLevelPowerup", 1000 }, { "FloorSpike", 2000 }, { "FloorSpike2", 2000 },
+        { "FloorSpike3", 2000 }, { "FloorSpike4", 2000 }, { "FrontCandy", 5100 }, { "GlitterlessPowerup", 1000 },
+        { "GooCoverup", 8010 }, { "HealthPowerup", 1000 }, { "MagicPowerup", 1000 }, { "SawBlade", 2000 },
+        { "SawBlade2", 2000 }, { "SawBlade3", 2000 }, { "SawBlade4", 2000 }, { "SkullCannon", 3990 },
+        { "SpecialPowerup", 1000 }, { "SpringBoard", 2000 }, { "StartSteppingStone", 2000 },
+        { "SteppingStone", 2000 }, { "SteppingStone2", 2000 }, { "SteppingStone3", 2000 },
+        { "SteppingStone4", 2000 }, { "TogglePeg", 2000 }, { "TogglePeg2", 2000 }, { "TogglePeg3", 2000 },
+        { "TProjectile", 4010 }, { "TogglePeg4", 2000 }, { "TowerCannonLeft", 3990 }, { "TowerCannonRight", 3990 },
+        { "TreasurePowerup", 1000 }
+    };
+
+    // Le casse si regolano da sole; Codarossa e il suo vento hanno una scena tutta loro
+    if (logic.find("Crate") != std::string::npos || logic == "RedTail" || logic == "RedTailWind" || logic == "Gabriel")
+    {
+        return;
+    }
+    TiXmlElement* pRender = pActorElem->FirstChildElement("ActorRenderComponent");
+    if (!pRender)
+    {
+        return;
+    }
+
+    int depth = levelDepth;
+    const auto always = s_Always.find(logic);
+    const auto whenZero = s_WhenZero.find(logic);
+    if (always != s_Always.end())
+    {
+        depth = always->second;
+    }
+    else if (depth == 0 && whenZero != s_WhenZero.end())
+    {
+        depth = whenZero->second;
+    }
+    else if (logic == "BreakPlank")
+    {
+        depth++;
+    }
+
+    // Puo' essercene piu' d'una: vince la prima, quindi resta solo quella
+    while (TiXmlElement* pOld = pRender->FirstChildElement("ZCoord"))
+    {
+        pRender->RemoveChild(pOld);
+    }
+    XML_ADD_TEXT_ELEMENT("ZCoord", ToStr(depth).c_str(), pRender);
+}
+
+static void SetZone(TiXmlElement* pActorElem, const std::string& logic)
+{
+    static const std::set<std::string> s_Far = {
+        "Aquatis", "AquatisDynamite", "Elevator", "Gabriel", "OneWayStartElevator", "OneWayTriggerElevator",
+        "PathElevator", "RedTail", "RedTailWind", "SpringBoard", "StartElevator", "TriggerElevator",
+        "WaterRock"
+    };
+    static const std::set<std::string> s_Middle = {
+        "AniRope", "AquatisCrack", "AquatisStalactite", "BearSailor", "BossStager", "BossWarp", "BreakPlank",
+        "CannonButton", "CannonSwitch", "CaptainClaw", "Chameleon", "ClawDialogSound", "CrazyHook",
+        "CutThroat", "DoNothingNormal", "EnemyDialogSound", "Fish", "GabrielCannon", "GooCoverup", "GooVent",
+        "GroundCannon", "HermitCrab", "Katherine", "Laser", "LavaHand", "Marrow", "MarrowFloor", "Mercat",
+        "Officer", "Omar", "OmarShield", "Parrot", "PegLeg", "PunkRat", "Rat", "Raux", "RedTailPirate",
+        "RobberThief", "Seagull", "SinglePlank", "Siren", "SkullCannon", "Soldier", "Stalactite",
+        "TProjectile", "Tentacle", "TigerGuard", "TowerCannonLeft", "TowerCannonRight", "TownGuard1",
+        "TownGuard2", "Wolvington"
+    };
+    // I suoni di ambiente non dormono mai: decidono loro quando si sentono
+    if (logic.find("AmbientSound") != std::string::npos)
+    {
+        return;
+    }
+
+    const bool bFar = s_Far.count(logic) != 0;
+    const bool bMiddle = s_Middle.count(logic) != 0;
+    pActorElem->SetAttribute("ZoneWidth", bFar ? 1280 : bMiddle ? 800 : 415);
+    pActorElem->SetAttribute("ZoneHeight", bFar ? 960 : bMiddle ? 600 : 311);
+}
+
+// Dove poggia Claw su ogni piattaforma, livello per livello
+static void SetPlatform(TiXmlElement* pActorElem, const std::string& logic, const std::string& imageSet, int level)
+{
+    struct Shape { int left; int top; int right; };
+    static const Shape s_Elevators[15] = { { -44, -8, 46 },
+        { -32, -8, 36 }, { -44, -8, 46 }, { -34, -16, 36 }, { -44, -18, 46 }, { -27, -5, 27 }, { -36, -3, 35 }, { -60, 70, 74 },
+        { -44, -8, 46 }, { -44, -8, 46 }, { -88, -20, 94 }, { -32, -6, 30 }, { -22, -18, 18 }, { -44, -8, 46 }, { -34, -6, 23 } };
+    Shape shape;
+    if (logic == "MarrowFloor")
+    {
+        shape = { -88, -20, 94 };
+    }
+    else if (logic.find("Elevator") != std::string::npos)
+    {
+        shape = s_Elevators[level];
+        // Due livelli hanno anche un montacarichi di forma diversa
+        if (level == 10 && imageSet == "LEVEL_ELEVATOR1") { shape = { -44, -8, 46 }; }
+        else if (level == 4 && imageSet == "LEVEL_STEPPINGSTONE") { shape = { -16, -1, 16 }; }
+    }
+    else if (logic.compare(0, 9, "TogglePeg") == 0)
+    {
+        shape = { -24, -8, 24 };
+        if (level == 2) { shape = { -24, -6, 38 }; }
+        else if (level == 5) { shape = { -27, -6, 25 }; }
+        else if (level == 8) { shape = { -24, -8, 32 }; }
+        else if (level == 11) { shape = { -32, -6, 30 }; }
+        else if (level == 14) { shape = { -34, -6, 24 }; }
+    }
+    else if (logic.compare(0, 12, "CrumblingPeg") == 0)
+    {
+        shape = { -24, -46, 24 };
+        if (level == 6) { shape = { -36, -32, 35 }; }
+    }
+    else if (logic.compare(0, 13, "SteppingStone") == 0)
+    {
+        shape = { -16, -1, 16 };
+        if (level == 7) { shape = { -7, -10, 22 }; }
+        else if (level == 8) { shape = { -24, -10, 30 }; }
+    }
+    else if (logic == "SpringBoard")
+    {
+        shape = { -32, 10, 24 };
+        if (level == 7 || level == 12) { shape = { -24, 89, 23 }; }
+        else if (level == 9) { shape = { -24, 0, 22 }; }
+    }
+    else if (logic == "WaterRock")
+    {
+        shape = { -25, 90, 25 };
+    }
+    else
+    {
+        return;
+    }
+    pActorElem->SetAttribute("PlatformLeft", shape.left);
+    pActorElem->SetAttribute("PlatformTop", shape.top);
+    pActorElem->SetAttribute("PlatformRight", shape.right);
+}
+
 TiXmlElement* WwdToXml(WapWwd* wapWwd, int levelNumber)
 {
+    EnemyBrain::ClearJumpSwitches();
+
     PROFILE_CPU("WWD->XML");
     TiXmlDocument xmlDoc;
 
@@ -54,17 +213,10 @@ TiXmlElement* WwdToXml(WapWwd* wapWwd, int levelNumber)
         XML_ADD_TEXT_ELEMENT("TileId", ToStr(tileDescIdx).c_str(), tileDescElem);
         XML_ADD_2_PARAM_ELEMENT("Size", "width", wwdTileDesc.width, "height", wwdTileDesc.height, tileDescElem);
 
-        // This is Monolith's hack which I dont get
-        if (levelNumber == 5 && tileDescIdx == 509)
+        // Le caselle sotto le assi che si rompono: per la fisica ci pensa l'asse, vedi CollideableTileCreatedDelegate
+        if ((levelNumber == 5 && tileDescIdx == 509) || (levelNumber == 11 && tileDescIdx == 39))
         {
-            wwdTileDesc.insideAttrib = WAP_TILE_ATTRIBUTE_CLEAR;
-            wwdTileDesc.outsideAttrib = WAP_TILE_ATTRIBUTE_CLEAR;
-        }
-        // ???????????
-        if (levelNumber == 11 && tileDescIdx == 39)
-        {
-            wwdTileDesc.insideAttrib = WAP_TILE_ATTRIBUTE_CLEAR;
-            wwdTileDesc.outsideAttrib = WAP_TILE_ATTRIBUTE_CLEAR;
+            tileDescElem->SetAttribute("UnderPlank", "true");
         }
 
         if (wwdTileDesc.type == WAP_TILE_TYPE_SINGLE)
@@ -92,18 +244,18 @@ TiXmlElement* WwdToXml(WapWwd* wapWwd, int levelNumber)
         }
     }
 
-    // Defalt
+    // Di partenza
     int mainPlaneIdx = -1;
 
     std::string tileRootDirPath = wapWwd->properties.imageDirectoryPath;
     std::replace(tileRootDirPath.begin(), tileRootDirPath.end(), '\\', '/');
-    // Level 2 does not have /LEVEL2/TILES but only LEVEL2/TILES
+    // Il livello 2 ha LEVEL2/TILES senza la barra davanti
     if (tileRootDirPath[0] != '/')
     {
         tileRootDirPath.insert(0, "/");
     }
 
-    //---- [Level::Actor type=Plane]
+    //---- [Level::Actor tipo=Plane]
     for (uint16 planeIdx = 0; planeIdx < wapWwd->properties.numPlanes; ++planeIdx)
     {
         WwdPlane wwdPlane = wapWwd->planes[planeIdx];
@@ -178,7 +330,7 @@ TiXmlElement* WwdToXml(WapWwd* wapWwd, int levelNumber)
         }
     }
 
-    // There has to be a main plane in the game
+    // Ogni livello deve avere un piano principale
     assert(mainPlaneIdx != -1);
 
     //---- [Level::Actors]
@@ -207,22 +359,23 @@ TiXmlElement* WwdToXml(WapWwd* wapWwd, int levelNumber)
         std::string imageSet = actorProperties.imageSet;
         std::string sound = actorProperties.sound;
 
-        // Get image set of actor, e.g. /LEVEL1/IMAGES/SOLDIER/*.PID
-        // TODO: This is code duplication. Fix it
+        // Immagini dell'attore, per esempio /LEVEL1/IMAGES/SOLDIER/*.PID
+        // TODO: codice ripetuto, da sistemare
+        static int nextPlankRowId = 0;
         std::string tmpImagesRootPath = imagesRootPath;
         std::string tmpImageSet = wwdObject->imageSet;
         bool imageSetValid = false;
 
         if (tmpImageSet.find("LEVEL_") == 0)
         {
-            // Remove "LEVEL_" from tmpImageSet, e.g. "LEVEL_SOLDIER" -> "SOLDIER"
+            // Toglie "LEVEL_" da tmpImageSet, per esempio "LEVEL_SOLDIER" -> "SOLDIER"
             tmpImageSet.erase(0, strlen("LEVEL_"));
             tmpImagesRootPath = "/LEVEL" + ToStr(levelNumber) + "/IMAGES/";
             imageSetValid = true;
         }
         else if (tmpImageSet.find("GAME_") == 0)
         {
-            // Remove "GAME_" from tmpImageSet, e.g. "GAME_TREASURE_COINS" -> "TREASURE_COINS"
+            // Toglie "GAME_" da tmpImageSet, per esempio "GAME_TREASURE_COINS" -> "TREASURE_COINS"
             tmpImageSet.erase(0, strlen("GAME_"));
             tmpImagesRootPath = std::string("/GAME/IMAGES/");
             std::replace(tmpImageSet.begin(), tmpImageSet.end(), '_', '/');
@@ -242,46 +395,70 @@ TiXmlElement* WwdToXml(WapWwd* wapWwd, int levelNumber)
             tmpImageSet = tmpImagesRootPath + tmpImageSet;
         }
 
-        if (logic == "CursePowerup" || logic == "JumpSwitch")
+        if (logic == "JumpSwitch")
+        {
+            EnemyBrain::AddJumpSwitch(Point(wwdObject->x, wwdObject->y), Point(wwdObject->minX, wwdObject->minY));
+            continue;
+        }
+
+        // Nei livelli personalizzati: immagini che non esistono, e la fila di campioni con il sacchetto
+        // che gli autori tenevano in un angolo del livello
+        shared_ptr<LevelData> pLevelData = g_pApp->GetGameLogic()->GetCurrentLevelData();
+        if (pLevelData && pLevelData->IsCustom())
+        {
+            const std::string images = wwdObject->imageSet;
+            if ((images == "GAME_AMMO_DEATHBAG" && logic != "AmmoPowerup") ||
+                (!images.empty() && images != "NONE" && imageSetValid && g_pApp->GetResourceCache()->Match(tmpImageSet).empty()))
+            {
+                continue;
+            }
+        }
+
+        // Le maledizioni ci sono solo nelle gare
+        if (logic == "CursePowerup" && !Race::Get().HasCurses())
         {
             continue;
         }
 
-        // Here should be any objects that cant for some reason by created in that function
+        // Le due spade vicino a Omar le gestisce lui: devono ricomparire
+        if (levelNumber == 14 && logic == "SpecialPowerup" && wwdObject->x > 39900)
+        {
+            continue;
+        }
+
+        TiXmlNode* pLastBefore = root->LastChild();
+
+        // Qui vanno gli oggetti che quella funzione non riesce a creare
         if (logic.find("StackedCrates") != std::string::npos)
         {
-            if (wwdObject->height == 0)
+            // Le casse in pila sono tante quanti gli oggetti indicati: la prima c'e' sempre, "height" non conta
+            const WwdRect& r1 = wwdObject->userRect1;
+            const WwdRect& r2 = wwdObject->userRect2;
+            std::vector<int> items;
+            items.push_back(wwdObject->powerup != 0 ? wwdObject->powerup : r1.left);
+            if (wwdObject->powerup != 0 && r1.left != 0) { items.push_back(r1.left); }
+            for (int item : { (int)r1.top, (int)r1.right, (int)r1.bottom, (int)r2.left, (int)r2.top, (int)r2.right, (int)r2.bottom })
             {
-                wwdObject->height = 1;
+                if (item != 0) { items.push_back(item); }
             }
-            assert(wwdObject->height > 0 && wwdObject->height <= 8 && "Invalid stacked crate height. Should be between 1 and 8");
 
-            for (int crateIdx = 0; crateIdx < wwdObject->height; crateIdx++)
+            int zCoord = wwdObject->z;
+            if (zCoord == 0)
             {
-                std::vector<PickupType> loot;
-                // Is there a better way ?
-                if (crateIdx == 0) { loot.push_back(PickupType(wwdObject->userRect1.left)); }
-                else if (crateIdx == 1) { loot.push_back(PickupType(wwdObject->userRect1.top)); }
-                else if (crateIdx == 2) { loot.push_back(PickupType(wwdObject->userRect1.right)); }
-                else if (crateIdx == 3) { loot.push_back(PickupType(wwdObject->userRect1.bottom)); }
-                else if (crateIdx == 4) { loot.push_back(PickupType(wwdObject->userRect1.left)); }
-                else if (crateIdx == 5) { loot.push_back(PickupType(wwdObject->userRect1.top)); }
-                else if (crateIdx == 6) { loot.push_back(PickupType(wwdObject->userRect1.right)); }
-                else if (crateIdx == 7) { loot.push_back(PickupType(wwdObject->userRect1.bottom)); }
+                zCoord = logic == "FrontStackedCrates" ? 5000 : 1000;
+            }
 
-                int positionOffset = -(crateIdx * 60);
-
-                std::string crateImageSet = "/LEVEL" + ToStr(levelNumber) + "/IMAGES/CRATES/*";
+            static int s_NextStackId = 0;
+            s_NextStackId++;
+            std::string crateImageSet = "/LEVEL" + ToStr(levelNumber) + "/IMAGES/CRATES/*";
+            for (int crateIdx = 0; crateIdx < (int)items.size(); crateIdx++)
+            {
                 root->LinkEndChild(ActorTemplates::CreateXmlData_CrateActor(
                     crateImageSet,
-                    Point(wwdObject->x, wwdObject->y + positionOffset),
-                    loot,
-                    5, wwdObject->z + crateIdx));
+                    Point(wwdObject->x, wwdObject->y - crateIdx * 40),
+                    { PickupType(items[crateIdx]) },
+                    1, zCoord + 1 + crateIdx, s_NextStackId, wwdObject->y));
             }
-        }
-        else if (levelNumber == 3 && sound == "LEVEL_AMBIENT_ANVIL")
-        {
-            continue;
         }
         else if (logic == "BreakPlank")
         {
@@ -296,7 +473,7 @@ TiXmlElement* WwdToXml(WapWwd* wapWwd, int levelNumber)
                 default: notLoadedActorList.push_back(actorProperties.logic); continue;
             }
 
-            // Temporary hack
+            // Provvisorio
             assert(
                 proto == ActorPrototype_Level5_CrumblingPeg 
                 || proto == ActorPrototype_Level11_BreakPlank
@@ -304,29 +481,20 @@ TiXmlElement* WwdToXml(WapWwd* wapWwd, int levelNumber)
             );
 
             int crumbleDelay = wwdObject->counter;
-            int width = wwdObject->width;
+            int width = (std::max)(1, (int)wwdObject->width);
+            const int rowId = nextPlankRowId++;
 
             for (int pegIdx = 0; pegIdx < width; pegIdx++)
             {
                 root->LinkEndChild(
-                    ActorTemplates::CreateXmlData_CrumblingPeg(proto, position, tmpImageSet, crumbleDelay));
+                    ActorTemplates::CreateXmlData_CrumblingPeg(proto, position, tmpImageSet, crumbleDelay, rowId, pegIdx));
 
                 position.x += 64;
             }
         }
-        else if (logic == "Laser")
+        else if (std::string(actorProperties.logic) == "CannonSwitch")
         {
-            // TODO: missing logic
-            continue;
-        }
-        else if (logic == "AquatisCrack")
-        {
-            // TODO: missing logic
-            continue;
-        }
-        else if (levelNumber == 12 && (logic == "AquatisDynamite" || logic == "Tentacle"))
-        {
-            continue;
+            // La leva la crea GabrielCannonComponent, che la muove a ogni sparo
         }
         else
         {
@@ -339,11 +507,22 @@ TiXmlElement* WwdToXml(WapWwd* wapWwd, int levelNumber)
                 notLoadedActorList.push_back(actorProperties.logic);
             }
         }
+
+        for (TiXmlNode* pNew = pLastBefore->NextSibling(); pNew != NULL; pNew = pNew->NextSibling())
+        {
+            SetZone(pNew->ToElement(), logic);
+            SetDepth(pNew->ToElement(), logic, wwdObject->z);
+            SetPlatform(pNew->ToElement(), logic, wwdObject->imageSet, levelNumber);
+            if (logic == "BreakPlank")
+            {
+                pNew->ToElement()->SetAttribute("Plank", "true");
+            }
+        }
     }
 
     if (notLoadedActorList.size() > 0)
     {
-        // sort | uniq
+        // ordina e toglie i doppioni
         std::sort(notLoadedActorList.begin(), notLoadedActorList.end());
         notLoadedActorList.erase(unique(notLoadedActorList.begin(), notLoadedActorList.end()), notLoadedActorList.end());
 
@@ -358,20 +537,22 @@ TiXmlElement* WwdToXml(WapWwd* wapWwd, int levelNumber)
 
     root->LinkEndChild(CreateClawActor(wapWwd));
 
-    // Create HUD
-    root->LinkEndChild(CreateHUDElement("/GAME/IMAGES/INTERFACE/TREASURECHEST/*", 150, "/GAME/ANIS/INTERFACE/CHEST.ANI", Point(20, 20), false, false, "score"));
-    root->LinkEndChild(CreateHUDElement("/GAME/IMAGES/INTERFACE/STOPWATCH/*", 125, "", Point(20, 60), false, false, "stopwatch", false));
-    root->LinkEndChild(CreateHUDElement("/GAME/IMAGES/INTERFACE/HEALTHHEART/*", 125, "", Point(-33, 15), true, false, "health"));
-    root->LinkEndChild(CreateHUDElement("/GAME/IMAGES/INTERFACE/WEAPONS/PISTOL/*", 0, "/GAME/ANIS/INTERFACE/PISTOL.ANI", Point(-26, 45), true, false, "pistol", true));
-    root->LinkEndChild(CreateHUDElement("/GAME/IMAGES/INTERFACE/WEAPONS/MAGIC/*", 0, "/GAME/ANIS/INTERFACE/MAGIC.ANI", Point(-26, 45), true, false, "magic", false));
-    root->LinkEndChild(CreateHUDElement("/GAME/IMAGES/INTERFACE/WEAPONS/DYNAMITE/*", 0, "/GAME/ANIS/INTERFACE/DYNAMITE.ANI", Point(-26, 45), true, false, "dynamite", false));
-    root->LinkEndChild(CreateHUDElement("/GAME/IMAGES/INTERFACE/LIVESHEAD/*", 0, "/GAME/ANIS/INTERFACE/LIVES.ANI", Point(-18, 75), true, false, "lives"));
+    // Crea numeri e simboli sullo schermo
+    root->LinkEndChild(CreateHUDElement("/GAME/IMAGES/INTERFACE/TREASURECHEST/*", 150, "/GAME/ANIS/INTERFACE/CHEST.ANI", Point(14, 15), false, false, "score"));
+    root->LinkEndChild(CreateHUDElement("/GAME/IMAGES/INTERFACE/STOPWATCH/*", 125, "", Point(10, 48), false, false, "stopwatch", false));
+    root->LinkEndChild(CreateHUDElement("/GAME/IMAGES/INTERFACE/HEALTHHEART/*", 125, "", Point(-31, 15), true, false, "health"));
+    root->LinkEndChild(CreateHUDElement("/GAME/IMAGES/INTERFACE/WEAPONS/PISTOL/*", 0, "/GAME/ANIS/INTERFACE/PISTOL.ANI", Point(-26, 44), true, false, "pistol", true));
+    root->LinkEndChild(CreateHUDElement("/GAME/IMAGES/INTERFACE/WEAPONS/MAGIC/*", 0, "/GAME/ANIS/INTERFACE/MAGIC.ANI", Point(-26, 44), true, false, "magic", false));
+    root->LinkEndChild(CreateHUDElement("/GAME/IMAGES/INTERFACE/WEAPONS/DYNAMITE/*", 0, "/GAME/ANIS/INTERFACE/DYNAMITE.ANI", Point(-26, 44), true, false, "dynamite", false));
+    root->LinkEndChild(CreateHUDElement("/GAME/IMAGES/INTERFACE/LIVESHEAD/*", 0, "/GAME/ANIS/INTERFACE/LIVES.ANI", Point(-18, 72), true, false, "lives"));
 
-    // Boss Bar
+    // Barra del boss
     HUDElementDef def;
     def.imageSet = "/GAME/IMAGES/BOSSBAR/*";
     def.isPositionProtortional = true;
-    def.positionProportion = Point(0.5, 0.8);
+    // 33 punti sopra il fondo dello schermo
+    def.positionProportion = Point(0.5, 1.0);
+    def.offsetY = -33;
     def.isAnchoredRight = false;
     def.isAnchoredBottom = false;
     def.HUDElemKey = "bossbar";

@@ -19,6 +19,7 @@ PowerupComponent::PowerupComponent()
         this, &PowerupComponent::ClawDiedDelegate), EventData_Claw_Died::sk_EventType);
 }
 
+// Smette di ascoltare la morte di Claw
 PowerupComponent::~PowerupComponent()
 {
     for (const auto &pSparkle : m_PowerupSparkles)
@@ -45,7 +46,7 @@ void PowerupComponent::VPostInit()
         BroadcastPowerupTimeUpdated(m_pOwner->GetGUID(), m_ActivePowerup, m_RemainingPowerupTime);
     }
 
-    // Create powerup sparkles. Is this a good place ?
+    // Luccichii del potere. E' il posto giusto?
     m_PowerupSparkles.reserve(30);
     for (int i = 0; i < 30; i++)
     {
@@ -75,6 +76,7 @@ TiXmlElement* PowerupComponent::VGenerateXml()
     return NULL;
 }
 
+// Fa scorrere il tempo del potere e avvisa la barra in alto a ogni secondo
 void PowerupComponent::VUpdate(uint32 msDiff)
 {
     if (HasPowerup())
@@ -102,9 +104,14 @@ void PowerupComponent::ApplyPowerup(PowerupType powerupType, int32 msDuration)
 {
     if (msDuration > 0 && powerupType != PowerupType_None)
     {
-        if (m_ActivePowerup != PowerupType_None)
+        // Lo stesso potere preso due volte si somma, fino a 999 secondi
+        if (m_ActivePowerup == powerupType)
         {
-            // Clear internal state
+            msDuration = (std::min)(999000, msDuration + (int32)m_RemainingPowerupTime);
+        }
+        else if (m_ActivePowerup != PowerupType_None)
+        {
+            // Azzera lo stato interno
             SetPowerupSparklesVisibility(false);
         }
 
@@ -122,6 +129,7 @@ void PowerupComponent::ApplyPowerup(PowerupType powerupType, int32 msDuration)
     }
 }
 
+// Mostra o nasconde le scintille intorno a Claw
 void PowerupComponent::SetPowerupSparklesVisibility(bool visible)
 {
     for (const auto &pSparkle : m_PowerupSparkles)
@@ -140,6 +148,7 @@ void PowerupComponent::BroadcastPowerupTimeUpdated(uint32 actorId, PowerupType p
     IEventMgr::Get()->VTriggerEvent(pEvent);
 }
 
+// Avvisa che un potere e' cominciato o finito
 void PowerupComponent::BroadcastPowerupStatusUpdated(uint32 actorId, PowerupType powerupType, bool isPowerupFinished)
 {
     shared_ptr<EventData_Updated_Powerup_Status> pEvent(new EventData_Updated_Powerup_Status(actorId, powerupType, isPowerupFinished));
@@ -148,6 +157,7 @@ void PowerupComponent::BroadcastPowerupStatusUpdated(uint32 actorId, PowerupType
     NotifyPowerupStatusUpdated(powerupType, isPowerupFinished);
 }
 
+// Se Claw muore perde il potere
 void PowerupComponent::ClawDiedDelegate(IEventDataPtr pEventData)
 {
     if (HasPowerup())
@@ -161,7 +171,7 @@ void PowerupComponent::ClawDiedDelegate(IEventDataPtr pEventData)
 }
 
 //=====================================================================================================================
-// PowerupSubject implementation
+// PowerupSubject
 //=====================================================================================================================
 
 void PowerupSubject::NotifyPowerupStatusUpdated(PowerupType powerupType, bool isPowerupFinished)

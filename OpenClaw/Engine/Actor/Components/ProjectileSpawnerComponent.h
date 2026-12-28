@@ -7,6 +7,7 @@
 #include "AnimationComponent.h"
 
 class ActorRenderComponent;
+// Tira colpi da solo: cannoni, bocche nei muri
 class ProjectileSpawnerComponent : public ActorComponent, public TriggerObserver, public AnimationObserver
 {
 public:
@@ -44,6 +45,11 @@ private:
 
     bool m_bReady;
     int m_StartDelayLeft;
+    // Lanciatori nascosti: pausa dopo il colpo
+    int m_PauseLeft;
+    // Cannoni: un colpo ogni tot, contando dall'inizio del colpo prima
+    int m_FirePeriod;
+    uint32 m_NextFireTime;
 };
 
 

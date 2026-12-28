@@ -15,6 +15,7 @@ const SDL_Color COLOR_BLACK = { 0, 0, 0, 255 };
 const SDL_Color COLOR_WHITE = { 255, 255, 255, 255 };
 const SDL_Color COLOR_BLACK_LIGHTER = { 30, 30, 30, 255 };
 
+// Aspetto della console
 struct ConsoleConfig
 {
     ConsoleConfig()
@@ -49,6 +50,7 @@ struct ConsoleConfig
 
 class ConsoleLine;
 
+// La console per scrivere comandi al gioco
 class Console
 {
 public:
@@ -70,21 +72,21 @@ public:
 
     void SetIsActive(bool val);
 
-    //* Registers callback for registering commited commands
-    //* Usage:
+    //* Registra la funzione che riceve i comandi
+    //* Esempio:
     //  void CommandHandler(const char* command);
     //  ...
     //  console->SetCommandHandler(CommandHandler);
     void SetCommandHandler(void(*handler)(const char*, void*), void* userdata);
 
-    //* Higly experimental, use at your own risk
-    //* Not working as bash autocomplete, this just loops through available
-    // commands endlessly
-    //* To register command use it like this:
-    //* console->AddAutocompleteCommand("list");
-    //* console->AddAutocompleteCommand("list all");
-    //* console->AddAutocompleteCommand("list all objects");
-    //* Duplicates are automatically removed
+    // * Ancora in prova
+    // * Non funziona come nel terminale: propone uno dopo l'altro
+    // tutti i comandi possibili
+    // * I comandi si registrano cosi':
+    // * console->AddAutocompleteCommand("list");
+    // * console->AddAutocompleteCommand("list all");
+    // * console->AddAutocompleteCommand("list all objects");
+    // * I doppioni si tolgono da soli
     void AddAutocompleteCommand(const char* command);
 
 private:

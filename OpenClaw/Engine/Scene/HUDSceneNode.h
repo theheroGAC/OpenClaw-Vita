@@ -4,6 +4,7 @@
 #include "../SharedDefines.h"
 #include "../Scene/SceneNodes.h"
 
+// Disegna un pezzo della barra in alto
 class SDL2HUDSceneNode : public SceneNode
 {
 public:
@@ -15,7 +16,7 @@ public:
 
     virtual ~SDL2HUDSceneNode();
 
-    // Interface overrides
+    // Funzioni riscritte
     virtual void VRender(Scene* pScene);
     virtual bool IsVisible(Scene* pScene) const { return m_IsActive; }
     virtual void SetVisible(bool visible) { m_IsActive = visible; }

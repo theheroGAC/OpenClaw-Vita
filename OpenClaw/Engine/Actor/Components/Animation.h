@@ -7,6 +7,19 @@
 #include <libwap.h>
 
 class Image;
+
+// Cosa fare alla fine di un fotogramma. Quasi tutti hanno 0:
+//
+//   0  dura il suo tempo, e dopo l'ultimo si ricomincia dal primo
+//   7  dura un solo passo, poi si torna al secondo: il primo si vede una volta sola.
+//      Lo usa soltanto la caduta di Claw
+//   9  ultimo fotogramma di un'animazione che non si ripete: resta fermo.
+//      Per ora non lo usiamo, perche' ci pensano gli stati di Claw
+#define ANI_FRAME_PLAIN          0
+#define ANI_FRAME_LOOP_TO_SECOND 7
+#define ANI_FRAME_HOLD_LAST      9
+
+// Un'immagine dell'animazione, quanto dura e cosa succede quando appare
 struct AnimationFrame
 {
     AnimationFrame()
@@ -17,6 +30,9 @@ struct AnimationFrame
         duration = 0;
         eventName = "";
         hasEvent = false;
+        command = ANI_FRAME_PLAIN;
+        isStrike = false;
+        signal = 0;
     }
 
     uint32 imageId;
@@ -25,13 +41,20 @@ struct AnimationFrame
     uint32 duration;
     std::string eventName;
     bool hasEvent;
+    uint32 command;
+    // Il fotogramma in cui parte il colpo o il tiro
+    bool isStrike;
+    // Cosa succede in questo fotogramma: 1 colpo, 2 sparo, 3 si puo' sparare di nuovo, 4 carica della dinamite
+    int signal;
 };
 
-// AnimationComponent and Animation are tightly coupled together
+// AnimationComponent e Animation lavorano sempre insieme
 class AnimationComponent;
 class Animation
 {
 public:
+    // Il tempo della prima immagine conta gia' da questo fotogramma
+    void CountFromNow() { _justStarted = false; }
     Animation();
     ~Animation();
 
@@ -46,24 +69,42 @@ public:
     void Update(uint32 msDiff);
     void Reset();
     void SetNextFrame();
-    void SetAnimationFrame(int idx) { assert(idx < (int)_animationFrames.size()); _currentAnimationFrame = _animationFrames[idx]; }
+    void SetAnimationFrame(int idx) { assert(idx < (int)m_pFrames->size()); _currentAnimationFrame = (*m_pFrames)[idx]; }
 
+    // Riparte da un'immagine a meta', che si vede dal prossimo fotogramma
+    void RestartFrom(int idx) { SetAnimationFrame(idx); _currentTime = 0; _justStarted = true; _extraFrame = true; }
+
+    void SetMuted(bool muted) { _muted = muted; }
     void Pause() { _paused = true; }
     void Resume() { _paused = false; }
     void SetDelay(uint32 delay) { _delay = delay; }
+    // Quanto tempo dell'immagine di adesso e' gia' passato
+    void SetElapsed(int32 ms) { _currentTime = ms; }
+    bool IsDelayed() const { return _delay > 0; }
 
     void SetReverseAnim(bool reverse) { _reversed = reverse; }
+    // Mette le immagini in ordine contrario: l'animazione gira all'indietro
+    void ReverseFrames()
+    {
+        std::vector<AnimationFrame>& frames = OwnFrames();
+        std::reverse(frames.begin(), frames.end());
+        for (size_t i = 0; i < frames.size(); i++)
+        {
+            frames[i].idx = (int)i;
+        }
+        SetAnimationFrame(0);
+    }
 
-    const std::vector<AnimationFrame>& GetAnimFrames() const { return _animationFrames; }
-    uint32 GetAnimFramesSize() const { return _animationFrames.size(); }
-    bool IsAtLastAnimFrame() const { return _currentAnimationFrame.idx + 1 == _animationFrames.size(); }
+    const std::vector<AnimationFrame>& GetAnimFrames() const { return (*m_pFrames); }
+    uint32 GetAnimFramesSize() const { return m_pFrames->size(); }
+    bool IsAtLastAnimFrame() const { return _currentAnimationFrame.idx + 1 == m_pFrames->size(); }
     bool IsAtFirstAnimFrame() const { return _currentAnimationFrame.idx == 0; }
     bool IsPaused() const { return _paused; }
 
     const AnimationComponent* GetOwnerComponent() const { return m_pOwner; }
 
 private:
-    void AddAnimationFrame(AnimationFrame& animFrame) { _animationFrames.push_back(animFrame); }
+    void AddAnimationFrame(AnimationFrame& animFrame) { OwnFrames().push_back(animFrame); }
     void SetName(const char* name) { _name = name; }
     void SetOwner(AnimationComponent* owner) { assert(!m_pOwner && owner); m_pOwner = owner; }
 
@@ -71,6 +112,7 @@ private:
     bool Initialize(const std::vector<AnimationFrame> &animFrames, const char* animationName, AnimationComponent* owner);
     bool Initialize(int numAnimFrames, int animFrameTime, const char* animName, AnimationComponent* owner);
 
+    void Advance(uint32 msDiff);
     void PlayFrameSound(const std::string& sound);
 
     std::string _name;
@@ -78,12 +120,28 @@ private:
     int32 _currentTime;
     int32 _delay;
     bool _paused;
+    bool _justStarted = true;
+    bool _extraFrame = false;
+    bool _firstFrameSound = true;
+    bool _muted = false;
+
     bool _reversed;
     bool _isBeingReversed;
 
     AnimationComponent* m_pOwner;
 
-    std::vector<AnimationFrame> _animationFrames;
+    // I fotogrammi sono in comune fra tutti i personaggi con la stessa animazione
+    std::shared_ptr<std::vector<AnimationFrame>> m_pFrames = std::make_shared<std::vector<AnimationFrame>>();
+
+    // Per cambiarli: se li usa anche qualcun altro prima se ne fa una copia
+    std::vector<AnimationFrame>& OwnFrames()
+    {
+        if (m_pFrames.use_count() > 1)
+        {
+            m_pFrames = std::make_shared<std::vector<AnimationFrame>>(*m_pFrames);
+        }
+        return *m_pFrames;
+    }
 };
 
 #endif

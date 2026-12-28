@@ -1,7 +1,15 @@
+#include <set>
+#include "TestPlayer.h"
+#ifdef VITA
+#include <malloc.h>
+#endif
+#include "../Actor/Components/RenderComponent.h"
 #include "../Actor/ActorFactory.h"
 #include "../UserInterface/HumanView.h"
+#include "../UserInterface/Cutscene.h"
 #include "../Events/Events.h"
 #include "../Resource/Loaders/XmlLoader.h"
+#include "../Resource/Loaders/PidLoader.h"
 #include "../Resource/Loaders/PalLoader.h"
 #include "../Resource/Loaders/WwdLoader.h"
 #include "../Resource/Loaders/PcxLoader.h"
@@ -19,9 +27,12 @@
 #include "../Actor/Components/ControllableComponent.h"
 
 #include "../Util/Converters.h"
+#include "../Util/SpeedLog.h"
 #include "../Util/ClawLevelUtil.h"
 
 #include "GameSaves.h"
+#include "Players.h"
+#include "CustomLevels.h"
 #include "BaseGameLogic.h"
 #include "GameSaves.h"
 
@@ -31,16 +42,18 @@
 #include <fstream>
 //#include <thread>
 #include <iostream>
+#include "../Network/Race.h"
 
 //=================================================================================================
 //
-// BaseGameLogic implementation
+// BaseGameLogic
 //
 //=================================================================================================
 
 BaseGameLogic::BaseGameLogic()
 {
     m_Lifetime = 0;
+    m_LevelTime = 0;
     m_pProcessMgr = NULL;
     m_LastActorId = 0;
     m_GameState = GameState_Initializing;
@@ -69,12 +82,13 @@ BaseGameLogic::~BaseGameLogic()
     SAFE_DELETE(m_pProcessMgr);
     SAFE_DELETE(m_pActorFactory);
 
-    // Destroy all actors
+    // Distrugge tutti gli attori
     for (auto &actorIter : m_ActorMap)
     {
         actorIter.second->Destroy();
     }
     m_ActorMap.clear();
+    m_UpdateList.clear();
 
     RemoveAllDelegates();
 }
@@ -83,30 +97,10 @@ bool BaseGameLogic::Initialize()
 {
     m_pActorFactory = VCreateActorFactory();
 
-    // TODO: Add saves to Emscripten indexed DB
-    if (!m_pGameSaveMgr->IsSaveSupported()) {
-        return m_pGameSaveMgr->Initialize(nullptr);
-    }
-
-    std::string savesFilePath = g_pApp->GetGameConfig()->userDirectory + g_pApp->GetGameConfig()->savesFile;
-
-    TiXmlDocument gameSaves(savesFilePath.c_str());
-    gameSaves.LoadFile();
-    if (gameSaves.Error())
-    {
-        LOG_ERROR("Error while loading " + savesFilePath
-             + ": " + std::string(gameSaves.ErrorDesc()));
-        return false;
-    }
-
-    if (!m_pGameSaveMgr->Initialize(gameSaves.RootElement()))
-    {
-        return false;
-    }
-
-    return true;
+    return Players::Initialize();
 }
 
+// L'attore scritto in XML, vuoto se non esiste
 std::string BaseGameLogic::GetActorXml(uint32 actorId)
 {
     StrongActorPtr pActor = MakeStrongPtr(VGetActor(actorId));
@@ -122,6 +116,7 @@ std::string BaseGameLogic::GetActorXml(uint32 actorId)
     return "";
 }
 
+// Apre il menu
 bool BaseGameLogic::VEnterMenu(const char* xmlMenuResource)
 {
     TiXmlElement* pXmlLevelRoot = XmlResourceLoader::LoadAndReturnRootXmlElement(xmlMenuResource);
@@ -148,7 +143,7 @@ bool BaseGameLogic::VEnterMenu(const char* xmlMenuResource)
 
 void RenderLoadingScreen(shared_ptr<Image> pBackground, SDL_Rect& renderRect, Point& scale, float progress)
 {
-    // While we are at it, eat incoming events
+    // Intanto svuota gli eventi in arrivo
     SDL_Event evt;
     while (SDL_PollEvent(&evt))
     {
@@ -158,12 +153,15 @@ void RenderLoadingScreen(shared_ptr<Image> pBackground, SDL_Rect& renderRect, Po
     SDL_Renderer* pRenderer = g_pApp->GetRenderer();
     SDL_RenderClear(pRenderer);
 
-    SDL_RenderCopy(pRenderer, pBackground->GetTexture(), &renderRect, NULL);
+    // Il rettangolo va scritto: con SDL3 e sdl2-compat, se manca, lo sfondo
+    // uscirebbe ingrandito
+    SDL_RenderCopy(pRenderer, pBackground->GetTexture(), NULL, &renderRect);
 
-    // Progress bar
+    // Barra di avanzamento
     int progressFullLength = renderRect.w / 2;
     int progressCurrLength = (int)((progressFullLength * progress) / 100.0f);
-    int progressHeight = (int)(30 * scale.x);
+    // renderRect e' gia' nelle misure ingrandite
+    int progressHeight = renderRect.h / 32;
     SDL_Rect totalProgressBarRect = { renderRect.w / 4, (int)(renderRect.h * 0.75), progressFullLength, progressHeight };
     SDL_Rect remainingProgressBarRect = { renderRect.w / 4, (int)(renderRect.h * 0.75), progressCurrLength, progressHeight };
 
@@ -181,32 +179,121 @@ void RenderLoadingScreen(shared_ptr<Image> pBackground, SDL_Rect& renderRect, Po
     SDL_DestroyTexture(pRemainingProgressBar);
 }
 
+//-----------------------------------------------------------------------------
+// Per l'opzione di prova --no-enemies: toglie i nemici dal livello.
+//
+// Li riconosce dal nome, quindi puo' sbagliare: "Crab" toglierebbe anche un granchio messo
+// per bellezza. Per le prove va bene, per il gioco vero no: li' bisognerebbe guardare se
+// l'attore ha un EnemyAIComponent.
+static bool IsEnemyOrHazardActorElem(TiXmlElement* pActorElem)
+{
+    // Confrontato con l'attributo "Parent" (il modello dell'attore).
+    static const char* const s_ParentFragments[] =
+    {
+        "BaseEnemy", "Boss", "Projectile"
+    };
+    // Confrontato con l'attributo "Type" (il gruppo di immagini).
+    static const char* const s_TypeFragments[] =
+    {
+        "Enemy", "Guard", "Officer", "Soldier", "Rat", "Seagull", "Robber",
+        "CutThroat", "Chameleon", "Crab", "PegLeg", "Mercat", "Siren",
+        "Tiger", "Bear", "RedTail", "Gabriel", "Wolvington", "Marrow",
+        "Aquatis", "Cannon", "Spike", "Katherine"
+    };
+
+    const char* pParent = pActorElem->Attribute("Parent");
+    if (pParent != NULL)
+    {
+        const std::string parent(pParent);
+        for (const char* pFragment : s_ParentFragments)
+        {
+            if (parent.find(pFragment) != std::string::npos)
+            {
+                return true;
+            }
+        }
+    }
+
+    const char* pType = pActorElem->Attribute("Type");
+    if (pType != NULL)
+    {
+        const std::string type(pType);
+        for (const char* pFragment : s_TypeFragments)
+        {
+            if (type.find(pFragment) != std::string::npos)
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+// Molti nemici usano suoni e immagini di un altro livello (i soldati del livello 2 parlano con la voce
+// di quelli del livello 1): qui si cercano, per leggerli durante il caricamento e non in piena partita
+static void AddBorrowedFile(const char* pText, int level, std::set<std::string>& files)
+{
+    if (pText == NULL || SDL_strncasecmp(pText, "/LEVEL", 6) != 0 || std::atoi(pText + 6) == level)
+    {
+        return;
+    }
+    const std::string name(pText);
+    if (name.find_first_of(".*") != std::string::npos)
+    {
+        files.insert(name);
+    }
+}
+
+// Cerca i file che il livello prende in prestito da altri livelli
+static void FindBorrowedFiles(TiXmlElement* pElem, int level, std::set<std::string>& files)
+{
+    AddBorrowedFile(pElem->GetText(), level, files);
+    for (TiXmlAttribute* pAttribute = pElem->FirstAttribute(); pAttribute != NULL; pAttribute = pAttribute->Next())
+    {
+        AddBorrowedFile(pAttribute->Value(), level, files);
+    }
+    for (TiXmlElement* pChild = pElem->FirstChildElement(); pChild != NULL; pChild = pChild->NextSiblingElement())
+    {
+        FindBorrowedFiles(pChild, level, files);
+    }
+}
+
 bool BaseGameLogic::VLoadGame(const char* xmlLevelResource)
 {
     PROFILE_CPU("GAME LOADING");
     PROFILE_MEMORY("GAME LOADING");
 
-    // Stop all audio
-    g_pApp->GetAudio()->StopAllSounds();
+    // La musica del menu si spegne in un secondo
+    g_pApp->GetAudio()->StopAllSounds(1000);
+
+    // Via immagini e suoni del livello di prima: sulla Vita dopo tre o quattro livelli finirebbe la memoria video
+    g_pApp->GetResourceCache()->FlushLevel();
 
     m_pPhysics.reset(CreateClawPhysics());
+    g_pApp->m_GameCheats.ResetLevelLook();
 
     float loadingProgress = 0.0f;
     float lastProgress = 0.0f;
+    uint32 lastDrawTime = 0;
 
-    // Preload level resources
+    // Prepara le risorse del livello
     std::string levelPath = "/LEVEL" + ToStr(m_pCurrentLevel->GetLevelNumber()) + "/*";
     g_pApp->GetResourceCache()->Preload(levelPath, NULL);
+    // La prima volta si leggono anche le cose di Claw e del gioco, poi restano in memoria
+    g_pApp->GetResourceCache()->Preload("/CLAW/*", NULL);
+    g_pApp->GetResourceCache()->Preload("/GAME/*", NULL);
+    LOG("File in memoria: " + ToStr((int)(g_pApp->GetResourceCache()->GetAllocatedSize() >> 20)) + " MB");
 
-    // ============== LOADING SCREEN RENDERING ==============
+    // ============== SCHERMATA DI CARICAMENTO ==============
 
-    // Start rendering the loading screen
+    // Comincia a mostrare la schermata di caricamento
     Point windowSize = g_pApp->GetWindowSize();
     Point scale = g_pApp->GetScale();
     int targetWidth = (int)(windowSize.x / scale.x);
     int targetHeight = (int)(windowSize.y / scale.y);
     SDL_Rect backgroundRect = { 0, 0, targetWidth, targetHeight };
-    // Background loading image
+    // Sfondo del caricamento
     std::string backgroundPath = "/LEVEL" + ToStr(m_pCurrentLevel->m_LeveNumber) + "/SCREENS/LOADING.PCX";
     shared_ptr<Image> pBackgroundImage = PcxResourceLoader::LoadAndReturnImage(backgroundPath.c_str());
     assert(pBackgroundImage != nullptr);
@@ -214,10 +301,18 @@ bool BaseGameLogic::VLoadGame(const char* xmlLevelResource)
 
     RenderLoadingScreen(pBackgroundImage, backgroundRect, scale, loadingProgress);
 
-    // ============== LEVEL LOADING ==============
+    // ============== CARICAMENTO DEL LIVELLO ==============
 
-    WapWwd* pWwd = WwdResourceLoader::LoadAndReturnWwd(xmlLevelResource);
-    assert(pWwd != NULL);
+    WapWwd* pWwd = m_pCurrentLevel->IsCustom() ?
+        CustomLevels::Load(m_pCurrentLevel->GetCustomLevel()) :
+        WwdResourceLoader::LoadAndReturnWwd(xmlLevelResource);
+    if (pWwd == NULL)
+    {
+        LOG_ERROR("Livello non valido: " + m_pCurrentLevel->GetCustomLevel());
+        return false;
+    }
+    // Il posto di partenza dei livelli del gioco e' in una tabella, quello degli altri e' scritto nel file
+    const Point customStart(pWwd->properties.startX, pWwd->properties.startY);
 
     TiXmlElement* pXmlLevelRoot = WwdToXml(pWwd, m_pCurrentLevel->GetLevelNumber());
     if (pXmlLevelRoot == NULL)
@@ -226,11 +321,12 @@ bool BaseGameLogic::VLoadGame(const char* xmlLevelResource)
         return false;
     }
 
-    // Get level palette
+    // Prende i colori del livello
     TiXmlElement* pLevelProperties = pXmlLevelRoot->FirstChildElement("LevelProperties");
     if (!pLevelProperties)
     {
         LOG_ERROR("Level does not have level properties node.");
+        SAFE_DELETE(pXmlLevelRoot);
         return false;
     }
 
@@ -247,20 +343,20 @@ bool BaseGameLogic::VLoadGame(const char* xmlLevelResource)
         m_pCurrentLevel->m_LevelCreatedDate = pLevelCreatedDateElem->GetText();
     }
 
-    // Tile descriptions
+    // Tipi di caselle
     if (TiXmlElement* pTileDescRootElem = pLevelProperties->FirstChildElement("TileDescriptions"))
     {
         for (TiXmlElement* pTileDescElem = pTileDescRootElem->FirstChildElement("TileDescription");
             pTileDescElem; pTileDescElem = pTileDescElem->NextSiblingElement("TileDescription"))
         {
 
-            // Maybe code more deffensively here, revisit in future probably.. right now I dont want to
-            // add 10000 conditions to assert correct xml format
+            // Qui si potrebbero fare piu' controlli, ma per ora ci si fida della forma dell'XML
 
-            // TileDescription will maybe be used by editor, it is not used directly by game
-            //    but only to parse TileCollisionPrototype from it which is used by physics subsystem
+            // TileDescription forse servira' a un editor. Il gioco lo usa solo per ricavarne
+            //    TileCollisionPrototype, che serve alla fisica
             TileDescription tileDesc;
             tileDesc.tileId = std::stoi(pTileDescElem->FirstChildElement("TileId")->GetText());
+            tileDesc.bUnderPlank = pTileDescElem->Attribute("UnderPlank") != NULL;
 
             TiXmlElement* pTileSizeElem = pTileDescElem->FirstChildElement("Size");
             tileDesc.width = std::stoi(pTileSizeElem->Attribute("width"));
@@ -285,8 +381,7 @@ bool BaseGameLogic::VLoadGame(const char* xmlLevelResource)
 
             m_pCurrentLevel->m_TileDescriptionMap.insert(std::make_pair(tileDesc.tileId, tileDesc));
 
-            // This structure is actually used in game in order to prevent recalculating the collision rects
-            //    over and over again
+            // Usata durante il gioco, per non rifare ogni volta il conto dei rettangoli
             TileCollisionPrototype tileProto;
             tileProto.id = tileDesc.tileId;
             tileProto.width = tileDesc.width;
@@ -304,13 +399,13 @@ bool BaseGameLogic::VLoadGame(const char* xmlLevelResource)
     loadingProgress = 10.0f;
     RenderLoadingScreen(pBackgroundImage, backgroundRect, scale, loadingProgress);
 
-    // Get number of actors to estimate loading progress
+    // Conta gli attori, per la barra di avanzamento
     int numActors = 0;
     for (TiXmlElement* pActorElem = pXmlLevelRoot->FirstChildElement("Actor");
         pActorElem != NULL;
         pActorElem = pActorElem->NextSiblingElement("Actor"), numActors++);
 
-    // Leave 90% for actor's processing
+    // Il 90% della barra e' per gli attori
     float actorToPercent = (100.0f - loadingProgress - 5.0f) / (float)numActors;
 
     std::string palettePath = pLevelProperties->FirstChildElement("Palette")->GetText();
@@ -318,19 +413,33 @@ bool BaseGameLogic::VLoadGame(const char* xmlLevelResource)
     g_pApp->SetCurrentPalette(PalResourceLoader::LoadAndReturnPal(palettePath.c_str()));
 
     uint32 clawId = -1;
-    for (TiXmlElement* pActorElem = pXmlLevelRoot->FirstChildElement("Actor"); 
-        pActorElem != NULL;
-        pActorElem = pActorElem->NextSiblingElement("Actor"))
+    std::set<std::string> borrowedFiles;
+    int numFilteredActors = 0;
+    TiXmlElement* pActorElem = pXmlLevelRoot->FirstChildElement("Actor");
+    while (pActorElem != NULL)
     {
+        TiXmlElement* pNextActorElem = pActorElem->NextSiblingElement("Actor");
+
         //LOG("Creating actor: " + std::string(pActorElem->Attribute("Type")));
         //if (std::string(pActorElem->Attribute("Type")) != "Plane") break;
+
+        // Opzione di prova: salta nemici e trappole, liberando comunque il nodo
+        if (g_pApp->GetDebugOptions()->noEnemies && IsEnemyOrHazardActorElem(pActorElem))
+        {
+            numFilteredActors++;
+            pXmlLevelRoot->RemoveChild(pActorElem);
+            pActorElem = pNextActorElem;
+            continue;
+        }
+
+        FindBorrowedFiles(pActorElem, m_pCurrentLevel->GetLevelNumber(), borrowedFiles);
         StrongActorPtr pActor = VCreateActor(pActorElem, NULL);
         if (pActor)
         {
             shared_ptr<EventData_New_Actor> pNewActorEvent(new EventData_New_Actor(pActor->GetGUID()));
             IEventMgr::Get()->VQueueEvent(pNewActorEvent);
 
-            // Get Claw's GUID
+            // Prende il numero di Claw
             if (pActor->GetName() == "Claw")
             {
                 assert(clawId == -1 && "Multiple Captain Claws in this level - not supported at this time !");
@@ -339,39 +448,162 @@ bool BaseGameLogic::VLoadGame(const char* xmlLevelResource)
         }
         else
         {
+            SAFE_DELETE(pXmlLevelRoot);
             return false;
         }
 
+        /* Libera i nodi di questo attore appena usati. Tenendo tutto il documento
+         * (circa 13 MB di pezzetti nel livello 1) fino alla fine, i pezzetti si
+         * mescolerebbero con le immagini grandi e lasciando buchi nella memoria
+         * della console non verrebbero piu' restituiti (circa 19 MB persi).
+         * Dopo VCreateActor nessuno usa piu' il nodo: i componenti hanno gia'
+         * copiato i loro valori. */
+        pXmlLevelRoot->RemoveChild(pActorElem);
+
+        pActorElem = pNextActorElem;
+
         loadingProgress += actorToPercent;
-        if ((loadingProgress - lastProgress) > 1.0f)
+        // Ogni disegno della barra aspetta lo schermo: farlo a ogni punto percentuale costava secondi
+        if ((loadingProgress - lastProgress) > 1.0f && SDL_GetTicks() - lastDrawTime > 150)
         {
+            lastDrawTime = SDL_GetTicks();
             RenderLoadingScreen(pBackgroundImage, backgroundRect, scale, loadingProgress);
             lastProgress = loadingProgress;
         }
     }
 
-    // Load game save data
-    const CheckpointSave* pCheckpointSave = m_pGameSaveMgr->GetCheckpointSave(
-        m_pCurrentLevel->m_LeveNumber, m_pCurrentLevel->m_LoadedCheckpoint);
-    assert(pCheckpointSave != NULL);
+    // Questi invece non sono scritti nel livello: li chiede un nemico quando spara, o l'arrivo del boss.
+    // Trovati dal giocatore automatico: ognuno fermava il gioco 20-45 millesimi
+    static const struct { int level; const char* pPattern; } s_LateFiles[] =
+    {
+        { 4, "/LEVEL3/IMAGES/ARROW/*" }, { 4, "/LEVEL3/IMAGES/RATBOMB/*" }, { 4, "/LEVEL3/ANIS/RATBOMB/*" },
+        { 6, "/LEVEL3/IMAGES/RATBOMB/*" }, { 6, "/LEVEL3/ANIS/RATBOMB/*" },
+        { 10, "/LEVEL9/SOUNDS/BLOWDART.WAV" },
+        { 12, "/LEVEL11/IMAGES/SIRENPROJECTILE/*" }, { 12, "/LEVEL11/IMAGES/TRIDENT/*" },
+    };
+    for (const auto& late : s_LateFiles)
+    {
+        if (late.level == m_pCurrentLevel->GetLevelNumber())
+        {
+            borrowedFiles.insert(late.pPattern);
+        }
+    }
+    // Esplosioni, colpi, tesori e tiri compaiono solo in partita: le loro immagini si preparano adesso,
+    // se no la prima dinamite ne preparava 18 in un fotogramma
+    const uint32 imagesStart = SDL_GetTicks();
+    int numImages = 0;
+    for (const std::string& folder : { std::string("/GAME"), "/LEVEL" + ToStr(m_pCurrentLevel->GetLevelNumber()) })
+    {
+        for (const std::string& name : g_pApp->GetResourceCache()->Match(folder + "/IMAGES/*.PID"))
+        {
+            PidResourceLoader::LoadAndReturnImage(name.c_str(), g_pApp->GetCurrentPalette());
+            numImages++;
+        }
+    }
+    LOG("Immagini pronte: " + ToStr(numImages) + " in " + ToStr((int)(SDL_GetTicks() - imagesStart)) + " ms");
+
+    // Anche le schede di chi puo' nascere in questo livello: se no la prima tana di granchi le univa in partita
+    g_pApp->PrepareLevelActors(m_pCurrentLevel->GetLevelNumber());
+
+    // Con lo stesso nome usato all'arrivo del boss (HumanView::ActorEnteredBossAreaDelegate), senza barra davanti
+    if (!g_pApp->GetResourceCache()->Match("/LEVEL" + ToStr(m_pCurrentLevel->GetLevelNumber()) + "/MUSIC/BOSS.XMI").empty())
+    {
+        Resource bossMusic("LEVEL" + ToStr(m_pCurrentLevel->GetLevelNumber()) + "/MUSIC/BOSS.XMI");
+        g_pApp->GetResourceCache()->GetHandle(&bossMusic);
+    }
+
+    for (const std::string& pattern : borrowedFiles)
+    {
+        for (const std::string& name : g_pApp->GetResourceCache()->Match(pattern))
+        {
+            // Le immagini vanno anche preparate, non solo lette: la bomba dei topi del livello 6 ne ha 23
+            const std::string extension = name.length() > 4 ? name.substr(name.length() - 4) : "";
+            if (extension == ".pid" || extension == ".PID")
+            {
+                PidResourceLoader::LoadAndReturnImage(name.c_str(), g_pApp->GetCurrentPalette());
+                continue;
+            }
+            Resource resource(name);
+            g_pApp->GetResourceCache()->GetHandle(&resource);
+        }
+    }
+
+    if (g_pApp->GetDebugOptions()->noEnemies)
+    {
+        // Scrive quanti ne ha tolti: si va a nomi, e in un livello con nomi diversi
+        // l'opzione potrebbe non fare niente senza che nessuno se ne accorga.
+        LOG("--no-enemies filtered " + ToStr(numFilteredActors) + " of "
+            + ToStr(numActors) + " actors");
+    }
+
+    /* Le caselle del documento usano gli stessi dati del livello letto (vedi
+     * WwdToXml), quindi questo deve durare finche' gli attori non sono nati.
+     * Ormai ogni piano ha la sua copia: si libera il livello prima di salvataggi
+     * e fisica. Al prossimo caricamento verra' riletto dai dati grezzi
+     * rimasti in memoria. */
+    if (m_pCurrentLevel->IsCustom())
+    {
+        WAP_WwdDestroy(pWwd);
+    }
+    else
+    {
+        WwdResourceLoader::ReleaseCachedWwd(xmlLevelResource);
+    }
+
+    // Carica i dati salvati. Una partita nuova comincia da zero in qualunque livello; solo una
+    // partita caricata riprende i dati che Claw aveva arrivando al livello o al salvataggio.
+    const CheckpointSave* pCheckpointSave = NULL;
+    if (!m_pCurrentLevel->m_bIsNewGame)
+    {
+        pCheckpointSave = m_pGameSaveMgr->GetCheckpointSave(
+            m_pCurrentLevel->m_LeveNumber, m_pCurrentLevel->m_LoadedCheckpoint);
+        if (pCheckpointSave == NULL)
+        {
+            // Succede, per esempio, saltando il menu verso un livello mai raggiunto
+            LOG_WARNING("No save for level " + ToStr(m_pCurrentLevel->m_LeveNumber) + ", checkpoint " +
+                ToStr(m_pCurrentLevel->m_LoadedCheckpoint) + " - using new game stats");
+        }
+    }
+    CheckpointSave defaultCheckpointSave;
+    if (pCheckpointSave == NULL)
+    {
+        defaultCheckpointSave.checkpointIdx = m_pCurrentLevel->m_LoadedCheckpoint;
+        defaultCheckpointSave.health = 100;
+        // Nella maratona i punti passano da un livello all'altro
+        defaultCheckpointSave.score = Race::Get().IsRacing() ? Race::Get().GetStartScore() : 0;
+        // Si gioca anche con 0 vite di scorta
+        defaultCheckpointSave.lives = 2;
+        defaultCheckpointSave.bulletCount = 10;
+        defaultCheckpointSave.magicCount = 5;
+        defaultCheckpointSave.dynamiteCount = 3;
+        pCheckpointSave = &defaultCheckpointSave;
+    }
+
+    const int score = pCheckpointSave->score;
+    const int health = pCheckpointSave->health;
+    const int lives = pCheckpointSave->lives;
+    const int bullets = pCheckpointSave->bulletCount;
+    const int magic = pCheckpointSave->magicCount;
+    const int dynamite = pCheckpointSave->dynamiteCount;
 
     loadingProgress = 95.0f;
     RenderLoadingScreen(pBackgroundImage, backgroundRect, scale, loadingProgress);
 
-    // Load claw stats: Score, Health, Lives, Ammo: Bullets, Magic, Dynamite
+    // Dati di Claw: punti, salute, vite, colpi, magie e dinamite
     IEventMgr* pEventMgr = IEventMgr::Get();
-    pEventMgr->VQueueEvent(IEventDataPtr(new EventData_Modify_Player_Stat(clawId, PlayerStat_Score, pCheckpointSave->score, false)));
-    pEventMgr->VQueueEvent(IEventDataPtr(new EventData_Modify_Player_Stat(clawId, PlayerStat_Health, pCheckpointSave->health, false)));
-    pEventMgr->VQueueEvent(IEventDataPtr(new EventData_Modify_Player_Stat(clawId, PlayerStat_Lives, pCheckpointSave->lives, false)));
-    pEventMgr->VQueueEvent(IEventDataPtr(new EventData_Modify_Player_Stat(clawId, PlayerStat_Bullets, pCheckpointSave->bulletCount, false)));
-    pEventMgr->VQueueEvent(IEventDataPtr(new EventData_Modify_Player_Stat(clawId, PlayerStat_Magic, pCheckpointSave->magicCount, false)));
-    pEventMgr->VQueueEvent(IEventDataPtr(new EventData_Modify_Player_Stat(clawId, PlayerStat_Dynamite, pCheckpointSave->dynamiteCount, false)));
+    pEventMgr->VQueueEvent(IEventDataPtr(new EventData_Modify_Player_Stat(clawId, PlayerStat_Score, score, false)));
+    pEventMgr->VQueueEvent(IEventDataPtr(new EventData_Modify_Player_Stat(clawId, PlayerStat_Health, health, false)));
+    pEventMgr->VQueueEvent(IEventDataPtr(new EventData_Modify_Player_Stat(clawId, PlayerStat_Lives, lives, false)));
+    pEventMgr->VQueueEvent(IEventDataPtr(new EventData_Modify_Player_Stat(clawId, PlayerStat_Bullets, bullets, false)));
+    pEventMgr->VQueueEvent(IEventDataPtr(new EventData_Modify_Player_Stat(clawId, PlayerStat_Magic, magic, false)));
+    pEventMgr->VQueueEvent(IEventDataPtr(new EventData_Modify_Player_Stat(clawId, PlayerStat_Dynamite, dynamite, false)));
 
-    // Set claw to spawn location
-    m_CurrentSpawnPosition = GetSpawnPosition(m_pCurrentLevel->m_LeveNumber, m_pCurrentLevel->m_LoadedCheckpoint);
+    // Mette Claw al punto di partenza
+    m_CurrentSpawnPosition = m_pCurrentLevel->IsCustom() ? customStart :
+        GetSpawnPosition(m_pCurrentLevel->m_LeveNumber, m_pCurrentLevel->m_LoadedCheckpoint);
     pEventMgr->VTriggerEvent(IEventDataPtr(new EventData_Teleport_Actor(clawId, m_CurrentSpawnPosition)));
 
-    // Save possible pickup items
+    // Segna gli oggetti che si possono raccogliere
     for (auto &actorIter : m_ActorMap)
     {
         shared_ptr<TreasurePickupComponent> pTreasurePickupComponent =
@@ -398,7 +630,7 @@ bool BaseGameLogic::VLoadGame(const char* xmlLevelResource)
         }
     }
 
-    // Notify all human views
+    // Avvisa tutte le viste dei giocatori
     for (auto pGameView : m_GameViews)
     {
         if (pGameView->VGetType() == GameView_Human)
@@ -416,7 +648,7 @@ bool BaseGameLogic::VLoadGame(const char* xmlLevelResource)
     LOG("Level author: " + m_pCurrentLevel->m_LevelAuthor);
     LOG("Level created date: " + m_pCurrentLevel->m_LevelCreatedDate);
 
-    // TODO: This is a bit hacky but it helps with development (prevents entering cheats over and over again). It can be data driven.
+    // TODO: arrangiato, ma comodo per le prove: evita di riscrivere ogni volta i trucchi. Si potrebbe leggere da un file.
     LOG("Loading startup ingame commands...");
     ExecuteStartupCommands(g_pApp->GetGameConfig()->startupCommandsFile);
 
@@ -464,10 +696,10 @@ bool BaseGameLogic::VLoadScoreScreen(const char* xmlScoreScreenResource)
         return false;
     }
 
-    // Save game progress
-    // When Claw finishes level, the saved checkpoint is (CurrentLevel + 1) level start
+    // Salva la partita.
+    // Finito un livello, si salva l'inizio del livello dopo
 
-    // For convinience
+    // Per comodita'
     StrongActorPtr pClaw = GetClawActor();
     assert(pClaw != nullptr);
 
@@ -491,27 +723,31 @@ bool BaseGameLogic::VLoadScoreScreen(const char* xmlScoreScreenResource)
     nextLevelCheckpoint.dynamiteCount = pAmmoComponent->GetRemainingAmmo(AmmoType_Dynamite);
 
     int finishedLevelNumber = m_pCurrentLevel->GetLevelNumber();
-    int nextLevelNumber = m_pCurrentLevel->GetLevelNumber() + 1;
+    // Dopo un livello personalizzato si torna al menu e non si salva niente
+    const bool bCustom = m_pCurrentLevel->IsCustom();
+    int nextLevelNumber = bCustom ? 0 : m_pCurrentLevel->GetLevelNumber() + 1;
 
-    // Level 11 is the last implemented level
-    if (nextLevelNumber <= 11)
+    if (!bCustom)
     {
-        m_pGameSaveMgr->AddCheckpointSave(nextLevelNumber, nextLevelCheckpoint);
-
-        // If not in testing mode
-        if (m_pGameSaveMgr->IsSaveSupported() && !g_pApp->GetGlobalOptions()->loadAllLevelSaves)
+        m_pGameSaveMgr->SetLevelFinished(finishedLevelNumber);
+        if (nextLevelNumber <= (int)LEVELS_COUNT)
         {
-            TiXmlDocument saveGamesDoc;
-            saveGamesDoc.LinkEndChild(m_pGameSaveMgr->ToXml());
-            std::string savesFilePath = g_pApp->GetGameConfig()->userDirectory + g_pApp->GetGameConfig()->savesFile;
-            saveGamesDoc.SaveFile(savesFilePath.c_str());
+            m_pGameSaveMgr->AddCheckpointSave(nextLevelNumber, nextLevelCheckpoint);
         }
     }
 
-    // Unload the finished level
+    if (!bCustom)
+    {
+        const CheckpointSave* pStart = m_pGameSaveMgr->GetCheckpointSave(finishedLevelNumber, 0);
+        m_pGameSaveMgr->AddHighScore(finishedLevelNumber, (int)nextLevelCheckpoint.score - (pStart != NULL ? (int)pStart->score : 0));
+        m_pGameSaveMgr->AddHighScore(0, nextLevelCheckpoint.score);
+        Players::SaveProgress();
+    }
+
+    // Toglie il livello finito
     UnloadLevel();
 
-    // Gather information about collected treasure items
+    // Raccoglie i dati dei tesori presi
     for (TiXmlElement* pScoreRowElem = pScoreScreenRootElem->FirstChildElement("ScoreRow");
         pScoreRowElem != NULL;
         pScoreRowElem = pScoreRowElem->NextSiblingElement("ScoreRow"))
@@ -521,7 +757,7 @@ bool BaseGameLogic::VLoadScoreScreen(const char* xmlScoreScreenResource)
 
         int pickedUpCount = 0;
         int totalCount = 0;
-        // Better solution ?
+        // C'e' un modo migliore?
         if (treasureTypeStr == "Skull")
         {
             pickedUpCount += m_pCurrentLevel->m_LootedPickupsMap[PickupType_Treasure_Skull_Red];
@@ -605,7 +841,7 @@ bool BaseGameLogic::VLoadScoreScreen(const char* xmlScoreScreenResource)
 
             totalCount += m_pCurrentLevel->m_TotalPickupsMap[PickupType_Treasure_Rings_Red];
             totalCount += m_pCurrentLevel->m_TotalPickupsMap[PickupType_Treasure_Rings_Green];
-            totalCount += m_pCurrentLevel->m_TotalPickupsMap[PickupType_Treasure_Rings_Purple];
+            totalCount += m_pCurrentLevel->m_TotalPickupsMap[PickupType_Treasure_Rings_Blue];
             totalCount += m_pCurrentLevel->m_TotalPickupsMap[PickupType_Treasure_Rings_Purple];
         }
         else if (treasureTypeStr == "Goldbar")
@@ -635,10 +871,10 @@ bool BaseGameLogic::VLoadScoreScreen(const char* xmlScoreScreenResource)
         DO_AND_CHECK(SetTiXmlNodeValue(pScoreRowElem, "ScoreRow.CountOfTotalScoreItemsInLevel", totalCount));
     }
 
-    const CheckpointSave* pStartLevelSave = m_pGameSaveMgr->GetCheckpointSave(finishedLevelNumber, 0);
-    assert(pStartLevelSave != NULL);
+    const CheckpointSave* pStartLevelSave = bCustom ? NULL : m_pGameSaveMgr->GetCheckpointSave(finishedLevelNumber, 0);
 
-    int startLevelScore = pStartLevelSave->score;
+    // Se il livello e' stato aperto senza un salvataggio (menu di prova) si parte da zero punti
+    int startLevelScore = pStartLevelSave != NULL ? pStartLevelSave->score : 0;
     int levelScoreCollected = nextLevelCheckpoint.score - startLevelScore;
 
     //<ScorePointsCollectedInLevel>0<ScorePointsCollectedInLevel>
@@ -646,7 +882,22 @@ bool BaseGameLogic::VLoadScoreScreen(const char* xmlScoreScreenResource)
     DO_AND_CHECK(SetTiXmlNodeValue(pScoreScreenRootElem, "FinishedLevelScreen.ScorePointsOnLevelStart", startLevelScore));
     DO_AND_CHECK(SetTiXmlNodeValue(pScoreScreenRootElem, "FinishedLevelScreen.ScorePointsCollectedInLevel", levelScoreCollected));
 
-    // Load the ScoreScreen
+    if (bCustom)
+    {
+        // Subito il conteggio, su uno sfondo suo
+        const char* const pBackground = "/STATES/BOOTY/SCREENS/030CUSTOM.PCX";
+        DO_AND_CHECK(SetTiXmlNodeValue(pScoreScreenRootElem, "FinishedLevelScreen.InitialBackgroundScreen", pBackground));
+        DO_AND_CHECK(SetTiXmlNodeValue(pScoreScreenRootElem, "FinishedLevelScreen.ScoreBackgroundScreen", pBackground));
+        for (const char* pName : { "ClawCommentSound", "AcquiredPiece" })
+        {
+            if (TiXmlElement* pElem = pScoreScreenRootElem->FirstChildElement(pName))
+            {
+                pScoreScreenRootElem->RemoveChild(pElem);
+            }
+        }
+    }
+
+    // Carica la schermata dei punti
     g_pApp->GetHumanView()->LoadScoreScreen(pScoreScreenRootElem);
 
     return true;
@@ -661,13 +912,15 @@ StrongActorPtr BaseGameLogic::VCreateActor(const std::string& xmlActorResource, 
 {
     assert(m_pActorFactory);
     
+    SpeedLog::WorkTimer timer(SpeedLog::Work_Actor, xmlActorResource.c_str());
     StrongActorPtr pActor = m_pActorFactory->CreateActor(xmlActorResource.c_str(), overrides);
     if (pActor)
     {
         m_ActorMap.insert(std::make_pair(pActor->GetGUID(), pActor));
+        AddToUpdateList(pActor);
         if (m_GameState == GameState_IngameRunning)
         {
-            // Create event that actor was created
+            // Avvisa che l'attore e' stato creato
         }
         return pActor;
     }
@@ -679,15 +932,17 @@ StrongActorPtr BaseGameLogic::VCreateActor(const std::string& xmlActorResource, 
 
 StrongActorPtr BaseGameLogic::VCreateActor(TiXmlElement* pActorRoot, TiXmlElement* overrides)
 {
+    SpeedLog::WorkTimer timer(SpeedLog::Work_Actor, "da xml");
     assert(m_pActorFactory);
 
     StrongActorPtr pActor = m_pActorFactory->CreateActor(pActorRoot, overrides);
     if (pActor)
     {
         m_ActorMap.insert(std::make_pair(pActor->GetGUID(), pActor));
+        AddToUpdateList(pActor);
         if (m_GameState == GameState_IngameRunning)
         {
-            // Create event that actor was created
+            // Avvisa che l'attore e' stato creato
         }
         return pActor;
     }
@@ -699,17 +954,19 @@ StrongActorPtr BaseGameLogic::VCreateActor(TiXmlElement* pActorRoot, TiXmlElemen
 
 void BaseGameLogic::VDestroyActor(const uint32 actorId)
 {
-    // Trigger actor destroyed event prior removing it here
+    // Avvisa che l'attore sparisce, prima di toglierlo
 
     auto findIter = m_ActorMap.find(actorId);
     if (findIter != m_ActorMap.end())
     {
         //LOG("Destroying: " + ToStr(actorId));
+        RemoveFromUpdateList(actorId);
         findIter->second->Destroy();
         m_ActorMap.erase(findIter);
     }
 }
 
+// L'attore con quel numero
 WeakActorPtr BaseGameLogic::VGetActor(const uint32 actorId)
 {
     auto findIter = m_ActorMap.find(actorId);
@@ -721,6 +978,7 @@ WeakActorPtr BaseGameLogic::VGetActor(const uint32 actorId)
     return WeakActorPtr();
 }
 
+// Cambia un attore gia' creato
 void BaseGameLogic::VModifyActor(const uint32 actorId, TiXmlElement* overrides)
 {
     assert(m_pActorFactory);
@@ -732,12 +990,225 @@ void BaseGameLogic::VModifyActor(const uint32 actorId, TiXmlElement* overrides)
     }
 }
 
+void BaseGameLogic::AddToUpdateList(const StrongActorPtr& pActor)
+{
+    UpdateEntry entry = { pActor->GetGUID(), pActor.get(), 0, 0, (float)pActor->GetZoneWidth(), (float)pActor->GetZoneHeight(), pActor->IsSleeping() };
+    if (pActor->GetPositionComponent())
+    {
+        entry.x = pActor->GetPositionComponent()->GetX();
+        entry.y = pActor->GetPositionComponent()->GetY();
+    }
+    // I numeri crescono sempre: di solito si aggiunge in fondo
+    auto where = m_UpdateList.end();
+    if (!m_UpdateList.empty() && m_UpdateList.back().id > entry.id)
+    {
+        where = std::lower_bound(m_UpdateList.begin(), m_UpdateList.end(), entry.id,
+            [](const UpdateEntry& other, uint32 id) { return other.id < id; });
+    }
+    m_UpdateList.insert(where, entry);
+}
+
+std::vector<BaseGameLogic::UpdateEntry>::iterator BaseGameLogic::FindInUpdateList(uint32 actorId)
+{
+    auto found = std::lower_bound(m_UpdateList.begin(), m_UpdateList.end(), actorId,
+        [](const UpdateEntry& entry, uint32 id) { return entry.id < id; });
+    return found != m_UpdateList.end() && found->id == actorId ? found : m_UpdateList.end();
+}
+
+std::vector<Actor*> BaseGameLogic::GetActorsNear(const Point& position, double distanceX, double distanceY) const
+{
+    // Se qualcuno e' stato spostato nel sonno in questo fotogramma, la sua riga non e' ancora aggiornata
+    const bool bPlacesValid = PositionComponent::GetMovedSleepers().empty();
+    std::vector<Actor*> actors;
+    for (const UpdateEntry& entry : m_UpdateList)
+    {
+        if (entry.pActor == NULL || (bPlacesValid && entry.bSleeping &&
+            (fabs(entry.x - position.x) > distanceX || fabs(entry.y - position.y) > distanceY)))
+        {
+            continue;
+        }
+        actors.push_back(entry.pActor);
+    }
+    return actors;
+}
+
+void BaseGameLogic::HoldActor(const StrongActorPtr& pActor)
+{
+    auto found = FindInUpdateList(pActor->GetGUID());
+    if (found != m_UpdateList.end())
+    {
+        found->bSleeping = true;
+        found->zoneWidth = 0;       // Cosi' la telecamera non lo sveglia
+        pActor->SetHeld(true);
+        pActor->SetSleeping(true);
+        pActor->GetRawComponent<ActorRenderComponent>(true)->SetVisible(false);
+    }
+}
+
+void BaseGameLogic::ReleaseActor(const StrongActorPtr& pActor)
+{
+    auto found = FindInUpdateList(pActor->GetGUID());
+    if (found != m_UpdateList.end())
+    {
+        found->bSleeping = false;
+        found->zoneWidth = (float)pActor->GetZoneWidth();
+        pActor->SetHeld(false);
+        pActor->SetSleeping(false);
+        pActor->GetRawComponent<ActorRenderComponent>(true)->SetVisible(true);
+        // Si muove gia' in questo fotogramma, come se fosse nato adesso
+        m_ReleasedList.push_back(pActor->GetGUID());
+    }
+}
+
+void BaseGameLogic::RemoveFromUpdateList(uint32 actorId)
+{
+    auto found = FindInUpdateList(actorId);
+    if (found != m_UpdateList.end())
+    {
+        // Puo' capitare mentre l'elenco viene ripassato: la riga si toglie al prossimo giro
+        found->pActor = NULL;
+        m_bUpdateListHasHoles = true;
+    }
+}
+
+// Addormenta gli oggetti usciti dalla loro zona e sveglia quelli che ci sono entrati
+void BaseGameLogic::UpdateSleepingActors()
+{
+    // Vale dov'era la telecamera alla fine del fotogramma prima
+    const Point center = m_ZoneCenter;
+    HumanView* pHumanView = g_pApp->GetHumanView();
+    if (shared_ptr<CameraNode> pCamera = pHumanView ? pHumanView->GetCamera() : nullptr)
+    {
+        const SDL_Rect view = pCamera->GetCameraRect();
+        m_ZoneCenter = Point(view.x + view.w / 2, view.y + view.h / 2);
+    }
+    // Chi dorme resta dov'era, a meno che qualcuno non l'abbia spostato
+    for (uint32 actorId : PositionComponent::GetMovedSleepers())
+    {
+        auto found = FindInUpdateList(actorId);
+        if (found != m_UpdateList.end() && found->pActor != NULL)
+        {
+            PositionComponent* pPosition = found->pActor->GetPositionComponent().get();
+            found->x = pPosition->GetX();
+            found->y = pPosition->GetY();
+            pPosition->WatchSleeper();
+        }
+    }
+    PositionComponent::GetMovedSleepers().clear();
+
+    for (UpdateEntry& entry : m_UpdateList)
+    {
+        if (entry.pActor == NULL || entry.zoneWidth <= 0)
+        {
+            continue;
+        }
+        PositionComponent* pPosition = NULL;
+        if (!entry.bSleeping)
+        {
+            pPosition = entry.pActor->GetPositionComponent().get();
+            if (pPosition == NULL)
+            {
+                continue;
+            }
+            entry.x = pPosition->GetX();
+            entry.y = pPosition->GetY();
+        }
+        const bool bSleeping = !(fabs(entry.x - center.x) <= entry.zoneWidth && fabs(entry.y - center.y) <= entry.zoneHeight);
+        if (bSleeping != entry.bSleeping)
+        {
+            entry.bSleeping = bSleeping;
+            entry.pActor->SetSleeping(bSleeping);
+            if (bSleeping)
+            {
+                pPosition->WatchSleeper();
+            }
+        }
+    }
+}
+
+// Restituisce di quanti millesimi sono andati avanti i personaggi: zero se questo giro lo saltano
+uint32 BaseGameLogic::UpdateActors(uint32 msDiff)
+{
+    // Al massimo 200 volte al secondo
+    static int msAccumulation = 0;
+    msAccumulation = (std::min)(msAccumulation + (int)msDiff, 100);     // Il massimo che fa la fisica in una volta
+    uint32 msDone = 0;
+    if (msAccumulation >= 5)
+    {
+        msDone = msAccumulation;
+        if (m_GameState == GameState_IngameRunning)
+        {
+            UpdateSleepingActors();
+        }
+        m_AwakeList.clear();
+        for (size_t i = 0; i < m_UpdateList.size(); i++)
+        {
+            if (!m_UpdateList[i].bSleeping)
+            {
+                m_AwakeList.push_back((uint32)i);
+            }
+        }
+        const size_t oldSize = m_UpdateList.size();
+        for (uint32 i : m_AwakeList)
+        {
+            if (m_UpdateList[i].pActor != NULL)
+            {
+                m_UpdateList[i].pActor->Update(msAccumulation);
+            }
+        }
+        // Quelli nati nel frattempo, in fondo all'elenco
+        for (size_t i = oldSize; i < m_UpdateList.size(); i++)
+        {
+            if (m_UpdateList[i].pActor != NULL)
+            {
+                m_UpdateList[i].pActor->Update(msAccumulation);
+            }
+        }
+        for (size_t i = 0; i < m_ReleasedList.size(); i++)
+        {
+            auto found = FindInUpdateList(m_ReleasedList[i]);
+            if (found != m_UpdateList.end() && found->pActor != NULL)
+            {
+                found->pActor->Update(msAccumulation);
+            }
+        }
+        m_ReleasedList.clear();
+        if (m_bUpdateListHasHoles)
+        {
+            m_UpdateList.erase(std::remove_if(m_UpdateList.begin(), m_UpdateList.end(),
+                [](const UpdateEntry& entry) { return entry.pActor == NULL; }), m_UpdateList.end());
+            m_bUpdateListHasHoles = false;
+        }
+        msAccumulation = 0;
+    }
+    return msDone;
+}
+
 void BaseGameLogic::VOnUpdate(uint32 msDiff)
 {
+    // In un fotogramma lentissimo il gioco rallenta. La fisica non fa piu' di un decimo di secondo per volta:
+    // se i personaggi ne contassero di piu', Claw finirebbe dentro il pavimento e cadrebbe senza fine
+    if (m_GameState == GameState_IngameRunning)
+    {
+        msDiff = (std::min)(msDiff, (uint32)100);
+    }
+
     m_Lifetime += msDiff;
 
-    // TODO: This is code duplication, should think of better way
-    if (!m_bRunning)
+    /* Il livello si carica qui e non quando viene chiesto: la richiesta arriva
+     * mentre si elaborano gli eventi e li' UnloadLevel non si puo' usare.
+     * Cosi' quello vecchio sparisce prima che arrivi il nuovo: due livelli interi
+     * insieme non stanno nella memoria della console. */
+    if (m_bLevelLoadPending)
+    {
+        m_bLevelLoadPending = false;
+        UnloadLevel();
+        VChangeState(GameState_LoadingLevel);
+    }
+
+    // TODO: codice ripetuto, da fare meglio
+    // Prima del via si aspettano gli altri giocatori
+    if (!m_bRunning || (m_GameState == GameState_IngameRunning && Race::Get().IsHolding()))
     {
         for (auto &pGameView : m_GameViews)
         {
@@ -760,7 +1231,18 @@ void BaseGameLogic::VOnUpdate(uint32 msDiff)
             }
             else
             {
-                VChangeState(GameState_Menu);
+                // Logo e filmato iniziale, poi il menu
+                std::vector<int> startupMovies = Cutscenes::GetStartupMovies();
+                if (!startupMovies.empty())
+                {
+                    VChangeState(GameState_Cutscene);
+                    IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Play_Cutscene(
+                        startupMovies, IEventDataPtr(new EventData_Enter_Menu()))));
+                }
+                else
+                {
+                    VChangeState(GameState_Menu);
+                }
             }
 #endif
             break;
@@ -779,6 +1261,14 @@ void BaseGameLogic::VOnUpdate(uint32 msDiff)
 
         case GameState_LoadingLevel:
         {
+            LOG("Memoria video delle immagini: " + ToStr((int)(Image::GetTexturesSize() >> 20)) + " MB");
+#ifdef VITA
+            {
+                const struct mallinfo memory = mallinfo();
+                LOG("Memoria usata: " + ToStr((int)(memory.uordblks >> 20)) + " MB, presa in tutto: " +
+                    ToStr((int)(memory.arena >> 20)) + " MB di 224");
+            }
+#endif
             VChangeState(GameState_IngameRunning);
             break;
         }
@@ -794,8 +1284,15 @@ void BaseGameLogic::VOnUpdate(uint32 msDiff)
             break;
         }
 
+        case GameState_Cutscene:
+        {
+            break;
+        }
+
         case GameState_IngameRunning:
         {
+            m_LevelTime += msDiff;
+
             if (m_pProcessMgr)
             {
                 m_pProcessMgr->UpdateProcesses(msDiff);
@@ -804,28 +1301,21 @@ void BaseGameLogic::VOnUpdate(uint32 msDiff)
             if (m_pPhysics)
             {
                 //PROFILE_CPU("PHYSICS");
-                // TODO: Add config to choose between fixed physics timestep and variable
-                if (true)
+                // Prima decidono i personaggi, poi si muovono: i comandi valgono subito
+                for (auto &pGameView : m_GameViews)
                 {
-                    m_pPhysics->VOnUpdate(msDiff);
-                    m_pPhysics->VSyncVisibleScene();
+                    pGameView->VReadControls(msDiff);
                 }
-                else
+                uint32 msDone = 0;
                 {
-                    static uint32 timeSinceLastUpdate = 0;
-                    const uint32 updateInterval = 1000 / 120;
-
-                    timeSinceLastUpdate += msDiff;
-                    if (timeSinceLastUpdate >= updateInterval)
-                    {
-                        //PROFILE_CPU("PHYSICS");
-                        //LOG(ToStr(timeSinceLastUpdate));
-                        m_pPhysics->VOnUpdate(timeSinceLastUpdate);
-                        m_pPhysics->VSyncVisibleScene();
-
-                        timeSinceLastUpdate = 0;
-                    }
+                    SpeedLog::Timer timer(SpeedLog::Part_Actors);
+                    msDone = UpdateActors(msDiff);
                 }
+                SpeedLog::Timer timer(SpeedLog::Part_Physics);
+                // Lo stesso tempo dei personaggi: sui computer veloci saltano qualche giro, e se la fisica
+                // andasse avanti da sola Claw passerebbe attraverso il pavimento
+                m_pPhysics->VOnUpdate(msDone);
+                m_pPhysics->VSyncVisibleScene();
                 break;
             }
 
@@ -839,23 +1329,15 @@ void BaseGameLogic::VOnUpdate(uint32 msDiff)
         }
     }
 
-    // Update all game views
+    if (m_GameState != GameState_IngameRunning || !m_pPhysics)
+    {
+        UpdateActors(msDiff);
+    }
+
+    // Aggiorna tutte le viste
     for (auto &pGameView : m_GameViews)
     {
         pGameView->VOnUpdate(msDiff);
-    }
-
-    // Limit update to max 100 times / second
-    static int msAccumulation = 0;
-    msAccumulation += msDiff;
-    if (msAccumulation >= 5)
-    {
-        // Update all game actors
-        for (auto &actorIter : m_ActorMap)
-        {
-            actorIter.second->Update(msAccumulation);
-        }
-        msAccumulation = 0;
     }
 }
 
@@ -863,7 +1345,7 @@ void BaseGameLogic::VChangeState(GameState newState)
 {
     if (newState == GameState_Menu)
     {
-        // Unload level if applicable
+        // Toglie il livello, se c'e'
         UnloadLevel();
         if (!VEnterMenu("MENU.XML"))
         {
@@ -874,28 +1356,36 @@ void BaseGameLogic::VChangeState(GameState newState)
     }
     else if (newState == GameState_LoadingLevel)
     {
-        // In case of debugging
+        // Per le prove
         if (m_pCurrentLevel == nullptr)
         {
             m_pCurrentLevel = ClawLevelUtil::GetDebugLoadLevelData();
         }
 
         int levelNumber = m_pCurrentLevel->GetLevelNumber();
+
         assert(levelNumber >= 0 && levelNumber <= 14);
 
         std::string levelName = "LEVEL" + ToStr(levelNumber);
         std::string wwdLevelPath = "/" + levelName + "/WORLDS/WORLD.WWD";
 
-        // Load saved level file, e.g. LEVEL1.xml
+        // Carica un livello salvato, per esempio LEVEL1.xml
         if (!VLoadGame(wwdLevelPath.c_str()))
         {
             LOG_ERROR("Could not load level");
-            exit(1);
+            if (!m_pCurrentLevel->IsCustom())
+            {
+                exit(1);
+            }
+            // Un livello personalizzato rotto non deve chiudere il gioco
+            Race::Get().Leave();
+            IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Enter_Menu()));
+            IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Show_Message("=Invalid custom level file!")));
         }
     }
     else if (newState == GameState_ScoreScreen)
     {
-        // Dummy for testing
+        // Finto, solo per le prove
         if (m_pCurrentLevel == nullptr)
         {
             m_pCurrentLevel.reset(new LevelData(1, false, 2));
@@ -914,6 +1404,7 @@ void BaseGameLogic::VChangeState(GameState newState)
     m_GameState = newState;
 }
 
+// Disegna i corpi della fisica, se e' stato chiesto
 void BaseGameLogic::VRenderDiagnostics(SDL_Renderer* pRenderer, shared_ptr<CameraNode> pCamera)
 {
     if (m_RenderDiagnostics && m_pPhysics)
@@ -939,6 +1430,7 @@ ActorFactory* BaseGameLogic::VCreateActorFactory()
     return new ActorFactory();
 }
 
+// Toglie un attore dal livello
 void BaseGameLogic::RequestDestroyActorDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Destroy_Actor> pCastEventData = static_pointer_cast<EventData_Destroy_Actor>(pEventData);
@@ -949,6 +1441,7 @@ void BaseGameLogic::RequestDestroyActorDelegate(IEventDataPtr pEventData)
     }
 }
 
+// Aggiorna la posizione di un attore
 void BaseGameLogic::MoveActorDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Move_Actor> pCastEventData = static_pointer_cast<EventData_Move_Actor>(pEventData);
@@ -977,6 +1470,7 @@ std::map<CollisionType, FixtureType> g_CollisionToFixtureTypeMap =
     { CollisionType_Death, FixtureType_Death }
 };
 
+// Dal tipo di quadretto al tipo di corpo per la fisica
 static FixtureType CollisonToFixtureType(CollisionType collisionType)
 {
     auto findIt = g_CollisionToFixtureTypeMap.find(collisionType);
@@ -985,7 +1479,7 @@ static FixtureType CollisonToFixtureType(CollisionType collisionType)
     return findIt->second;
 }
 
-// Helper function
+// Funzione di aiuto
 void BaseGameLogic::CreateSinglePhysicsTile(int x, int y, const TileCollisionPrototype& proto)
 {
     for (const auto &tileCollisionRect : proto.collisionRectangles)
@@ -1016,7 +1510,7 @@ void BaseGameLogic::CollideableTileCreatedDelegate(IEventDataPtr pEventData)
     shared_ptr<EventData_Collideable_Tile_Created> pCastEventData = static_pointer_cast<EventData_Collideable_Tile_Created>(pEventData);
 
     //-------------------------------------------------------------------------
-    // (1) First get all info about the tile, its position etc we want to create
+    // (1) Prima raccoglie tutti i dati della casella da creare: posizione e cosi' via
     //-------------------------------------------------------------------------
 
     int tileId = pCastEventData->GetTileId();
@@ -1034,11 +1528,29 @@ void BaseGameLogic::CollideableTileCreatedDelegate(IEventDataPtr pEventData)
 
     const TileCollisionPrototype& tileProto = findIt->second;
 
+    const TileDescription& tileDesc = m_pCurrentLevel->m_TileDescriptionMap[tileId];
+    const SDL_Rect tileSize = { 0, 0, tileDesc.width, tileDesc.height };
+    SDL_Rect tileInside = tileSize;
+    if (tileDesc.type == WAP_TILE_TYPE_DOUBLE)
+    {
+        tileInside = { tileDesc.rect.left, tileDesc.rect.top,
+            tileDesc.rect.right - tileDesc.rect.left + 1, tileDesc.rect.bottom - tileDesc.rect.top + 1 };
+    }
+    for (int tileIdx = 0; tileIdx < numTiles; tileIdx++)
+    {
+        m_pPhysics->VSetTile(tileX + tileIdx * tileDesc.width, tileY, tileSize, tileInside, tileDesc.insideAttrib, tileDesc.outsideAttrib);
+    }
+    if (tileDesc.bUnderPlank)
+    {
+        // Il corpo solido per gli altri oggetti lo porta l'asse, che poi si rompe
+        return;
+    }
+
     //-------------------------------------------------------------------------
-    // (2) Create the tile in the physics world appropriately
-    //    - If its single tile, create it simply from prototype
-    //    - If its multiple same tiles, check if we can merge them, if yes, 
-    //      merge and create, if not, create them separately
+    // (2) Crea la casella nella fisica
+    //    - una casella sola si crea dal suo modello
+    //    - tante caselle uguali in fila si uniscono, se si puo',
+    //      altrimenti si creano una per una
     //-------------------------------------------------------------------------
 
     if (numTiles == 1)
@@ -1047,7 +1559,7 @@ void BaseGameLogic::CollideableTileCreatedDelegate(IEventDataPtr pEventData)
     }
     else
     {
-        // Multiple tiles in a row, check if we can marge them
+        // Tante caselle in fila: guarda se si possono unire
         bool bCanBeMerged = true;
 
         int countAttrTiles = 0;
@@ -1071,7 +1583,7 @@ void BaseGameLogic::CollideableTileCreatedDelegate(IEventDataPtr pEventData)
             bCanBeMerged = false;
         }
 
-        // If they can be merged, merge them
+        // Se si puo', le unisce
         if (bCanBeMerged)
         {
             assert(mergedRect.collisionRect.x == 0);
@@ -1089,11 +1601,10 @@ void BaseGameLogic::CollideableTileCreatedDelegate(IEventDataPtr pEventData)
         }
         else
         {
-            // If not, create them one by one
+            // Altrimenti le crea una per una
             for (int tileNumIdx = 0; tileNumIdx < numTiles; tileNumIdx++)
             {
-                CreateSinglePhysicsTile(tileX, tileY, tileProto);
-                tileX += tileProto.width;
+                CreateSinglePhysicsTile(tileX + tileNumIdx * tileProto.width, tileY, tileProto);
             }
         }
     }
@@ -1116,9 +1627,16 @@ void BaseGameLogic::ItemPickedUpDelegate(IEventDataPtr pEventData)
 
 void BaseGameLogic::FinishedLevelDelegate(IEventDataPtr pEventData)
 {
+    // In gara al posto del conteggio ci sono i risultati
+    if (Race::Get().IsRacing())
+    {
+        Race::Get().OnLevelFinished();
+        return;
+    }
     VChangeState(GameState_LoadingScoreScreen);
 }
 
+// Claw e' arrivato dal capo e resta fermo durante il dialogo
 void BaseGameLogic::ActorEnteredBossAreaDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Entered_Boss_Area> pCastEventData =
@@ -1136,6 +1654,7 @@ void BaseGameLogic::ActorEnteredBossAreaDelegate(IEventDataPtr pEventData)
     pClawComponent->SetFrozen(true);
 }
 
+// Comincia la battaglia: Claw puo' muoversi
 void BaseGameLogic::BossFightStartedDelegate(IEventDataPtr pEventData)
 {
     shared_ptr<EventData_Boss_Fight_Started> pCastEventData =
@@ -1153,6 +1672,7 @@ void BaseGameLogic::BossFightStartedDelegate(IEventDataPtr pEventData)
     pClawComponent->SetFrozen(false);
 }
 
+// Dal menu di pausa si e' scelto di perdere la vita
 void BaseGameLogic::IngameMenuEndLifeDelegate(IEventDataPtr pEventData)
 {
     StrongActorPtr pClaw = GetClawActor();
@@ -1164,6 +1684,7 @@ void BaseGameLogic::IngameMenuEndLifeDelegate(IEventDataPtr pEventData)
     pClawHealthComponent->SetCurrentHealth(-1);
 }
 
+// Il livello e' caricato: avvisa tutti gli attori
 void BaseGameLogic::WorldFinishedLoadingDelegate(IEventDataPtr pEventData)
 {
     for (const auto& actorPair : m_ActorMap)
@@ -1172,6 +1693,7 @@ void BaseGameLogic::WorldFinishedLoadingDelegate(IEventDataPtr pEventData)
     }
 }
 
+// Claw, o vuoto se non c'e'
 StrongActorPtr BaseGameLogic::GetClawActor()
 {
     StrongActorPtr claw = MakeStrongPtr(m_pClawActor);
@@ -1191,6 +1713,7 @@ StrongActorPtr BaseGameLogic::GetClawActor()
     return nullptr;
 }
 
+// Un attore, dato il nome
 StrongActorPtr BaseGameLogic::FindActorByName(const std::string& name, bool bIsUnique)
 {
     StrongActorPtr pFoundActor = nullptr;
@@ -1209,6 +1732,7 @@ StrongActorPtr BaseGameLogic::FindActorByName(const std::string& name, bool bIsU
     return pFoundActor;
 }
 
+// Tutti gli attori con quel nome
 ActorList BaseGameLogic::FindActorByName(const std::string& name)
 {
     ActorList actorList;
@@ -1226,14 +1750,13 @@ ActorList BaseGameLogic::FindActorByName(const std::string& name)
 
 void BaseGameLogic::UnloadLevel()
 {
-    // We cannot do this inside event update loop
+    // Non si puo' fare mentre si elaborano gli eventi
     assert(IEventMgr::Get()->VIsUpdating() == false);
 
-    // Handle all pending events before reset
+    // Prima di ricominciare elabora tutti gli eventi rimasti
     IEventMgr::Get()->VUpdate(IEventMgr::kINFINITE);
 
-    // We need to create a copy here because the m_ActorMap will be modified by future events will
-    // will arise
+    // Serve una copia, perche' gli eventi che seguono cambiano m_ActorMap
     ActorMap actorMapCopy = m_ActorMap;
 
     for (const auto &actor : actorMapCopy)
@@ -1242,10 +1765,12 @@ void BaseGameLogic::UnloadLevel()
         IEventMgr::Get()->VTriggerEvent(pEvent);
     }
 
-    // These events have to ensure that the map will be in fact empty
+    m_LevelSize = Point(0, 0);
+
+    // Questi eventi devono lasciare l'elenco davvero vuoto
     assert(m_ActorMap.empty());
 
-    // Process any pending events which could have arose from deleting all actors
+    // Elabora gli eventi nati dalla distruzione degli attori
     IEventMgr::Get()->VUpdate(IEventMgr::kINFINITE);
 
     //m_pCurrentLevel.reset();
@@ -1255,30 +1780,38 @@ void BaseGameLogic::UnloadLevel()
 
 void BaseGameLogic::VResetLevel()
 {
-    // Handle all pending events before reset
+    // Prima di ricominciare elabora tutti gli eventi rimasti
     IEventMgr::Get()->VUpdate(IEventMgr::kINFINITE);
 
+    // Distruggere un attore lo toglie da m_ActorMap, che quindi non si puo' scorrere nel frattempo
+    std::vector<uint32> actorIds;
+    actorIds.reserve(m_ActorMap.size());
     for (auto &actorIter : m_ActorMap)
     {
-        shared_ptr<EventData_Destroy_Actor> pEvent(new EventData_Destroy_Actor(actorIter.second->GetGUID()));
+        actorIds.push_back(actorIter.first);
+    }
+
+    for (uint32 actorId : actorIds)
+    {
+        shared_ptr<EventData_Destroy_Actor> pEvent(new EventData_Destroy_Actor(actorId));
         IEventMgr::Get()->VTriggerEvent(pEvent);
     }
 
     assert(m_ActorMap.empty());
     assert(m_pClawActor.expired());
 
-    // Process any pending events which could have arose from deleting all actors
+    // Elabora gli eventi nati dalla distruzione degli attori
     IEventMgr::Get()->VUpdate(IEventMgr::kINFINITE);
 
-    // Reset physics. TODO: is replacing pointer which is shared between multiple classes OK like this ?
+    // Ricomincia la fisica. TODO: va bene cambiare un puntatore usato da piu' classi?
     m_pPhysics.reset(CreateClawPhysics());
 
-    // Load new level
+    // Carica il livello nuovo
     VChangeState(GameState_LoadingLevel);
 }
 
 //=====================================================================================================================
-// Private
+// Funzioni interne
 //=====================================================================================================================
 
 void BaseGameLogic::RegisterAllDelegates()
@@ -1295,6 +1828,7 @@ void BaseGameLogic::RegisterAllDelegates()
     IEventMgr::Get()->VAddListener(MakeDelegate(this, &BaseGameLogic::WorldFinishedLoadingDelegate), EventData_World_Finished_Loading::sk_EventType);
 }
 
+// Smette di ascoltare gli eventi
 void BaseGameLogic::RemoveAllDelegates()
 {
     IEventMgr::Get()->VRemoveListener(MakeDelegate(this, &BaseGameLogic::CollideableTileCreatedDelegate), EventData_Collideable_Tile_Created::sk_EventType);
@@ -1309,6 +1843,7 @@ void BaseGameLogic::RemoveAllDelegates()
     IEventMgr::Get()->VRemoveListener(MakeDelegate(this, &BaseGameLogic::WorldFinishedLoadingDelegate), EventData_World_Finished_Loading::sk_EventType);
 }
 
+// Esegue i comandi della console scritti in un file, uno per riga
 void BaseGameLogic::ExecuteStartupCommands(const std::string& startupCommandsFile)
 {
     std::ifstream commandsFile(startupCommandsFile);

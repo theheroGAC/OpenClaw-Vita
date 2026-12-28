@@ -5,9 +5,9 @@
 #include "../../GameApp/BaseGameApp.h"
 
 //=================================================================================================
-// class AniResourceExtraData
+// AniResourceExtraData
 //
-//     This class implements the IResourceExtraData
+//     Animazione letta da un file ANI
 //
 
 AniResourceExtraData::~AniResourceExtraData()
@@ -25,9 +25,9 @@ void AniResourceExtraData::LoadAni(char* rawBuffer, uint32 size, const char* res
 }
 
 //=================================================================================================
-// class AniResourceLoader
+// AniResourceLoader
 //
-//     This class implements the IResourceLoader interface with ANI animation desc format
+//     Carica le animazioni in formato ANI
 //
 
 bool AniResourceLoader::VLoadResource(char* rawBuffer, uint32 rawSize, std::shared_ptr<ResourceHandle> handle)
@@ -46,6 +46,7 @@ bool AniResourceLoader::VLoadResource(char* rawBuffer, uint32 rawSize, std::shar
     return true;
 }
 
+// Legge un'animazione, NULL se non c'e'
 WapAni* AniResourceLoader::LoadAndReturnAni(const char* resourceString)
 {
     Resource resource(resourceString);

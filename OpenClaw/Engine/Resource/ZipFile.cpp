@@ -1,5 +1,5 @@
 //========================================================================
-// ZipFile.cpp : API to use Zip files
+// ZipFile.cpp : lettura dei file ZIP
 //
 // (c) Copyright 2012 Michael L. McShaffry and David Graham
 //
@@ -28,18 +28,18 @@
 #include "Miniz.h"
 #include <string.h>
 
-// Windows...
+// Serve per Windows...
 #ifndef _MAX_PATH
 #define _MAX_PATH 260
 #endif
 
 // --------------------------------------------------------------------------
-// ZIP file structures. Note these have to be packed.
+// Strutture del formato ZIP: devono restare compatte, senza spazi in mezzo.
 // --------------------------------------------------------------------------
 
 #pragma pack(1)
 // --------------------------------------------------------------------------
-// struct ZipFile::TZipLocalHeader                    - Chapter 8, page 215
+// ZipFile::TZipLocalHeader - intestazione di ogni file
 // --------------------------------------------------------------------------
 struct ZipFile::TZipLocalHeader
 {
@@ -50,18 +50,18 @@ struct ZipFile::TZipLocalHeader
     uint32   sig;
     uint16   version;
     uint16   flag;
-    uint16   compression;      // Z_NO_COMPRESSION or Z_DEFLATED
+    uint16   compression;      // Z_NO_COMPRESSION oppure Z_DEFLATED
     uint16   modTime;
     uint16   modDate;
     uint32   crc32;
     uint32   cSize;
     uint32   ucSize;
-    uint16   fnameLen;         // Filename string follows header.
-    uint16   xtraLen;          // Extra field follows filename.
+    uint16   fnameLen;         // Dopo l'intestazione c'e' il nome del file.
+    uint16   xtraLen;          // Dopo il nome c'e' il campo aggiuntivo.
 };
 
 // --------------------------------------------------------------------------
-// struct ZipFile::TZipDirHeader                    - Chapter 8, page 215
+// ZipFile::TZipDirHeader - intestazione dell'indice
 // --------------------------------------------------------------------------
 struct ZipFile::TZipDirHeader
 {
@@ -80,7 +80,7 @@ struct ZipFile::TZipDirHeader
 };
 
 // --------------------------------------------------------------------------
-// struct ZipFile::TZipDirFileHeader                    - Chapter 8, page 215
+// ZipFile::TZipDirFileHeader - una voce dell'indice
 // --------------------------------------------------------------------------
 struct ZipFile::TZipDirFileHeader
 {
@@ -96,11 +96,11 @@ struct ZipFile::TZipDirFileHeader
     uint16   modTime;
     uint16   modDate;
     uint32   crc32;
-    uint32   cSize;            // Compressed size
-    uint32   ucSize;           // Uncompressed size
-    uint16   fnameLen;         // Filename string follows header.
-    uint16   xtraLen;          // Extra field follows filename.
-    uint16   cmntLen;          // Comment field follows extra field.
+    uint32   cSize;            // Grandezza compressa
+    uint32   ucSize;           // Grandezza originale
+    uint16   fnameLen;         // Dopo l'intestazione c'e' il nome del file.
+    uint16   xtraLen;          // Dopo il nome c'e' il campo aggiuntivo.
+    uint16   cmntLen;          // Dopo il campo aggiuntivo c'e' il commento.
     uint16   diskStart;
     uint16   intAttr;
     uint32   extAttr;
@@ -118,6 +118,7 @@ static bool IsZipDir(const std::string& node)
     return node.back() == '/';
 }
 
+// Mette le lettere minuscole
 static char* string_to_lowercase(char* s)
 {
     char* tmp = s;
@@ -130,9 +131,9 @@ static char* string_to_lowercase(char* s)
 }
 
 // --------------------------------------------------------------------------
-// Function:      Init
-// Purpose:       Initialize the object and read the zip file directory.
-// Parameters:    A stdio FILE* used for reading.
+// Init
+// Apre l'archivio e legge l'indice.
+// Vuole un FILE* aperto in lettura.
 // --------------------------------------------------------------------------
 bool ZipFile::Init(const std::string &resFileName)
 {
@@ -145,7 +146,7 @@ bool ZipFile::Init(const std::string &resFileName)
     m_pFileBuffer = new char[128 * 1024];
     setvbuf(m_pFile, m_pFileBuffer, _IOFBF, 128 * 1024);
 
-    // Assuming no extra comment at the end, read the whole end record.
+    // Se in fondo non ci sono commenti, legge tutta la parte finale.
     TZipDirHeader dh;
 
     fseek(m_pFile, -(int)sizeof(dh), SEEK_END);
@@ -154,14 +155,25 @@ bool ZipFile::Init(const std::string &resFileName)
     if (fread(&dh, sizeof(dh), 1, m_pFile) != 1)
         return false;
 
-    // Check
+    // Controllo
     if (dh.sig != TZipDirHeader::SIGNATURE)
         return false;
 
-    // Go to the beginning of the directory.
+    // L'archivio del gioco e' mezzo mega: tenendolo in memoria non si torna sulla scheda per ogni file
+    m_FileBytes.clear();
+    const long fileSize = dhOffset + (long)sizeof(dh);
+    if (fileSize <= 8 * 1024 * 1024)
+    {
+        m_FileBytes.resize(fileSize);
+        fseek(m_pFile, 0, SEEK_SET);
+        if (fread(m_FileBytes.data(), fileSize, 1, m_pFile) != 1)
+            return false;
+    }
+
+    // Va all'inizio dell'indice.
     fseek(m_pFile, dhOffset - dh.dirSize, SEEK_SET);
 
-    // Allocate the data buffer, and read the whole thing.
+    // Prende la memoria e lo legge tutto.
     m_pDirData = new /*(std::nothrow)*/ char[dh.dirSize + dh.nDirEntries*sizeof(*m_papDir)];
     if (!m_pDirData)
         return false;
@@ -169,7 +181,7 @@ bool ZipFile::Init(const std::string &resFileName)
     if (fread(m_pDirData, dh.dirSize, 1, m_pFile) != 1)
         return false;
 
-    // Now process each entry.
+    // Ora guarda ogni voce.
     char *pfh = m_pDirData;
     m_papDir = (const TZipDirFileHeader **)(m_pDirData + dh.dirSize);
 
@@ -182,10 +194,10 @@ bool ZipFile::Init(const std::string &resFileName)
     {
         TZipDirFileHeader &fh = *(TZipDirFileHeader*)pfh;
 
-        // Store the address of nth file for quicker access.
+        // Segna dove sta ogni voce, per trovarla subito.
         m_papDir[i] = &fh;
 
-        // Check the directory entry integrity.
+        // Controlla che la voce sia valida.
         if (fh.sig != TZipDirFileHeader::SIGNATURE)
             success = false;
         else
@@ -210,7 +222,7 @@ bool ZipFile::Init(const std::string &resFileName)
 
             //LOG("spath: " + spath);
 
-            // Skip name, extra and comment fields.
+            // Salta nome, campo aggiuntivo e commento.
             pfh += fh.fnameLen + fh.xtraLen + fh.cmntLen;
 
             std::string dirName = spath;
@@ -262,8 +274,8 @@ int ZipFile::Find(const std::string &path) const
 {
     std::string lowerCase = path;
     std::transform(lowerCase.begin(), lowerCase.end(), lowerCase.begin(), (int(*)(int)) std::tolower);
-    // In case the name doesnt start with forward flash, e.g. path == "folder1/folder2/file1", convert it
-    // to "/folder1/folder2/file1 format
+    // Se il nome non comincia con la barra, per esempio "folder1/folder2/file1",
+    // lo si porta alla forma "/folder1/folder2/file1"
     if (lowerCase.size() > 0 && lowerCase[0] != '/')
     {
         lowerCase.insert(0, "/");
@@ -281,9 +293,8 @@ std::vector<std::string>  ZipFile::GetAllFilesInDirectory(const std::string& dir
 }
 
 // --------------------------------------------------------------------------
-// Function:      End
-// Purpose:       Finish the object
-// Parameters:    
+// End
+// Chiude l'archivio
 // --------------------------------------------------------------------------
 void ZipFile::End()
 {
@@ -293,9 +304,9 @@ void ZipFile::End()
 }
 
 // --------------------------------------------------------------------------
-// Function:      GetFilename
-// Purpose:       Return the name of a file
-// Parameters:    The file index and the buffer where to store the filename
+// GetFilename
+// Nome di un file
+// Vuole il numero del file e lo spazio in cui scrivere il nome
 // --------------------------------------------------------------------------
 std::string ZipFile::GetFilename(int i)  const
 {
@@ -317,9 +328,9 @@ std::string ZipFile::GetFilename(int i)  const
 
 
 // --------------------------------------------------------------------------
-// Function:      GetFileLen
-// Purpose:       Return the length of a file so a buffer can be allocated
-// Parameters:    The file index.
+// GetFileLen
+// Lunghezza di un file, per sapere quanta memoria serve
+// Vuole il numero del file.
 // --------------------------------------------------------------------------
 int ZipFile::GetFileLen(int i) const
 {
@@ -330,53 +341,64 @@ int ZipFile::GetFileLen(int i) const
 }
 
 // --------------------------------------------------------------------------
-// Function:      ReadFile
-// Purpose:       Uncompress a complete file
-// Parameters:    The file index and the pre-allocated buffer
+// ReadFile
+// Scompatta un file intero
+// Vuole il numero del file e la memoria gia' pronta
 // --------------------------------------------------------------------------
+bool ZipFile::ReadBytes(size_t offset, void* pDest, size_t size)
+{
+    if (!m_FileBytes.empty())
+    {
+        if (offset > m_FileBytes.size() || size > m_FileBytes.size() - offset)
+            return false;
+        memcpy(pDest, m_FileBytes.data() + offset, size);
+        return true;
+    }
+    return fseek(m_pFile, (long)offset, SEEK_SET) == 0 && fread(pDest, 1, size, m_pFile) == size;
+}
+
 bool ZipFile::ReadFile(int i, void *pBuf)
 {
     if (pBuf == NULL || i < 0 || i >= m_nEntries)
         return false;
 
-    // Quick'n dirty read, the whole file at once.
-    // Ungood if the ZIP has huge files inside
+    // Legge tutto il file in una volta:
+    // non va bene per file enormi
 
-    // Go to the actual file and read the local header.
-    fseek(m_pFile, m_papDir[i]->hdrOffset, SEEK_SET);
+    // Va al file e legge la sua intestazione.
     TZipLocalHeader h;
 
     memset(&h, 0, sizeof(h));
-    if (fread(&h, sizeof(h), 1, m_pFile) != 1)
+    if (!ReadBytes(m_papDir[i]->hdrOffset, &h, sizeof(h)))
         return false;
     if (h.sig != TZipLocalHeader::SIGNATURE)
         return false;
 
-    // Skip extra fields
-    fseek(m_pFile, h.fnameLen + h.xtraLen, SEEK_CUR);
+    // Salta i campi aggiuntivi
+    const size_t dataOffset = m_papDir[i]->hdrOffset + sizeof(h) + h.fnameLen + h.xtraLen;
 
     if (h.compression == Z_NO_COMPRESSION)
     {
-        // Simply read in raw stored data.
-        if (fread(pBuf, h.cSize, 1, m_pFile) != 1)
+        // Non e' compresso: si legge e basta.
+        if (!ReadBytes(dataOffset, pBuf, h.cSize))
             return false;
         return true;
     }
     else if (h.compression != Z_DEFLATED)
         return false;
 
-    // Alloc compressed data buffer and read the whole stream
+    // Prende la memoria e legge tutti i dati compressi
     std::unique_ptr<char[]> pcData = std::unique_ptr<char[]>{ new /*(std::nothrow)*/ char[h.cSize] };
     if (!pcData)
         return false;
 
     memset(pcData.get(), 0, h.cSize);
-    if (fread(pcData.get(), h.cSize, 1, m_pFile) != 1)
+    if (!ReadBytes(dataOffset, pcData.get(), h.cSize))
         return false;
 
     bool ret = true;
 
-    // Setup the inflate stream.
+    // Prepara la decompressione.
     z_stream stream;
     int err;
 
@@ -387,7 +409,7 @@ bool ZipFile::ReadFile(int i, void *pBuf)
     stream.zalloc = (alloc_func)0;
     stream.zfree = (free_func)0;
 
-    // Perform inflation. wbits < 0 indicates no zlib header inside the data.
+    // Decomprime. wbits < 0 vuol dire che i dati non hanno l'intestazione di zlib.
     err = inflateInit2(&stream, -MAX_WBITS);
     if (err == Z_OK)
     {
@@ -406,19 +428,19 @@ bool ZipFile::ReadFile(int i, void *pBuf)
 
 
 // --------------------------------------------------------------------------
-// Function:      ReadLargeFile
-// Purpose:       Uncompress a complete file with callbacks.
-// Parameters:    The file index and the pre-allocated buffer
+// ReadLargeFile
+// Scompatta un file a pezzi, avvisando a che punto e'.
+// Vuole il numero del file e la memoria gia' pronta
 // --------------------------------------------------------------------------
 bool ZipFile::ReadLargeFile(int i, void *pBuf, void(*progressCallback)(int, bool &))
 {
     if (pBuf == NULL || i < 0 || i >= m_nEntries)
         return false;
 
-    // Quick'n dirty read, the whole file at once.
-    // Ungood if the ZIP has huge files inside
+    // Legge tutto il file in una volta:
+    // non va bene per file enormi
 
-    // Go to the actual file and read the local header.
+    // Va al file e legge la sua intestazione.
     fseek(m_pFile, m_papDir[i]->hdrOffset, SEEK_SET);
     TZipLocalHeader h;
 
@@ -428,12 +450,12 @@ bool ZipFile::ReadLargeFile(int i, void *pBuf, void(*progressCallback)(int, bool
     if (h.sig != TZipLocalHeader::SIGNATURE)
         return false;
 
-    // Skip extra fields
+    // Salta i campi aggiuntivi
     fseek(m_pFile, h.fnameLen + h.xtraLen, SEEK_CUR);
 
     if (h.compression == Z_NO_COMPRESSION)
     {
-        // Simply read in raw stored data.
+        // Non e' compresso: si legge e basta.
         if (fread(pBuf, h.cSize, 1, m_pFile) != 1)
             return false;
         return true;
@@ -441,7 +463,7 @@ bool ZipFile::ReadLargeFile(int i, void *pBuf, void(*progressCallback)(int, bool
     else if (h.compression != Z_DEFLATED)
         return false;
 
-    // Alloc compressed data buffer and read the whole stream
+    // Prende la memoria e legge tutti i dati compressi
     std::unique_ptr<char[]> pcData = std::unique_ptr<char[]>{ new /*(std::nothrow)*/ char[h.cSize] };
     if (!pcData)
         return false;
@@ -452,7 +474,7 @@ bool ZipFile::ReadLargeFile(int i, void *pBuf, void(*progressCallback)(int, bool
 
     bool ret = true;
 
-    // Setup the inflate stream.
+    // Prepara la decompressione.
     z_stream stream;
     int err;
 
@@ -463,7 +485,7 @@ bool ZipFile::ReadLargeFile(int i, void *pBuf, void(*progressCallback)(int, bool
     stream.zalloc = (alloc_func)0;
     stream.zfree = (free_func)0;
 
-    // Perform inflation. wbits < 0 indicates no zlib header inside the data.
+    // Decomprime. wbits < 0 vuol dire che i dati non hanno l'intestazione di zlib.
     err = inflateInit2(&stream, -MAX_WBITS);
     if (err == Z_OK)
     {

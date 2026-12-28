@@ -4,6 +4,7 @@
 #include <map>
 #include "AbstractRecognizer.h"
 
+// Riconosce una strisciata veloce
 class SwipeRecognizer : public AbstractRecognizer {
 public:
     SwipeRecognizer(int id, int zIndex,
@@ -36,7 +37,7 @@ private:
 
     std::map<SDL_FingerID, std::pair<Touch_SwipeEvent, EventState>> m_Events;
 
-    // Collect new fingers and wait thresholdDistance during thresholdMs
+    // Prende le dita nuove e aspetta che si spostino di thresholdDistance entro thresholdMs
     std::map<SDL_FingerID, SDL_TouchFingerEvent> m_Candidates;
     float m_ThresholdDistance;
     int m_ThresholdTime;

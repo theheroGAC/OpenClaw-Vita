@@ -4,13 +4,14 @@
 #include "../../../GameApp/BaseGameApp.h"
 #include "../../../GameApp/BaseGameLogic.h"
 #include "../EnemyAI/EnemyAIComponent.h"
+#include "../EnemyAI/EnemyBrain.h"
 
 const char* BaseAuraComponent::g_Name = "BaseAuraComponent";
 const char* DamageAuraComponent::g_Name = "DamageAuraComponent";
 
 //=====================================================================================================================
 //
-// BaseAuraComponent Implementation
+// BaseAuraComponent
 //
 //=====================================================================================================================
 
@@ -27,6 +28,7 @@ BaseAuraComponent::BaseAuraComponent()
 
 }
 
+// Legge come e ogni quanto agisce
 bool BaseAuraComponent::VInit(TiXmlElement* data)
 {
     ParseValueFromXmlElem(&m_bIsPulsating, data->FirstChildElement("IsPulsating"));
@@ -59,10 +61,11 @@ void BaseAuraComponent::VPostPostInit()
 
 TiXmlElement* BaseAuraComponent::VGenerateXml()
 {
-    // TODO: Implement
+    // TODO: da scrivere
     return NULL;
 }
 
+// Ripete l'effetto su chi e' dentro, tutti insieme o ognuno col suo tempo
 void BaseAuraComponent::VUpdate(uint32 msDiff)
 {
     if (!m_bIsPulsating || !m_bIsEnabled)
@@ -122,7 +125,7 @@ void BaseAuraComponent::OnActorEntered(Actor* pActor)
         }
     }
 
-    // Actor who entered was not actually in this aura, add him
+    // Chi e' entrato non era ancora nella zona: lo aggiunge
 
     PulseInfo newActorPulse;
     newActorPulse.pActor = pActor;
@@ -134,6 +137,7 @@ void BaseAuraComponent::OnActorEntered(Actor* pActor)
     }
 }
 
+// Chi esce dalla zona non subisce piu' l'effetto
 void BaseAuraComponent::OnActorLeft(Actor* pActor)
 {
     for (ActivePulseList::iterator iter = m_ActivePulseList.begin();
@@ -148,6 +152,7 @@ void BaseAuraComponent::OnActorLeft(Actor* pActor)
     }
 }
 
+// Quando si accende agisce subito su chi e' gia' dentro
 void BaseAuraComponent::SetEnabled(bool enabled)
 {
     if (!m_bIsEnabled && enabled)
@@ -167,7 +172,7 @@ void BaseAuraComponent::SetEnabled(bool enabled)
 
 //=====================================================================================================================
 //
-// DamageAuraComponent Implementation
+// DamageAuraComponent
 //
 //=====================================================================================================================
 
@@ -178,6 +183,7 @@ DamageAuraComponent::DamageAuraComponent()
 {
 }
 
+// Legge quanto ferisce
 bool DamageAuraComponent::VDelegateInit(TiXmlElement* data)
 {
     assert(data);
@@ -203,11 +209,16 @@ void DamageAuraComponent::VOnAuraApply(Actor* pActorInAura)
         MakeStrongPtr(pActorInAura->GetComponent<HealthComponent>(HealthComponent::g_Name));
     if (pHealthComponent)
     {
-        // If owner of this aura is some Enemy and he is not in combat, do not apply this aura
+        // Se la zona e' di un nemico che non sta combattendo, non fa niente
         if (m_bIsEnemyUnit)
         {
             EnemyAIComponent* pEnemyAIComponent = MakeStrongPtr(m_pOwner->GetComponent<EnemyAIComponent>()).get();
             assert(pEnemyAIComponent != NULL);
+            if (pEnemyAIComponent->GetBrain() && pEnemyAIComponent->GetBrain()->HurtsByTouch())
+            {
+                // Il danno per contatto lo decide il cervello del nemico
+                return;
+            }
             if (pEnemyAIComponent->GetCurrentState() == NULL ||
                 pEnemyAIComponent->GetCurrentState()->VGetStateType() == EnemyAIState_None ||
                 pEnemyAIComponent->GetCurrentState()->VGetStateType() == EnemyAIState_Patrolling)
@@ -216,7 +227,8 @@ void DamageAuraComponent::VOnAuraApply(Actor* pActorInAura)
             }
         }
 
-        // TODO: In original game this causes the damage impact anim effect
-        pHealthComponent->AddHealth((-1) * m_Damage, DamageType_None, Point(0, 0), m_pOwner->GetGUID());
+        const SDL_Rect area = g_pApp->GetGameLogic()->VGetGamePhysics()->VGetAABB(m_pOwner->GetGUID(), false);
+        const Point center(area.x + area.w / 2, area.y + area.h / 2);
+        pHealthComponent->AddHealth((-1) * m_Damage, DamageType_None, center, m_pOwner->GetGUID());
     }
 }

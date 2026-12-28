@@ -1,0 +1,46 @@
+<Actor Type="Level14_TigerGuard" Parent="ActorPrototype_BaseEnemy" ActorPrototypeName="ActorPrototype_Level14_TigerGuard">
+    <ActorRenderComponent>
+        <ZCoord>4000</ZCoord>
+        <ImagePath>/LEVEL14/IMAGES/TIGER/*</ImagePath>
+        <Palette>/LEVEL14/PALETTES/MAIN.PAL</Palette>
+    </ActorRenderComponent>
+    <AnimationComponent>
+        <AnimationPath>/LEVEL14/ANIS/TIGER/*.ANI</AnimationPath>
+        <PauseOnStart>false</PauseOnStart>
+    </AnimationComponent>
+    <HealthComponent>
+        <Health>15</Health>
+        <MaxHealth>15</MaxHealth>
+    </HealthComponent>
+    <EnemyAIComponent>
+        <DeathAnimation>killfall</DeathAnimation>
+        <Sounds>
+            <Sound SoundType="TakeDamage" SoundName="/LEVEL1/SOUNDS/HIT1.WAV" />
+            <Sound SoundType="Death" SoundName="/LEVEL14/SOUNDS/TIGERGUARD/00510002.WAV" />
+        </Sounds>
+        <MinTimeIntervalForSpeechSound>5000</MinTimeIntervalForSpeechSound>
+    </EnemyAIComponent>
+    <PatrolEnemyAIStateComponent>
+        <OriginalBrain>
+            <Kind>Tiger</Kind>
+        </OriginalBrain>
+        <IsAlwaysIdle>false</IsAlwaysIdle>
+        <StatePriority>0</StatePriority>
+        <PatrolSpeed>2.000000</PatrolSpeed>
+        <LeftPatrolBorder>0</LeftPatrolBorder> <!-- LO DECIDE IL CODICE -->
+        <RightPatrolBorder>0</RightPatrolBorder> <!-- LO DECIDE IL CODICE -->
+        <RetainDirection>false</RetainDirection>
+        <WalkAction>
+            <Animation>fastadvance</Animation>
+        </WalkAction>
+        <IdleAction>
+            <AnimationDelay>0</AnimationDelay>
+            <Animation>idle</Animation>
+        </IdleAction>
+    </PatrolEnemyAIStateComponent>
+    <PhysicsComponent>
+        <!-- Dalla testa ai piedi -->
+        <CollisionSize width="50" height="111" />
+        <BodyOffsetY>-7.5</BodyOffsetY>
+    </PhysicsComponent>
+</Actor>

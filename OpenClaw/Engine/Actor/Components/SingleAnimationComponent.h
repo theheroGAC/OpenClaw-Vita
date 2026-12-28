@@ -5,6 +5,7 @@
 #include "../ActorComponent.h"
 #include "AnimationComponent.h"
 
+// Attore che fa vedere un'animazione e sparisce: esplosioni, scintille
 class SingleAnimationComponent : public ActorComponent, public AnimationObserver
 {
 public:
@@ -21,7 +22,14 @@ public:
 
     virtual void VOnAnimationAtLastFrame(Animation* pAnimation) override;
 
+    virtual void VUpdate(uint32 msDiff) override;
+
+    // Da qui in poi si muove insieme a pActor, e sparisce con lui
+    void Follow(Actor* pActor);
+
 private:
+    int m_FollowedId = -1;
+    Point m_Offset;
 
 };
 

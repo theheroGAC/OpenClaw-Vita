@@ -1,4 +1,5 @@
 #include "HealthComponent.h"
+#include "PowerupComponent.h"
 #include "../ControllableComponent.h"
 #include "../../Actor.h"
 
@@ -6,15 +7,20 @@
 #include "../../../Events/Events.h"
 
 #include "../../../GameApp/BaseGameApp.h"
+#include "../../../GameApp/BaseGameLogic.h"
+#include "../EnemyAI/EnemyAIComponent.h"
 
 const char* HealthComponent::g_Name = "HealthComponent";
 
+// I valori veri arrivano dal file dell'attore
 HealthComponent::HealthComponent()
     :
     m_CurrentHealth(0),
     m_MaxHealth(10),
     m_IsController(false),
-    m_bInvulnerable(false)
+    m_bInvulnerable(false),
+    m_bMeleeProtected(false),
+    m_bHazardProtected(false)
 { }
 
 bool HealthComponent::VInit(TiXmlElement* pData)
@@ -31,6 +37,7 @@ bool HealthComponent::VInit(TiXmlElement* pData)
     return true;
 }
 
+// Per Claw avvisa subito la barra in alto
 void HealthComponent::VPostInit()
 {
     if (MakeStrongPtr(m_pOwner->GetComponent<ClawControllableComponent>(ClawControllableComponent::g_Name)))
@@ -47,8 +54,42 @@ TiXmlElement* HealthComponent::VGenerateXml()
     return NULL;
 }
 
+static bool IsProjectileDamage(DamageType damageType)
+{
+    return damageType == DamageType_Bullet || damageType == DamageType_Magic || damageType == DamageType_Trident ||
+        damageType == DamageType_SirenProjectile || damageType == DamageType_GabrielCannonBall;
+}
+
+// Vero se il colpo viene da un nemico vicino
+static bool IsMeleeDamage(DamageType damageType, int sourceActorId)
+{
+    if (damageType == DamageType_None)
+    {
+        StrongActorPtr pSource = MakeStrongPtr(g_pApp->GetGameLogic()->VGetActor(sourceActorId));
+        return pSource && pSource->GetRawComponent<EnemyAIComponent>() != NULL;
+    }
+    return damageType == DamageType_MeleeAttack || damageType == DamageType_EnemyAura;
+}
+
+// Dopo un colpo Claw non puo' essere ferito per un po'
+void HealthComponent::ProtectAfterHit(DamageType damageType, int sourceActorId)
+{
+    m_bMeleeProtected = true;
+    if (!IsMeleeDamage(damageType, sourceActorId))
+    {
+        m_bHazardProtected = true;
+    }
+}
+
 void HealthComponent::AddHealth(int32 health, DamageType damageType, Point impactPoint, int sourceActorId)
 {
+    if (health < 0 && (m_bMeleeProtected || m_bHazardProtected) && damageType != DamageType_DeathTile &&
+        !IsProjectileDamage(damageType) &&
+        (IsMeleeDamage(damageType, sourceActorId) ? m_bMeleeProtected : m_bHazardProtected))
+    {
+        return;
+    }
+
     if ((m_bInvulnerable && health < 0) && (damageType != DamageType_DeathTile))
     {
         return;
@@ -62,7 +103,32 @@ void HealthComponent::AddHealth(int32 health, DamageType damageType, Point impac
         }
     }
 
-    // TODO: Is this against subject-observer pattern ? Seems odd.
+    // MPKFA non salva da punte e burroni
+    if (g_pApp->GetGameCheats()->clawGodMode && health < 0 && damageType != DamageType_DeathTile &&
+        m_pOwner->GetRawComponent<ClawControllableComponent>() != NULL)
+    {
+        return;
+    }
+
+    // MPCULTIST: i nemici fanno cinque volte il danno
+    if (g_pApp->GetGameCheats()->strongEnemies && health < 0 && m_pOwner->GetRawComponent<ClawControllableComponent>() != NULL)
+    {
+        StrongActorPtr pSource = MakeStrongPtr(g_pApp->GetGameLogic()->VGetActor(sourceActorId));
+        if (pSource && pSource->GetRawComponent<EnemyAIComponent>() != NULL)
+        {
+            health *= 5;
+        }
+    }
+
+    // Il potere dell'invulnerabilita' ferma tutto, tranne punte mortali e burroni
+    if (m_IsController && health < 0 && damageType != DamageType_DeathTile &&
+        m_pOwner->GetRawComponent<PowerupComponent>(true)->HasPowerup(PowerupType_Invulnerability))
+    {
+        return;
+    }
+
+    // TODO: va contro lo schema subject-observer? Sembra strano
+    m_IncomingDamage = health;
     if (AskCanResistDamage(damageType, impactPoint))
     {
         NotifyResistDamage(damageType, impactPoint);
@@ -71,18 +137,34 @@ void HealthComponent::AddHealth(int32 health, DamageType damageType, Point impac
 
     int32 oldHealth = m_CurrentHealth;
     m_CurrentHealth += health;
+    if (m_IsController && m_CurrentHealth < 0)
+    {
+        // La vita di Claw si ferma a zero
+        m_CurrentHealth = 0;
+    }
     if (m_CurrentHealth > m_MaxHealth)
     {
         m_CurrentHealth = m_MaxHealth;
     }
 
     if (oldHealth != m_CurrentHealth || 
-        damageType == DamageType_SirenProjectile) // TODO: hacky solution and needs to be fixed somehow: Siren Projectile has 0 damage
+        damageType == DamageType_SirenProjectile) // TODO: da sistemare meglio: il proiettile della sirena fa danno 0
     {
         BroadcastHealthChanged(oldHealth, m_CurrentHealth, damageType, impactPoint, sourceActorId);
     }
 }
 
+// Cambia la salute massima e quella di adesso nella stessa misura
+void HealthComponent::ScaleHealth(double factor)
+{
+    m_MaxHealth = (int32)ceil(m_MaxHealth * factor);
+    if (m_CurrentHealth > 0)
+    {
+        m_CurrentHealth = (int32)ceil(m_CurrentHealth * factor);
+    }
+}
+
+// Cambia la salute senza che nessuno abbia colpito
 void HealthComponent::SetCurrentHealth(int32 health)
 {
     int32 oldHealth = m_CurrentHealth;
@@ -106,7 +188,7 @@ void HealthComponent::BroadcastHealthChanged(int32 oldHealth, int32 newHealth, D
         NotifyHealthBelowZero(damageType, sourceActorId);
     }
 
-    // Only broadcast controllers health. this is abit hacky
+    // Si avvisa solo per la salute di chi e' comandato dal giocatore
     if (m_IsController)
     {
         shared_ptr<EventData_Updated_Health> pEvent(new EventData_Updated_Health(oldHealth, newHealth, isInitial));
@@ -115,7 +197,7 @@ void HealthComponent::BroadcastHealthChanged(int32 oldHealth, int32 newHealth, D
 }
 
 //=====================================================================================================================
-// HealthSubject implementation
+// HealthSubject
 //=====================================================================================================================
 
 void HealthSubject::NotifyHealthChanged(int32 oldHealth, int32 newHealth, DamageType damageType, Point impactPoint, int sourceActorId)
@@ -126,6 +208,7 @@ void HealthSubject::NotifyHealthChanged(int32 oldHealth, int32 newHealth, Damage
     }
 }
 
+// La salute e' finita
 void HealthSubject::NotifyHealthBelowZero(DamageType damageType, int sourceActorId)
 {
     for (HealthObserver* pObserver : m_Observers)
@@ -134,6 +217,7 @@ void HealthSubject::NotifyHealthBelowZero(DamageType damageType, int sourceActor
     }
 }
 
+// Il colpo e' stato parato
 void HealthSubject::NotifyResistDamage(DamageType damageType, Point impactPoint)
 {
     for (HealthObserver* pObserver : m_Observers)
@@ -142,6 +226,7 @@ void HealthSubject::NotifyResistDamage(DamageType damageType, Point impactPoint)
     }
 }
 
+// Chiede a chi segue la salute se il colpo si puo' parare
 bool HealthSubject::AskCanResistDamage(DamageType damageType, Point impactPoint)
 {
     for (HealthObserver* pObserver : m_Observers)

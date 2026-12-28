@@ -4,9 +4,10 @@
 #include "../Actor/ActorComponent.h"
 #include "../Actor/Components/RenderComponent.h"
 #include "../GameApp/BaseGameApp.h"
+#include "../GameApp/BaseGameLogic.h"
 
 //=================================================================================================
-// SceneNodeProperties Implementation
+// SceneNodeProperties
 //
 
 SceneNodeProperties::SceneNodeProperties()
@@ -17,7 +18,7 @@ SceneNodeProperties::SceneNodeProperties()
 }
 
 //=================================================================================================
-// SceneNode Implementation
+// SceneNode
 //
 
 SceneNode::SceneNode(uint32 actorId, BaseRenderComponent* renderComponent, RenderPass renderPass, Point position, int32 zCoord)
@@ -42,7 +43,7 @@ SceneNode::~SceneNode()
     //LOG("Destroyed SceneNode: " + ToStr(m_Properties.GetActorId()));
 }
 
-// Idk now, SDL2 should handle everything on its own
+// Dovrebbe pensare a tutto SDL2
 bool SceneNode::VOnLostDevice(Scene* pScene)
 {
     return true;
@@ -50,15 +51,15 @@ bool SceneNode::VOnLostDevice(Scene* pScene)
 
 void SceneNode::VOnUpdate(Scene* pScene, uint32 msDiff)
 {
-    // This is meant to be called from any class
-    // that inherits from SceneNode and overloads
-    // VOnUpdate()
+    // La chiamano le classi derivate da SceneNode
+    // che riscrivono VOnUpdate()
     for (auto &child : m_ChildrenList)
     {
         child->VOnUpdate(pScene, msDiff);
     }
 }
 
+// Disegna i figli
 void SceneNode::VRenderChildren(Scene* pScene)
 {
     for (auto &childNode : m_ChildrenList)
@@ -67,6 +68,7 @@ void SceneNode::VRenderChildren(Scene* pScene)
     }
 }
 
+// Disegna un nodo e i suoi figli, se si vedono
 void SceneNode::RenderNode(Scene *pScene, std::shared_ptr<ISceneNode> &node) {
     if (node->VIsVisible(pScene))
     {
@@ -98,6 +100,7 @@ bool SceneNode::VIsVisible(Scene* pScene) const
     return SDL_HasIntersection(&cameraRect, &position);
 }
 
+// Aggiunge un figlio
 bool SceneNode::VAddChild(shared_ptr<ISceneNode> ikid)
 {
     m_ChildrenList.push_back(ikid);
@@ -108,6 +111,7 @@ bool SceneNode::VAddChild(shared_ptr<ISceneNode> ikid)
     return true;
 }
 
+// Toglie l'attore dai figli
 bool SceneNode::VRemoveChild(uint32 actorId)
 {
     for (SceneNodeList::iterator iter = m_ChildrenList.begin(); iter != m_ChildrenList.end(); ++iter)
@@ -123,6 +127,7 @@ bool SceneNode::VRemoveChild(uint32 actorId)
     return false;
 }
 
+// Mette in ordine i figli, da quello in fondo a quello davanti
 void SceneNode::SortChildrenByZCoord()
 {
     for (auto &pChildNode : m_ChildrenList)
@@ -130,9 +135,10 @@ void SceneNode::SortChildrenByZCoord()
         pChildNode->SortChildrenByZCoord();
     }
 
-    std::sort(m_ChildrenList.begin(), m_ChildrenList.end(), NodeCompare);
+    std::stable_sort(m_ChildrenList.begin(), m_ChildrenList.end(), NodeCompare);
 }
 
+// Sposta il nodo. Il padre puo' cosi' cambiarlo di riquadro
 void SceneNode::VSetPosition(const Point &position) {
     if (m_pParent) {
         m_pParent->VOnBeforeChildrenModifyPosition(this, position);
@@ -141,7 +147,7 @@ void SceneNode::VSetPosition(const Point &position) {
 }
 
 //=================================================================================================
-// RootNode Implementation
+// RootNode
 //
 
 RootNode::RootNode() : SceneNode(INVALID_ACTOR_ID, NULL, RenderPass_0, { 0, 0 })
@@ -182,6 +188,7 @@ bool RootNode::VAddChild(shared_ptr<ISceneNode> kid)
     return true;
 }
 
+// Cerca l'attore in tutti i piani e lo toglie
 bool RootNode::VRemoveChild(uint32 actorId)
 {
     bool anythingRemoved = false;
@@ -197,6 +204,7 @@ bool RootNode::VRemoveChild(uint32 actorId)
 }
 
 
+// Disegna i piani in ordine: sfondo, livello, attori, primo piano, barra in alto
 void RootNode::VRenderChildren(Scene* pScene)
 {
     for (uint16 pass = RenderPass_0; pass < RenderPass_Last; ++pass)
@@ -221,13 +229,13 @@ void RootNode::VRenderChildren(Scene* pScene)
 }
 
 //=================================================================================================
-// GridNode Implementation
-// This implementation uses actor positions to store nodes and reduce visibility checks
-// It's useless for UI or another nodes storing without actor position.
-// Each cell stores sorted collection of nodes.
-// VOnUpdate() UPDATES ONLY VISIBLE NODES IN RANDOM ORDER!!! BE CAREFUL
+// GridNode
+// Divide i nodi in una griglia secondo la posizione degli attori, cosi' si controlla
+// solo quello che e' vicino all'inquadratura. Non serve per menu e altri nodi senza attore.
+// Ogni cella tiene i suoi nodi in ordine.
+// ATTENZIONE: VOnUpdate() aggiorna solo i nodi visibili, in ordine qualunque
 
-// I hope map won't be greater than 1000 tiles. So it's about 1000 tiles * 64 px / 640 px ~ 100 cells for the worst cases
+// I livelli non dovrebbero superare le 1000 caselle: 1000 * 64 / 640 fa circa 100 celle al massimo
 GridNode::GridNode(RenderPass renderPass) : m_CellWidth((int) (g_pApp->GetWindowSizeScaled().x * 1.3)),
                                             m_CellHeight((int) (g_pApp->GetWindowSizeScaled().y * 1.3)),
                                             m_MaxRowCount(100),
@@ -236,6 +244,7 @@ GridNode::GridNode(RenderPass renderPass) : m_CellWidth((int) (g_pApp->GetWindow
 
 }
 
+// Mette l'attore nel riquadro in cui si trova
 bool GridNode::VAddChild(shared_ptr<ISceneNode> kid) {
     const uint32 actorId = kid->VGetProperties()->GetActorId();
     if (actorId == INVALID_ACTOR_ID) {
@@ -249,7 +258,7 @@ bool GridNode::VAddChild(shared_ptr<ISceneNode> kid) {
 }
 
 SDL_Point GridNode::WorldToGridPosition(int x, int y) const {
-    // Max column/row count prevents infinite memory growing if an actor falls out of bound
+    // Il limite di righe e colonne evita di riempire la memoria se un attore cade fuori dal livello
     return SDL_Point{
             std::min(max(x, 0) / m_CellWidth, m_MaxColumnCount),
             std::min(max(y, 0) / m_CellHeight, m_MaxRowCount)
@@ -266,23 +275,45 @@ void GridNode::AddToGrid(int x, int y, shared_ptr<ISceneNode> &ikid) {
     }
     auto &cell = col[y];
 
-    // Nodes in grid cells are always ordered
+    // I nodi di una cella sono sempre in ordine
     cell.insert(
             std::lower_bound(cell.begin(), cell.end(), ikid, NodeCompare),
             ikid
     );
 
+    NodePlace& place = m_Places[ikid->VGetProperties()->GetActorId()];
+    place.cell = SDL_Point{ x, y };
+    place.count++;
+    place.bMany |= place.count > 1;
+
     shared_ptr<SceneNode> kid = static_pointer_cast<SceneNode>(ikid);
     kid->SetParent(this);
 }
 
+// Un nodo in meno per questo attore
+void GridNode::NodeRemoved(uint32 actorId) {
+    auto place = m_Places.find(actorId);
+    if (place != m_Places.end() && --place->second.count <= 0) {
+        m_Places.erase(place);
+    }
+}
+
 bool GridNode::VRemoveChild(uint32 actorId) {
-    // TODO: Expensive
+    // Guardare tutte le caselle costava 1-2 millesimi sulla Vita per ogni oggetto raccolto
+    const auto place = m_Places.find(actorId);
+    if (place == m_Places.end()) {
+        return SceneNode::VRemoveChild(actorId);
+    }
+    if (!place->second.bMany) {
+        const SDL_Point cell = place->second.cell;
+        return RemoveFromGrid(cell.x, cell.y, actorId) != nullptr;
+    }
     for (auto &column : m_Grid) {
         for (auto &nodes : column) {
             for (auto it = nodes.begin(); it != nodes.end(); ++it) {
                 if ((*it)->VGetProperties()->GetActorId() == actorId) {
                     nodes.erase(it);
+                    NodeRemoved(actorId);
                     return true;
                 }
             }
@@ -301,7 +332,7 @@ void GridNode::VRenderChildren(Scene* pScene)
         return;
     }
 
-    // Render grid elements. We need to find visible cells, collect nodes, sort it and render
+    // Disegna la griglia: trova le celle visibili, raccoglie i nodi, li ordina e li disegna
     const SDL_Rect intersect = GridIntersection(pCamera->GetCameraRect());
 
     int nodeCount = 0;
@@ -319,10 +350,10 @@ void GridNode::VRenderChildren(Scene* pScene)
         for (int y = intersect.y; y < intersect.y + intersect.h && y < column.size(); ++y) {
             auto &nodes = column[y];
             if (!nodes.empty()) {
-                // Insert sorted vector to the end of sorted vector
+                // Aggiunge un elenco ordinato in fondo a un altro
                 int oldSize = intersectedNodes.size();
                 intersectedNodes.insert(intersectedNodes.end(), nodes.begin(), nodes.end());
-                // Sort resulted vector
+                // Riordina il risultato
                 std::inplace_merge(intersectedNodes.begin(), intersectedNodes.begin() + oldSize, intersectedNodes.end(), NodeCompare);
             }
         }
@@ -331,7 +362,7 @@ void GridNode::VRenderChildren(Scene* pScene)
         RenderNode(pScene, node);
     }
 
-    // Render another
+    // Disegna gli altri
     SceneNode::VRenderChildren(pScene);
 }
 
@@ -349,7 +380,7 @@ void GridNode::VOnUpdate(Scene *pScene, uint32 msDiff) {
         return;
     }
 
-    // NOW UPDATE ONLY VISIBLE CELLS IN RANDOM ORDER!!!
+    // Aggiorna solo le celle visibili, in ordine qualunque
     const SDL_Rect intersect = GridIntersection(pCamera->GetCameraRect());
     for (int x = intersect.x; x < intersect.x + intersect.w && x < m_Grid.size(); ++x) {
         auto &column = m_Grid[x];
@@ -365,11 +396,11 @@ void GridNode::VOnUpdate(Scene *pScene, uint32 msDiff) {
 }
 
 void GridNode::SortChildrenByZCoord() {
-    // Grid is always sorted
+    // La griglia e' sempre in ordine
     SceneNode::SortChildrenByZCoord();
 }
 
-// Move node to another cell if it's needed
+// Sposta il nodo in un'altra cella, se serve
 void GridNode::VOnBeforeChildrenModifyPosition(SceneNode *children, const Point &position) {
     uint32 actorId = children->VGetProperties()->GetActorId();
     if (actorId != INVALID_ACTOR_ID) {
@@ -389,6 +420,7 @@ void GridNode::VOnBeforeChildrenModifyPosition(SceneNode *children, const Point 
     }
 }
 
+// Toglie l'attore dal suo riquadro, vuoto se non c'era
 shared_ptr<ISceneNode> GridNode::RemoveFromGrid(int x, int y, uint32 actorId) {
     if (m_Grid.size() > x) {
         auto &col = m_Grid[x];
@@ -398,6 +430,7 @@ shared_ptr<ISceneNode> GridNode::RemoveFromGrid(int x, int y, uint32 actorId) {
                 if ((*it)->VGetProperties()->GetActorId() == actorId) {
                     shared_ptr<ISceneNode> node = *it;
                     it = cell.erase(it);
+                    NodeRemoved(actorId);
                     return node;
                 }
             }
@@ -407,13 +440,14 @@ shared_ptr<ISceneNode> GridNode::RemoveFromGrid(int x, int y, uint32 actorId) {
 }
 
 //=================================================================================================
-// CameraNode Implementation
+// CameraNode
 //
 
 CameraNode::CameraNode(Point position, uint32 width, uint32 height)
     : SceneNode(INVALID_ACTOR_ID, NULL, RenderPass_0, position),
     m_Active(true),
-    m_DebugCamera(false)
+    m_DebugCamera(false),
+    m_ShakeEndTime(0)
 {
     m_Width = width;
     m_Height = height;
@@ -427,19 +461,42 @@ void CameraNode::VRender(Scene* pScene)
 {
     if (m_DebugCamera)
     {
-        // Some debug maybe
+        // Qui si possono aggiungere controlli
     }
+}
+
+void CameraNode::CalcCameraRect()
+{
+    m_ViewPosition = m_Properties.GetPosition() + m_CameraOffset;
+    const int width = (int)(m_Width / m_ScaleX);
+    const int height = (int)(m_Height / m_ScaleY);
+
+    // L'inquadratura non esce mai dal livello: vicino al bordo si ferma, e Claw si sposta
+    // dal centro. Senza, cadendo in un fosso si vedeva quello che c'e' sotto il livello
+    BaseGameLogic* pLogic = g_pApp->GetGameLogic();
+    const Point levelSize = pLogic ? pLogic->GetLevelSize() : Point(0, 0);
+    if (levelSize.x > 0 && levelSize.y > 0)
+    {
+        m_ViewPosition.x = (std::max)(0.0, (std::min)((double)m_ViewPosition.x, (double)levelSize.x - width));
+        m_ViewPosition.y = (std::max)(0.0, (std::min)((double)m_ViewPosition.y, (double)levelSize.y - height));
+    }
+    m_CachedCameraRect = { (int)m_ViewPosition.x, (int)m_ViewPosition.y, width, height };
 }
 
 void CameraNode::SetViewPosition(Scene* pScene)
 {
-    // If there is a target, make sure target is in the center of the camera
+    // Se segue qualcuno, lo tiene al centro
     if (m_pTarget)
     {
         Point targetPos = m_pTarget->VGetProperties()->GetPosition();
-        // Center camera
+        // Centra l'inquadratura
         Point scale = g_pApp->GetScale();
         Point cameraPos = targetPos - Point((m_Width / 2) / scale.x, (m_Height / 2) / scale.y);
+        if (SDL_GetTicks() < m_ShakeEndTime)
+        {
+            // Terremoto: l'immagine trema di qualche pixel
+            cameraPos = cameraPos + Point(rand() % 7 - 3, rand() % 7 - 3);
+        }
         VSetPosition(cameraPos);
     }
 }
@@ -448,7 +505,7 @@ bool CameraNode::IntersectsWithPoint(const Point& point, float cameraScale) cons
 {
     SDL_Rect cameraRect = GetCameraRect();
 
-    // If the projectile is out of camera bounds, destroy it
+    // Un proiettile fuori dall'inquadratura sparisce
     SDL_Rect scaledCameraRect;
     scaledCameraRect.x = cameraRect.x - cameraRect.w * (cameraScale - 1.0f);
     scaledCameraRect.y = cameraRect.y - cameraRect.h * (cameraScale - 1.0f);

@@ -8,8 +8,8 @@
 
 const char* PowerupSparkleAIComponent::g_Name = "PowerupSparkleAIComponent";
 
-// This whole thing feels like a HACK
-// This component (e.g. actor) is created in PowerupComponent component
+// Soluzione un po' arrangiata:
+// questo componente viene creato da PowerupComponent
 
 PowerupSparkleAIComponent::PowerupSparkleAIComponent()
     :
@@ -30,7 +30,7 @@ void PowerupSparkleAIComponent::VPostInit()
     assert(pAnimationComponent && pAnimationComponent->GetCurrentAnimation());
     pAnimationComponent->AddObserver(this);
 
-    srand((long)this);
+    srand((long)(intptr_t)this);
     //pAnimationComponent->SetDelay(rand() % 1000);
 
     int numFrames = pAnimationComponent->GetCurrentAnimation()->GetAnimFramesSize();
@@ -49,6 +49,7 @@ void PowerupSparkleAIComponent::VPostPostInit()
     
 }
 
+// Per ora non si salva niente
 TiXmlElement* PowerupSparkleAIComponent::VGenerateXml()
 {
     return NULL;
@@ -58,11 +59,18 @@ TiXmlElement* PowerupSparkleAIComponent::VGenerateXml()
     return baseElement;
 }
 
+// A ogni giro la scintilla cambia posto, finche' dura il potere
 void PowerupSparkleAIComponent::VOnAnimationLooped(Animation* pAnimation)
 {
+    if (m_bIsLastLoop)
+    {
+        IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Destroy_Actor(m_pOwner->GetGUID())));
+        return;
+    }
     ChooseNewPosition();
 }
 
+// Sceglie a chi girare intorno
 void PowerupSparkleAIComponent::SetTargetPositionComponent(PositionComponent* pTarget)
 {
     assert(pTarget);
@@ -74,13 +82,14 @@ void PowerupSparkleAIComponent::SetTargetPositionComponent(PositionComponent* pT
     ChooseNewPosition();
 }
 
+// La scintilla salta in un altro punto a caso vicino a Claw
 void PowerupSparkleAIComponent::ChooseNewPosition()
 {
     assert(m_pPositonComponent);
     assert(m_pTargetPositionComponent);
 
     Point targetPos = m_pTargetPositionComponent->GetPosition();
-    srand((long)this + (int)m_pPositonComponent->GetX() + (int)m_pPositonComponent->GetY() + time(NULL));
+    srand((long)(intptr_t)this + (int)m_pPositonComponent->GetX() + (int)m_pPositonComponent->GetY() + time(NULL));
     m_pPositonComponent->SetX(targetPos.x - m_TargetSize.x / 2 + rand() % (int)m_TargetSize.x);
     m_pPositonComponent->SetY(targetPos.y - m_TargetSize.y / 2 + rand() % (int)m_TargetSize.y);
 

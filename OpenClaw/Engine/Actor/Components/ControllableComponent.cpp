@@ -3,7 +3,9 @@
 #include "../../Events/EventMgr.h"
 #include "AnimationComponent.h"
 #include "PhysicsComponent.h"
+#include "../../Physics/ClawPhysics.h"
 #include "RenderComponent.h"
+#include "../../Graphics2D/Image.h"
 #include "PositionComponent.h"
 #include "../ActorTemplates.h"
 #include "ControllerComponents/AmmoComponent.h"
@@ -11,17 +13,26 @@
 #include "ControllerComponents/HealthComponent.h"
 #include "ControllerComponents/LifeComponent.h"
 #include "FollowableComponent.h"
+#include "LiftableComponent.h"
+#include "DestroyableComponent.h"
+#include "HazardComponents.h"
+#include "EnemyAI/EnemyAIComponent.h"
+#include "EnemyAI/EnemyBrain.h"
 
 #include "../../GameApp/BaseGameApp.h"
+#include "../../Audio/Audio.h"
+#include "EncounterUtil.h"
 #include "../../GameApp/BaseGameLogic.h"
 #include "../../UserInterface/HumanView.h"
 #include "../../Scene/SceneNodes.h"
 
 #include "../../Util/ClawLevelUtil.h"
+#include "../../Network/Race.h"
 
 const char* ControllableComponent::g_Name = "ControllableComponent";
 const char* ClawControllableComponent::g_Name = "ClawControllableComponent";
 
+// All'inizio nessuno lo comanda
 ControllableComponent::ControllableComponent()
     :
     m_Active(false),
@@ -48,6 +59,7 @@ bool ControllableComponent::VInit(TiXmlElement* data)
     return VInitDelegate(data);
 }
 
+// Si presenta alla fisica e, se attivo, prende i comandi
 void ControllableComponent::VPostInit()
 {
     shared_ptr<PhysicsComponent> pPhysicsComponent = m_pOwner->GetPhysicsComponent();
@@ -82,10 +94,19 @@ ClawControllableComponent::ClawControllableComponent()
     m_LastState = ClawState_None;
     m_Direction = Direction_Right;
     m_IdleTime = 0;
-    m_TakeDamageDuration = 500; // TODO: Data drive
+    // Dopo un colpo Claw non puo' essere ferito per un po'
+    m_TakeDamageDuration = 850;
     m_TakeDamageTimeLeftMs = 0;
+    m_KnockbackSpeed = 0.0;
     m_bIsInBossFight = false;
+    m_bHugged = false;
+    m_HugKeyPresses = 0;
     m_ThrowingTime = 0;
+    m_bThrowButtonDown = false;
+    m_bChargingThrow = false;
+    m_ThrowCharge = 0;
+    m_bTeeters = false;
+    m_CarriedActorId = INVALID_ACTOR_ID;
 
     IEventMgr::Get()->VAddListener(MakeDelegate(this, &ClawControllableComponent::BossFightStartedDelegate), EventData_Boss_Fight_Started::sk_EventType);
     IEventMgr::Get()->VAddListener(MakeDelegate(this, &ClawControllableComponent::BossFightEndedDelegate), EventData_Boss_Fight_Ended::sk_EventType);
@@ -127,18 +148,19 @@ void ClawControllableComponent::VPostInit()
 
     m_pPhysicsComponent = m_pOwner->GetPhysicsComponent().get();
 
-    // Sounds that play when claw takes some damage
+    // Suoni di Claw quando viene ferito
     m_TakeDamageSoundList.push_back(SOUND_CLAW_TAKE_DAMAGE1);
     m_TakeDamageSoundList.push_back(SOUND_CLAW_TAKE_DAMAGE2);
     m_TakeDamageSoundList.push_back(SOUND_CLAW_TAKE_DAMAGE3);
     m_TakeDamageSoundList.push_back(SOUND_CLAW_TAKE_DAMAGE4);
 
-    // Sounds that play when claw is idle for some time
+    // Suoni di Claw quando sta fermo da un po'
     m_IdleQuoteSoundList.push_back(SOUND_CLAW_IDLE1);
     //m_IdleQuoteSoundList.push_back(SOUND_CLAW_IDLE2);
     m_IdleQuoteSoundList.push_back(SOUND_CLAW_IDLE3);
     m_IdleQuoteSoundList.push_back(SOUND_CLAW_IDLE4);
     m_IdleQuoteSoundList.push_back(SOUND_CLAW_IDLE5);
+    m_IdleQuoteSoundList.push_back(SOUND_CLAW_NOT_THIS_CAT_JACK);
     m_IdleQuoteSoundList.push_back(SOUND_CLAW_IDLE6);
     m_IdleQuoteSoundList.push_back(SOUND_CLAW_IDLE7);
     m_IdleQuoteSoundList.push_back(SOUND_CLAW_IDLE8);
@@ -149,7 +171,7 @@ void ClawControllableComponent::VPostInit()
 
     m_pIdleQuotesSequence.reset(new PrimeSearch(m_IdleQuoteSoundList.size()));
 
-    // No existing animation for the top-ladder climb...
+    // Manca l'animazione per la cima della scala
     {
         std::vector<AnimationFrame> climbAnimFrames;
         climbAnimFrames.reserve(389 - 383 + 1);
@@ -209,11 +231,27 @@ void ClawControllableComponent::VPostInit()
         assert(pHighFallAnim);
         DO_AND_CHECK(m_pClawAnimationComponent->AddAnimation("highfall", pHighFallAnim));
     }
+
+    // Claw stretto dall'orso: tre immagini ferme, le sceglie l'orso
+    for (int imageId = 450; imageId <= 452; imageId++)
+    {
+        AnimationFrame frame;
+        frame.idx = 0;
+        frame.imageId = imageId;
+        frame.imageName = "frame" + ToStr(imageId);
+        frame.duration = 2000;
+        std::vector<AnimationFrame> frames = {frame};
+
+        const std::string name = "hug" + ToStr(imageId);
+        std::shared_ptr<Animation> pHugAnim = Animation::CreateAnimation(frames, name.c_str(), m_pClawAnimationComponent);
+        assert(pHugAnim);
+        DO_AND_CHECK(m_pClawAnimationComponent->AddAnimation(name, pHugAnim));
+    }
 }
 
 void ClawControllableComponent::VPostPostInit()
 {
-    // So that Claw can attach to rope
+    // Cosi' Claw puo' attaccarsi alla corda
     ActorFixtureDef fixtureDef;
     fixtureDef.collisionShape = "Rectangle";
     fixtureDef.fixtureType = FixtureType_RopeSensor;
@@ -225,15 +263,73 @@ void ClawControllableComponent::VPostPostInit()
     g_pApp->GetGameLogic()->VGetGamePhysics()->VAddActorFixtureToBody(m_pOwner->GetGUID(), &fixtureDef);
 }
 
+// Quando lo uccide un nemico Claw resta un attimo fermo, poi precipita fuori dallo schermo davanti a tutto, e la
+// telecamera non lo segue
+static const int FALL_DEATH_STILL_MS = 736;
+static const int FALL_DEATH_TOTAL_MS = 1670;
+static const int FALL_DEATH_DEPTH = (int)zIndexes::DyingActor;
+
+// Morte per caduta: Claw resta un attimo fermo, poi cade fuori dallo schermo
+void ClawControllableComponent::UpdateFallDeath(uint32 msDiff)
+{
+    m_FallDeathMs += msDiff;
+    if (m_FallDeathMs >= FALL_DEATH_TOTAL_MS)
+    {
+        FinishDeath();
+    }
+    else if (m_FallDeathMs > FALL_DEATH_STILL_MS)
+    {
+        const double seconds = msDiff / 1000.0;
+        m_FallDeathOffset += (m_FallDeathSpeed + 1050.0 * seconds) * seconds;
+        m_FallDeathSpeed = (std::min)(1000.0, m_FallDeathSpeed + 2100.0 * seconds);
+        m_pRenderComponent->SetDrawOffsetY((int)m_FallDeathOffset);
+    }
+}
+
+// Fine della morte: toglie una vita e avvisa il gioco.
+// Con le vite infinite e nelle gare non se ne perdono
+void ClawControllableComponent::FinishDeath()
+{
+    if (m_bFallDeath)
+    {
+        m_bFallDeath = false;
+        m_pRenderComponent->SetDrawOffsetY(0);
+        m_pRenderComponent->SetZCoord((int32)zIndexes::ClawActor);
+    }
+
+    shared_ptr<LifeComponent> pClawLifeComponent = MakeStrongPtr(m_pOwner->GetComponent<LifeComponent>());
+    assert(pClawLifeComponent != nullptr);
+
+    shared_ptr<EventData_Claw_Died> pEvent(new EventData_Claw_Died(
+        m_pOwner->GetGUID(), 
+        m_pPositionComponent->GetPosition(), 
+        pClawLifeComponent->GetLives() - (g_pApp->GetGameCheats()->clawInfiniteLives || Race::Get().IsRacing() ? 0 : 1)));
+    IEventMgr::Get()->VTriggerEvent(pEvent);
+
+    SetCurrentPhysicsState();
+    m_pPhysicsComponent->RestoreGravityScale();
+    m_pRenderComponent->SetVisible(true);
+}
+
 void ClawControllableComponent::VUpdate(uint32 msDiff)
 {
-    if (m_State == ClawState_Standing ||
-        m_State == ClawState_Idle)
+    if (m_bFallDeath)
+    {
+        UpdateFallDeath(msDiff);
+    }
+
+    if ((m_State == ClawState_Standing ||
+        m_State == ClawState_Idle) &&
+        !IsCarryingObject())
     {
         m_IdleTime += msDiff;
-        if (m_IdleTime > g_pApp->GetGlobalOptions()->idleSoundQuoteIntervalMs)
+        if (m_IdleTime > g_pApp->GetGlobalOptions()->idleSoundQuoteIntervalMs && !g_pApp->GetGameConfig()->voiceOn)
         {
-            // This is to prevent the same sound to play multiple times in a row
+            m_IdleTime = 0;
+        }
+        else if (m_IdleTime > g_pApp->GetGlobalOptions()->idleSoundQuoteIntervalMs)
+        {
+            // Per non ripetere lo stesso suono piu' volte di fila
             int idleQuoteSoundIdx = m_pIdleQuotesSequence->GetNext();
             if (idleQuoteSoundIdx == -1)
             {
@@ -244,7 +340,7 @@ void ClawControllableComponent::VUpdate(uint32 msDiff)
             IEventMgr::Get()->VTriggerEvent(IEventDataPtr(
                 new EventData_Request_Play_Sound(soundInfo)));
 
-            m_pExclamationMark->Activate(2000);
+            m_pExclamationMark->Activate(Util::GetSoundDurationMs(m_IdleQuoteSoundList[idleQuoteSoundIdx]));
 
             m_pClawAnimationComponent->SetAnimation("idle");
 
@@ -257,16 +353,13 @@ void ClawControllableComponent::VUpdate(uint32 msDiff)
         m_IdleTime = 0;
     }
 
-    // Check if invulnerability caused by previously taking damage is gone
+    // Guarda se e' finita l'invulnerabilita' data dall'ultima ferita
     if (m_TakeDamageTimeLeftMs > 0)
     {
         m_TakeDamageTimeLeftMs -= msDiff;
         if (m_TakeDamageTimeLeftMs <= 0)
         {
-            if (!m_pPowerupComponent->HasPowerup(PowerupType_Invulnerability))
-            {
-                m_pHealthComponent->SetInvulnerable(false);
-            }
+            m_pHealthComponent->EndProtection();
             m_TakeDamageTimeLeftMs = 0;
         }
     }
@@ -291,7 +384,10 @@ void ClawControllableComponent::VUpdate(uint32 msDiff)
             double cameraOffsetSpeed = -1.0 * (g_pApp->GetGlobalOptions()->lookUpOrDownSpeed / 1000.0);
             pCamera->AddCameraOffsetY(cameraOffsetSpeed * msDiff);
         }
-        m_pClawAnimationComponent->SetAnimation("lookup");
+        if (!IsCarryingObject())
+        {
+            m_pClawAnimationComponent->SetAnimation("lookup");
+        }
     }
     else
     {
@@ -304,12 +400,13 @@ void ClawControllableComponent::VUpdate(uint32 msDiff)
             m_LookingUpTime = 0;
         }
 
-        if (fabs(pCamera->GetCameraOffsetY()) > DBL_EPSILON)
+        // Da bloccato, nel dialogo con un boss, l'inquadratura la muove qualcun altro
+        if (fabs(pCamera->GetCameraOffsetY()) > DBL_EPSILON && !m_bFrozen)
         {
             double cameraOffsetSpeed = ((double)g_pApp->GetGlobalOptions()->lookUpOrDownSpeed * 2.0) / 1000.0;
             if (pCamera->GetCameraOffsetY() > DBL_EPSILON)
             {
-                // Camera should move back up
+                // L'inquadratura torna su
                 double cameraMovePx = -1.0 * cameraOffsetSpeed * msDiff;
                 pCamera->AddCameraOffsetY(cameraMovePx);
                 if (pCamera->GetCameraOffsetY() < DBL_EPSILON)
@@ -319,7 +416,7 @@ void ClawControllableComponent::VUpdate(uint32 msDiff)
             }
             else if (pCamera->GetCameraOffsetY() < (-1.0 * DBL_EPSILON))
             {
-                // Camera should move back down
+                // L'inquadratura torna giu'
                 double cameraMovePx = cameraOffsetSpeed * msDiff;
                 pCamera->AddCameraOffsetY(cameraMovePx);
                 if (pCamera->GetCameraOffsetY() > DBL_EPSILON)
@@ -330,9 +427,14 @@ void ClawControllableComponent::VUpdate(uint32 msDiff)
         }
     }
 
-    if (m_bFrozen)
+    // Se sta morendo si lascia finire la morte: rimesso in piedi restava li' con la vita a zero, per sempre
+    if (m_bFrozen && !IsDying())
     {
-        m_pClawAnimationComponent->SetAnimation("stand");
+        if (!m_bHugged)
+        {
+            // Chi e' congelato da una maledizione resta fermo nella sua posa
+            SetMovementAnimation(Race::Get().IsFrozen() ? "freeze" : "stand");
+        }
         m_IdleTime = 0;
         m_LookingUpTime = 0;
         m_DuckingTime = 0;
@@ -344,10 +446,18 @@ void ClawControllableComponent::VUpdate(uint32 msDiff)
         m_LookingUpTime = 0;
         m_DuckingTime = 0;
     }
+    else if (!IsDying() && m_State != ClawState_Frozen && m_pClawAnimationComponent->GetCurrentAnimationName() == "freeze")
+    {
+        SetMovementAnimation("stand");
+    }
 
+    // Dopo una caduta di 600 punti Claw cambia posa e la tiene fino a terra.
+    // Vale anche se stava ancora saltando: un salto interrotto resta "jump" (vedi VOnStartFalling),
+    // quindi non basta guardare se l'animazione e' "fall"
+    const std::string fallingAnim = m_pClawAnimationComponent->GetCurrentAnimationName();
     if (m_pPhysicsComponent->IsFalling() && 
-        m_pClawAnimationComponent->GetCurrentAnimationName() == "fall" &&
-        m_pPhysicsComponent->GetFallHeight() > g_pApp->GetGlobalOptions()->clawMinFallHeight)
+        (fallingAnim == "fall" || fallingAnim == "jump") &&
+        m_pPhysicsComponent->GetFallHeight() > g_pApp->GetGlobalOptions()->clawHighFallPoseHeight)
     {
         m_pClawAnimationComponent->SetAnimation("highfall");
     }
@@ -357,12 +467,19 @@ void ClawControllableComponent::VUpdate(uint32 msDiff)
     {
         if (m_pClawAnimationComponent->GetCurrentAnimationName().find("predynamite") != std::string::npos)
         {
-            m_ThrowingTime += msDiff;
-            if (m_ThrowingTime >= 2000)
+            // In piedi la carica parte solo quando il braccio e' alzato (quarta immagine)
+            const bool bReady = IsDucking() ||
+                m_pClawAnimationComponent->GetCurrentAnimation()->GetCurrentAnimationFrame()->idx >= 3;
+            if (bReady && !m_bThrowWhenReady)
+            {
+                m_ThrowingTime += msDiff;
+            }
+            if (m_ThrowingTime >= 2000 || (bReady && m_bThrowWhenReady))
             {
                 if (IsDucking())
                 {
                     m_pClawAnimationComponent->SetAnimation("duckpostdynamite");
+                    Shoot("duckpostdynamite");
                 }
                 else
                 {
@@ -376,36 +493,70 @@ void ClawControllableComponent::VUpdate(uint32 msDiff)
         m_ThrowingTime = 0;
     }
 
+    if (m_FramesSinceAttack >= 0)
+    {
+        m_FramesSinceAttack++;
+    }
+
+    UpdateThrowCharge(msDiff);
+    UpdateCarriedObjectPosition();
+
     //LOG("State: " + ToStr((int)m_State));
 
     m_LastState = m_State;
 }
 
-// Interface for subclasses
+// Funzioni per le classi derivate
 void ClawControllableComponent::VOnStartFalling()
 {
+    if (IsDying())
+    {
+        return;
+    }
+
     if (m_State == ClawState_JumpShooting ||
         m_State == ClawState_JumpAttacking)
     {
         return;
     }
 
-    m_pClawAnimationComponent->SetAnimation("fall");
+    // Senza terreno sotto i piedi il peso gli scappa. Se stava camminando, resta indietro
+    if (IsCarryingObject())
+    {
+        const double LEFT_BEHIND_SPEED = 110.0 / METERS_TO_PIXELS;
+        const bool bWalking = m_pClawAnimationComponent->GetCurrentAnimationName() == "liftwalk";
+        DropCarriedObject(!bWalking ? 0.0 : (m_Direction == Direction_Right ? -LEFT_BEHIND_SPEED : LEFT_BEHIND_SPEED));
+    }
+
+    // Chi arriva in cima al salto senza battere la testa tiene l'animazione del salto fino a terra
+    if (!m_pPhysicsComponent->HasHitCeiling() &&
+        m_pClawAnimationComponent->GetCurrentAnimationName() == "jump")
+    {
+        m_State = ClawState_Falling;
+        return;
+    }
+
+    SetMovementAnimation("fall");
     m_State = ClawState_Falling;
 }
 
 void ClawControllableComponent::VOnLandOnGround(float fromHeight)
 {
-    if (fromHeight > g_pApp->GetGlobalOptions()->clawMinFallHeight)
+    if (IsDying())
+    {
+        return;
+    }
+
+    // A 1000 punti giusti la botta si sente gia'
+    if (fromHeight >= g_pApp->GetGlobalOptions()->clawHardLandingHeight && !IsCarryingObject())
     {
         m_pClawAnimationComponent->SetAnimation("land");
     }
     else
     {
-        m_pClawAnimationComponent->SetAnimation("stand");
+        SetMovementAnimation("stand");
 
         SoundInfo soundInfo(SOUND_CLAW_LAND_SHORT);
-        soundInfo.soundVolume = 150;
         IEventMgr::Get()->VTriggerEvent(IEventDataPtr(
             new EventData_Request_Play_Sound(soundInfo)));
     }
@@ -413,8 +564,14 @@ void ClawControllableComponent::VOnLandOnGround(float fromHeight)
     m_State = ClawState_Standing;
 }
 
+// Il salto comincia. Se aveva qualcosa in mano gli cade
 void ClawControllableComponent::VOnStartJumping()
 {
+    if (IsDying())
+    {
+        return;
+    }
+
     if (m_State == ClawState_JumpShooting ||
         m_State == ClawState_JumpAttacking ||
         m_bFrozen)
@@ -422,7 +579,8 @@ void ClawControllableComponent::VOnStartJumping()
         return;
     }
 
-    m_pClawAnimationComponent->SetAnimation("jump");
+    DropCarriedObject();
+    SetMovementAnimation("jump");
     m_State = ClawState_Jumping;
 }
 
@@ -441,6 +599,11 @@ bool ClawControllableComponent::VOnDirectionChange(Direction direction)
 
 void ClawControllableComponent::VOnStopMoving()
 {
+    if (IsDying())
+    {
+        return;
+    }
+
     if (m_State == ClawState_Shooting ||
         m_State == ClawState_Idle ||
         IsDucking())
@@ -450,12 +613,97 @@ void ClawControllableComponent::VOnStopMoving()
 
     if (m_pClawAnimationComponent->GetCurrentAnimationName() != "land")
     {
-        m_pClawAnimationComponent->SetAnimation("stand");
+        // Sull'orlo barcolla, e quasi una volta su due dice la sua
+        if (IsTeetering())
+        {
+            if (m_pClawAnimationComponent->GetCurrentAnimationName() != "teeter")
+            {
+                m_pClawAnimationComponent->SetAnimation("teeter");
+                Say(45, SOUND_CLAW_WOOHOO);
+            }
+            m_IdleTime = 0;
+        }
+        else
+        {
+            const std::string lastName = m_pClawAnimationComponent->GetCurrentAnimationName();
+            SetMovementAnimation("stand");
+            if (m_pClawAnimationComponent->GetCurrentAnimationName() != lastName)
+            {
+                m_pClawAnimationComponent->GetCurrentAnimation()->CountFromNow();
+            }
+        }
     }
     
     m_State = ClawState_Standing;
 }
 
+// Vero se sotto di lui c'e' terreno solo a un'estremita' dei piedi. Lo gira anche verso il vuoto
+bool ClawControllableComponent::IsTeetering()
+{
+    if (IsCarryingObject() || !m_pPhysicsComponent->IsOnGround())
+    {
+        return false;
+    }
+
+    const Point position = m_pPositionComponent->GetPosition();
+    // Sul bordo guarda sempre verso il vuoto, da qualunque parte arrivi
+    const auto faceTheVoid = [this]()
+    {
+        const Direction direction = m_bTeetersLeft ? Direction_Left : Direction_Right;
+        if (m_bTeeters && m_Direction != direction)
+        {
+            VOnDirectionChange(direction);
+        }
+        return m_bTeeters;
+    };
+    if (fabs(position.x - m_TeeterCheck.x) < 0.5 && fabs(position.y - m_TeeterCheck.y) < 0.5)
+    {
+        return faceTheVoid();
+    }
+    m_TeeterCheck = position;
+    m_bTeeters = false;
+
+    const int HALF_WIDTH = 16;
+    const int EDGE = 12;
+    auto hasGround = [&](int offset)
+    {
+        return g_pApp->GetGameLogic()->VGetGamePhysics()->VRayCast(
+            Point(position.x + offset, position.y), Point(position.x + offset, position.y + 64),
+            CollisionFlag_Solid | CollisionFlag_Ground).foundIntersection;
+    };
+    const bool bRight = hasGround(HALF_WIDTH);
+    if (bRight == hasGround(-HALF_WIDTH))
+    {
+        return false;
+    }
+    for (int offset = EDGE; offset < 2 * HALF_WIDTH; offset += 4)
+    {
+        if (hasGround(bRight ? HALF_WIDTH - offset : offset - HALF_WIDTH))
+        {
+            return false;
+        }
+    }
+
+    m_bTeeters = true;
+    m_bTeetersLeft = bRight;
+    return faceTheVoid();
+}
+
+// Una frase alla volta: se sta gia' parlando lascia perdere
+bool ClawControllableComponent::Say(int chance, const std::string& sound)
+{
+    if (!g_pApp->GetGameConfig()->voiceOn || IsDying() || m_pExclamationMark->IsActive() || !Util::RollDice(chance))
+    {
+        return false;
+    }
+    // Le frasi si sentono un po' piu' forti degli altri suoni: 20 punti in piu', fino a 100
+    const int volume = (std::max)(1, g_pApp->GetAudio()->GetSoundVolume());
+    Util::PlaySimpleSound(sound, 100 * (std::min)(100, volume + 20) / volume);
+    m_pExclamationMark->Activate(Util::GetSoundDurationMs(sound));
+    return true;
+}
+
+// Claw cammina. Mentre spara o atterra resta com'e'
 void ClawControllableComponent::VOnRun()
 {
     if (m_State == ClawState_Shooting ||
@@ -463,7 +711,7 @@ void ClawControllableComponent::VOnRun()
     {
         return;
     }
-    m_pClawAnimationComponent->SetAnimation("walk");
+    SetMovementAnimation("walk");
     m_LookingUpTime = 0;
     m_DuckingTime = 0;
     m_State = ClawState_Walking;
@@ -471,7 +719,10 @@ void ClawControllableComponent::VOnRun()
 
 void ClawControllableComponent::VOnClimb(bool bIsClimbingUp, bool bIsOnTopEdge)
 {
-    // TODO: Decide whether to keep it
+    // Per arrampicarsi servono tutte e due le mani
+    DropCarriedObject();
+
+    // TODO: decidere se tenerlo
     static bool useAlternativeClimbAnim = true;
     if (bIsOnTopEdge && useAlternativeClimbAnim)
     {
@@ -505,8 +756,131 @@ void ClawControllableComponent::VOnStopClimbing()
     m_pClawAnimationComponent->PauseAnimation();
 }
 
+Actor* ClawControllableComponent::FindTarget(int& distance, bool& bPerson, int& feet)
+{
+    Actor* pTarget = NULL;
+    distance = 999999;
+    bPerson = false;
+    feet = 0;
+    const Point claw = m_pPositionComponent->GetPosition();
+    const bool bRight = m_Direction == Direction_Right;
+    // Guardare tutti i 4000 oggetti del livello a ogni colpo di spada durava 4 millesimi sulla Vita
+    for (Actor* pActor : g_pApp->GetGameLogic()->GetActorsNear(claw, 400, 100))
+    {
+        // I granchi che devono ancora uscire dalla tana non si possono colpire
+        if (pActor->GetGUID() == m_pOwner->GetGUID() || !pActor->GetPositionComponent() ||
+            pActor->IsHeld())
+        {
+            continue;
+        }
+        const Point position = pActor->GetPositionComponent()->GetPosition();
+        if (fabs(position.y - claw.y) >= 100 || fabs(position.x - claw.x) > 400)
+        {
+            continue;
+        }
+
+        int left = -20, right = 20, bottom = 61;
+        bool bIsPerson = false;
+        if (EnemyAIComponent* pEnemy = pActor->GetRawComponent<EnemyAIComponent>())
+        {
+            if (pEnemy->IsDead() || pEnemy->IsLifted())
+            {
+                continue;
+            }
+            bIsPerson = pEnemy->GetBrain() != NULL && pEnemy->GetBrain()->GetBody(left, right, bottom);
+            if (pActor->GetRawComponent<DiveAttackAIStateComponent>() != NULL)
+            {
+                // Gabbiano
+                left = -30;
+                right = 30;
+            }
+        }
+        else if (LiftableComponent::GetLiftable(pActor->GetGUID()) != NULL)
+        {
+            // Barile. La sua posizione e' il centro del corpo: i piedi si misurano dal corpo vero,
+            // altrimenti non lo si potrebbe mai sollevare
+            right = 19;
+            bottom = 20;
+            // Mentre scoppia il corpo non c'e' piu'
+            shared_ptr<IGamePhysics> pPhysics = g_pApp->GetGameLogic()->VGetGamePhysics();
+            if (pPhysics->VGetActorBody(pActor->GetGUID()) != NULL)
+            {
+                const SDL_Rect body = pPhysics->VGetAABB(pActor->GetGUID(), true);
+                bottom = body.y + body.h - (int)position.y;
+            }
+        }
+        else if (pActor->GetRawComponent<CrateStackComponent>() != NULL || pActor->GetRawComponent<DestroyableComponent>() != NULL)
+        {
+            // Le casse impilate contano come un quadrato, le altre e le statue quanto la loro immagine
+            const CrateStackComponent* pStack = pActor->GetRawComponent<CrateStackComponent>();
+            ActorRenderComponent* pRender = pActor->GetRawComponent<ActorRenderComponent>();
+            shared_ptr<Image> pImage = pRender != NULL ? pRender->GetCurrentImage().lock() : nullptr;
+            if ((pStack == NULL || !pStack->IsStacked()) && pImage)
+            {
+                left = pImage->GetOffsetX() - pImage->GetWidth() / 2;
+                right = left + pImage->GetWidth() - 1;
+            }
+        }
+        else
+        {
+            continue;
+        }
+
+        // Le cose che non sono persone contano come piu' lontane di 48 punti
+        const int margin = bIsPerson ? 0 : 48;
+        int d;
+        if (bRight)
+        {
+            const double edge = position.x + left + margin;
+            if (claw.x >= edge) { continue; }
+            d = (int)(edge - (claw.x + 15));
+        }
+        else
+        {
+            const double edge = position.x + right - margin;
+            if (edge >= claw.x) { continue; }
+            d = (int)(claw.x - 22 - edge);
+        }
+        if (d < distance)
+        {
+            distance = d;
+            pTarget = pActor;
+            bPerson = bIsPerson;
+            feet = bottom;
+        }
+    }
+    return pTarget;
+}
+
+// Addosso a una persona pugno, montante o calcio, a due passi la spada,
+// e quando non c'e' nessuno a caso
+void ClawControllableComponent::ChooseAttack()
+{
+    static const char* s_Attacks[] = { "swipe", "uppercut", "punch", "kick" };
+    int distance, feet;
+    bool bPerson;
+    Actor* pTarget = FindTarget(distance, bPerson, feet);
+    int attack = rand() % 4;
+    if (attack == 0 || attack == 3)
+    {
+        attack = rand() % 4;
+    }
+    if (pTarget != NULL && distance <= 150)
+    {
+        attack = bPerson && distance < 32 ? 1 + rand() % 3 : 0;
+    }
+    m_pClawAnimationComponent->SetAnimation(s_Attacks[attack]);
+}
+
 void ClawControllableComponent::OnAttack()
 {
+    // Con qualcosa in braccio Claw non attacca: il tasto lo lancia
+    if (IsCarryingObject())
+    {
+        ThrowCarriedObject();
+        return;
+    }
+
     if (IsAttackingOrShooting() ||
         m_State == ClawState_Climbing ||
         m_State == ClawState_TakingDamage ||
@@ -529,9 +903,15 @@ void ClawControllableComponent::OnAttack()
         m_pClawAnimationComponent->SetAnimation("duckswipe");
         m_State = ClawState_DuckAttacking;
     }
+    else if (m_LookingUpTime > 0)
+    {
+        // Su e attacco insieme: solleva, e se non c'e' niente da sollevare non fa nulla
+        TryLiftObject();
+        return;
+    }
     else
     {
-        // Fire/Ice/Lightning sword powerups have always swipe anim
+        // Con le spade di fuoco, ghiaccio e fulmine fa sempre il fendente
         if (m_pPowerupComponent->HasPowerup(PowerupType_FireSword) ||
             m_pPowerupComponent->HasPowerup(PowerupType_FrostSword) ||
             m_pPowerupComponent->HasPowerup(PowerupType_LightningSword))
@@ -540,25 +920,15 @@ void ClawControllableComponent::OnAttack()
         }
         else
         {
-            int attackType = rand() % 5;
-            if (attackType == 0)
-            {
-                m_pClawAnimationComponent->SetAnimation("kick");
-            }
-            else if (attackType == 1)
-            {
-                m_pClawAnimationComponent->SetAnimation("uppercut");
-            }
-            else
-            {
-                m_pClawAnimationComponent->SetAnimation("swipe");
-            }
+            ChooseAttack();
         }
         
         m_State = ClawState_Attacking;
     }
 
-    // If its one of the magic swords, play its corresponding sound
+    m_FramesSinceAttack = -1;
+
+    // Le spade magiche hanno il loro suono
 
     if (m_pPowerupComponent->HasPowerup(PowerupType_FireSword))
     {
@@ -580,19 +950,60 @@ void ClawControllableComponent::OnAttack()
     }
 }
 
-void ClawControllableComponent::OnFire(bool outOfAmmo)
+// Se ha un oggetto in mano lo tira, altrimenti prova a prenderne uno
+void ClawControllableComponent::OnLift()
 {
+    if (IsCarryingObject())
+    {
+        ThrowCarriedObject();
+        return;
+    }
+
     if (IsAttackingOrShooting() ||
-        m_State == ClawState_Climbing ||
-        m_State == ClawState_Dying || 
-        m_State == ClawState_TakingDamage ||
-        m_State == ClawState_Frozen ||
-        m_State == ClawState_HoldingRope ||
         m_bFrozen)
     {
         return;
     }
 
+    TryLiftObject();
+}
+
+// Non si spara con le mani occupate, su scale e corde, mentre si e' colpiti o si muore
+bool ClawControllableComponent::CanStartFiring()
+{
+    return !(IsAttackingOrShooting() ||
+        IsCarryingObject() ||
+        m_State == ClawState_Climbing ||
+        m_State == ClawState_Dying ||
+        m_State == ClawState_TakingDamage ||
+        m_State == ClawState_Frozen ||
+        m_State == ClawState_HoldingRope ||
+        m_bFrozen);
+}
+
+void ClawControllableComponent::OnFire(bool outOfAmmo)
+{
+    m_bThrowWhenReady = false;
+
+    // Durante il rinculo della pistola si puo' sparare ancora: riparte dalla terza immagine
+    const std::string currentAnim = m_pClawAnimationComponent->GetCurrentAnimationName();
+    if ((currentAnim == "pistol" || currentAnim == "duckpistol") && !m_bFrozen &&
+        (m_State == ClawState_Shooting || m_State == ClawState_DuckAttacking) &&
+        m_pClawAnimationComponent->GetCurrentAnimation()->GetCurrentAnimationFrame()->signal == 3 &&
+        m_pAmmoComponent->CanFire())
+    {
+        m_bHasShot = false;
+        m_pClawAnimationComponent->GetCurrentAnimation()->RestartFrom(2);
+        return;
+    }
+
+    if (!CanStartFiring())
+    {
+        return;
+    }
+
+    m_bHasShot = false;
+    m_FramesSinceAttack = -1;
     AmmoType activeAmmoType = m_pAmmoComponent->GetActiveAmmoType();
     if (m_State == ClawState_Falling ||
         m_State == ClawState_Jumping)
@@ -624,6 +1035,7 @@ void ClawControllableComponent::OnFire(bool outOfAmmo)
             if (m_pAmmoComponent->CanFire())
             {
                 m_pClawAnimationComponent->SetAnimation("jumpdynamite");
+                Shoot("jumpdynamite");
             }
             else
             {
@@ -661,6 +1073,8 @@ void ClawControllableComponent::OnFire(bool outOfAmmo)
             if (m_pAmmoComponent->CanFire())
             {
                 m_pClawAnimationComponent->SetAnimation("duckpredynamite");
+                m_FramesSinceAttack = 0;
+                Say(35, SOUND_CLAW_SCREW_ALL_THIS);
             }
             else
             {
@@ -676,6 +1090,7 @@ void ClawControllableComponent::OnFire(bool outOfAmmo)
             if (m_pAmmoComponent->CanFire())
             {
                 m_pClawAnimationComponent->SetAnimation("pistol");
+                Say(30, SOUND_CLAW_KILL_PISTOL1);
             }
             else
             {
@@ -698,6 +1113,8 @@ void ClawControllableComponent::OnFire(bool outOfAmmo)
             if (m_pAmmoComponent->CanFire())
             {
                 m_pClawAnimationComponent->SetAnimation("predynamite");
+                m_FramesSinceAttack = 0;
+                Say(25, SOUND_CLAW_SCREW_ALL_THIS);
             }
             else
             {
@@ -708,30 +1125,62 @@ void ClawControllableComponent::OnFire(bool outOfAmmo)
     }
 }
 
+// Spara con un'arma precisa, passando prima a quella
+void ClawControllableComponent::OnFireWith(AmmoType ammoType)
+{
+    if (ammoType != m_pAmmoComponent->GetActiveAmmoType())
+    {
+        if (!CanStartFiring())
+        {
+            return;
+        }
+        m_pAmmoComponent->SetActiveAmmo(ammoType);
+        IEventMgr::Get()->VTriggerEvent(IEventDataPtr(
+            new EventData_Updated_Ammo_Type(m_pOwner->GetGUID(), ammoType)));
+    }
+    OnFire(true);
+}
+
 void ClawControllableComponent::OnFireEnded()
 {
-    if (m_pClawAnimationComponent->GetCurrentAnimationName().find("predynamite") != std::string::npos)
+    m_bThrowWhenReady = m_pClawAnimationComponent->GetCurrentAnimationName().find("predynamite") != std::string::npos;
+}
+
+// Partito il colpo, una direzione o il salto premuti adesso lo tagliano, e cosi'
+// giu' tenuto premuto. I tasti gia' premuti prima aspettano la fine. Da accovacciato basta lasciare giu'
+void ClawControllableComponent::LoseGround()
+{
+    if (m_State == ClawState_Shooting || m_State == ClawState_Attacking ||
+        m_State == ClawState_DuckAttacking || m_State == ClawState_DuckShooting)
     {
-        if (IsDucking())
-        {
-            m_pClawAnimationComponent->SetAnimation("duckpostdynamite");
-        }
-        else
-        {
-            m_pClawAnimationComponent->SetAnimation("postdynamite");
-        }
+        SetCurrentPhysicsState();
     }
 }
 
+// Un nuovo comando taglia la fine del colpo, dopo i primi fotogrammi
+void ClawControllableComponent::InterruptAttack(bool bNewKey, bool bDown)
+{
+    const bool bStanding = m_State == ClawState_Shooting || m_State == ClawState_Attacking;
+    const bool bDucking = m_State == ClawState_DuckAttacking || m_State == ClawState_DuckShooting;
+    if ((bStanding && ((bNewKey && m_FramesSinceAttack >= 2) || (bDown && m_FramesSinceAttack >= 2))) ||
+        (bDucking && !bDown && m_FramesSinceAttack >= 1))
+    {
+        SetCurrentPhysicsState();
+    }
+}
+
+// Vero se Claw puo' spostarsi. No mentre colpisce, muore, atterra o guarda in alto
 bool ClawControllableComponent::CanMove()
 {
-    if ((m_State == ClawState_Shooting && m_pClawAnimationComponent->GetCurrentAnimationName() != "predynamite") ||
+    if (m_State == ClawState_Shooting ||
         m_State == ClawState_Attacking ||
         m_State == ClawState_Dying ||
         m_State == ClawState_DuckAttacking ||
         m_State == ClawState_DuckShooting ||
         m_State == ClawState_TakingDamage ||
         m_State == ClawState_Frozen ||
+        m_State == ClawState_Lifting ||
+        m_State == ClawState_Throwing ||
         m_pClawAnimationComponent->GetCurrentAnimationName() == "land" ||
         (m_LookingUpTime > g_pApp->GetGlobalOptions()->startLookUpOrDownTime) ||
         m_bFrozen)
@@ -742,6 +1191,7 @@ bool ClawControllableComponent::CanMove()
     return true;
 }
 
+// Vero finche' dura il gelo. Quando finisce Claw torna libero
 bool ClawControllableComponent::IsActorFrozen()
 {
     if (m_FrozenTime && m_FrozenTime < g_pApp->GetGlobalOptions()->freezeTime)
@@ -761,12 +1211,12 @@ void ClawControllableComponent::SetCurrentPhysicsState()
 {
     if (m_pPhysicsComponent->IsFalling())
     {
-        m_pClawAnimationComponent->SetAnimation("fall");
+        SetMovementAnimation("fall");
         m_State = ClawState_Falling;
     }
     else if (m_pPhysicsComponent->IsJumping())
     {
-        m_pClawAnimationComponent->SetAnimation("jump");
+        SetMovementAnimation("jump");
         m_State = ClawState_Jumping;
     }
     else if (IsDucking())
@@ -776,7 +1226,7 @@ void ClawControllableComponent::SetCurrentPhysicsState()
     }
     else if (m_pPhysicsComponent->IsOnGround())
     {
-        m_pClawAnimationComponent->SetAnimation("stand");
+        SetMovementAnimation("stand");
         m_State = ClawState_Standing;
     }
     else if (m_State == ClawState_HoldingRope)
@@ -795,9 +1245,78 @@ void ClawControllableComponent::SetCurrentPhysicsState()
     m_pPhysicsComponent->RestoreGravityScale();
 }
 
+// Fa partire il proiettile dell'arma scelta, una volta sola per animazione
+void ClawControllableComponent::Shoot(const std::string& animName)
+{
+    if (m_bHasShot)
+    {
+        return;
+    }
+    m_bHasShot = true;
+    if (m_FramesSinceAttack < 0)
+    {
+        m_FramesSinceAttack = 0;
+    }
+
+    if (m_pAmmoComponent->CanFire())
+    {
+        AmmoType projectileType = m_pAmmoComponent->GetActiveAmmoType();
+        const bool bInAir = animName.find("jump") != std::string::npos;
+        int32 offsetX = 71;
+        int32 offsetY = IsDucking() ? 23 : -21;
+        if (animName.find("magic") != std::string::npos)
+        {
+            offsetX = IsDucking() ? 68 : (bInAir ? 75 : 54);
+            offsetY = IsDucking() ? 24 : -8;
+        }
+        if (m_Direction == Direction_Left) { offsetX *= -1; }
+
+        // Dinamite: la velocita' dipende da quanto si e' tenuto premuto
+        // (da 50 a 2000 ms, forza da 0 a 200). In salto vale sempre 500 ms.
+        Point initialImpulse(0, 0);
+        if (animName.find("dynamite") != std::string::npos)
+        {
+            offsetX = m_Direction == Direction_Left ? -60 : 60;
+            offsetY = animName == "jumpdynamite" ? -16 : (IsDucking() ? 12 : -8);
+
+            const int heldTime = animName == "jumpdynamite" ? 500 : m_ThrowingTime;
+            const int power = (std::max)(0, (std::min)(200, (heldTime - 50) * 200 / 1950));
+            // Lancio a 45 gradi che ricade a "power" punti, con una spinta in piu' verso l'alto
+            const double speed = sqrt(2000.0 * power / 2.0);
+            initialImpulse.Set(speed / METERS_TO_PIXELS, -(speed + 2 * power) / METERS_TO_PIXELS);
+        }
+
+        ActorTemplates::CreateClawProjectile(
+            projectileType, 
+            m_Direction, 
+            Point(m_pPositionComponent->GetX() + offsetX, 
+            m_pPositionComponent->GetY() + offsetY),
+            m_pOwner->GetGUID(),
+            initialImpulse);
+
+        if (!g_pApp->GetGameCheats()->clawInfiniteAmmo)
+        {
+            // TODO: trovare un nome migliore
+            m_pAmmoComponent->OnFired();
+        }
+    }
+}
+
 void ClawControllableComponent::VOnAnimationFrameChanged(Animation* pAnimation, AnimationFrame* pLastFrame, AnimationFrame* pNewFrame)
 {
     const std::string animName = pAnimation->GetName();
+
+    const bool bAttack = animName == "swipe" || animName == "kick" || animName == "uppercut" || animName == "punch" ||
+        animName == "jumpswipe" || animName == "duckswipe";
+    const bool bShot = animName.find("predynamite") == std::string::npos &&
+        (animName.find("pistol") != std::string::npos || animName.find("magic") != std::string::npos ||
+         animName.find("dynamite") != std::string::npos);
+    // Anche l'ultima immagine si vede per tutta la sua durata
+    if ((bAttack || bShot) && pLastFrame->idx + 1 == pAnimation->GetAnimFramesSize())
+    {
+        SetCurrentPhysicsState();
+        return;
+    }
 
     if (animName.find("predynamite") != std::string::npos && pAnimation->IsAtLastAnimFrame())
     {
@@ -805,100 +1324,29 @@ void ClawControllableComponent::VOnAnimationFrameChanged(Animation* pAnimation, 
         return;
     }
 
-    // Shooting, only magic and pistol supported at the moment
-    if (((animName.find("pistol") != std::string::npos) && pNewFrame->hasEvent) ||
-        ((animName.find("magic") != std::string::npos) && pNewFrame->hasEvent) ||
-        ((animName.find("dynamite") != std::string::npos) && pNewFrame->hasEvent))
+    if (bShot && pNewFrame->signal == 2)
     {
-        if (m_pAmmoComponent->CanFire())
-        {
-            AmmoType projectileType = m_pAmmoComponent->GetActiveAmmoType();
-            int32 offsetX = 50;
-            if (m_Direction == Direction_Left) { offsetX *= -1; }
-            int32 offsetY = -20;
-            if (IsDucking()) { offsetY += 40; }
-
-            // Dynamite hacks
-            Point initialImpulse(0, 0);
-            if (animName.find("postdynamite") != std::string::npos)
-            {
-                initialImpulse.Set(10, -10);
-                float factor = (float)m_ThrowingTime / (float)2000.0f;
-                initialImpulse.x *= factor;
-                initialImpulse.y *= factor;
-            }
-            else if (animName == "jumpdynamite")
-            {
-                initialImpulse.Set(3.2, 0);
-            }
-
-            ActorTemplates::CreateClawProjectile(
-                projectileType, 
-                m_Direction, 
-                Point(m_pPositionComponent->GetX() + offsetX, 
-                m_pPositionComponent->GetY() + offsetY),
-                m_pOwner->GetGUID(),
-                initialImpulse);
-
-            int soundPlayChance = 33;
-            if (!m_pExclamationMark->IsActive() && 
-                Util::RollDice(soundPlayChance) &&
-                animName.find("duck") == std::string::npos &&
-                animName.find("jump") == std::string::npos)
-            {
-                if (projectileType == AmmoType_Pistol)
-                {
-                    SoundInfo soundInfo(SOUND_CLAW_KILL_PISTOL1);
-                    soundInfo.soundVolume = 200;
-                    IEventMgr::Get()->VTriggerEvent(IEventDataPtr(
-                        new EventData_Request_Play_Sound(soundInfo)));
-                    m_pExclamationMark->Activate(Util::GetSoundDurationMs(SOUND_CLAW_KILL_PISTOL1));
-                }
-                else if ((projectileType == AmmoType_Dynamite) && Util::RollDice(soundPlayChance))
-                {
-                    SoundInfo soundInfo(SOUND_CLAW_SCREW_ALL_THIS);
-                    soundInfo.soundVolume = 200;
-                    IEventMgr::Get()->VTriggerEvent(IEventDataPtr(
-                        new EventData_Request_Play_Sound(soundInfo)));
-                    m_pExclamationMark->Activate(Util::GetSoundDurationMs(SOUND_CLAW_SCREW_ALL_THIS));
-                }
-            }
-
-            if (IsDucking())
-            {
-                SetCurrentPhysicsState();
-            }
-
-            if (!g_pApp->GetGameCheats()->clawInfiniteAmmo)
-            {
-                // TODO: Better name of this method ? 
-                m_pAmmoComponent->OnFired();
-            }
-        }
+        Shoot(animName);
     }
 
-    if (((animName.find("pistol") != std::string::npos) || 
-        (animName.find("magic") != std::string::npos) || 
-        (animName.find("dynamite") != std::string::npos))
-        && pAnimation->IsAtLastAnimFrame())
+    if (bAttack)
     {
-        SetCurrentPhysicsState();
-    }
-    else if ((animName == "swipe" ||
-            animName == "kick" ||
-            animName == "uppercut" ||
-            animName == "jumpswipe" ||
-            animName == "duckswipe"))
-    {
-        if (pAnimation->GetCurrentAnimationFrame()->hasEvent ||
-            (animName == "swipe" && pNewFrame->idx == 3))
+        if (pNewFrame->isStrike)
         {
+            if (m_FramesSinceAttack < 0)
+            {
+                m_FramesSinceAttack = 0;
+            }
             Point position = m_pPositionComponent->GetPosition();
-            Point positionOffset(60, 20);
+            // Da dove parte il colpo delle spade magiche
+            Point positionOffset(95, 15);
             if (animName == "jumpswipe")
             {
-                positionOffset.y -= 10;
-                positionOffset.x += 5;
+                positionOffset = Point(75, 10);
+            }
+            else if (animName == "duckswipe")
+            {
+                positionOffset = Point(95, 25);
             }
             if (m_Direction == Direction_Left)
             {
@@ -932,21 +1380,39 @@ void ClawControllableComponent::VOnAnimationFrameChanged(Animation* pAnimation, 
             }
             else
             {
-                int damage = 10;
-
-                // When Claw is ducking he deals 1/2 damage
+                // Spada, pugno, calcio e montante tolgono 5, il colpo da accucciato 2.
+                // Con l'erba gatta il danno raddoppia
+                int damage = 5;
                 if (IsDucking())
                 {
-                    damage = 5;
+                    damage = 2;
                 }
                 if (m_pPowerupComponent->HasPowerup(PowerupType_Catnip))
                 {
+                    damage *= 2;
+                }
+                if (g_pApp->GetGameCheats()->clawRoidsMode)
+                {
                     damage = 100;
                 }
+                else if (g_pApp->GetGameCheats()->clawWimpMode)
+                {
+                    damage = 0;
+                }
+
+                // Riquadro colpito: spada, spada da accucciato, montante, pugno e calcio
+                SDL_Rect hit = { 30, -2, 112, 19 };
+                if (animName == "duckswipe") { hit = { 30, 19, 105, 37 }; }
+                else if (animName == "uppercut") { hit = { 0, -19, 56, 19 }; }
+                else if (animName == "punch" || animName == "kick") { hit = { 0, -2, 56, 19 }; }
+                const Point meleeSize(hit.w - hit.x, hit.h - hit.y);
+                Point meleePosition = m_pPositionComponent->GetPosition();
+                meleePosition.x += (m_Direction == Direction_Left ? -1.0 : 1.0) * (hit.x + hit.w) / 2.0;
+                meleePosition.y += (hit.y + hit.h) / 2.0;
 
                 ActorTemplates::CreateAreaDamage(
-                    position,
-                    Point(50, 25),
+                    meleePosition,
+                    meleeSize,
                     damage,
                     CollisionFlag_ClawAttack,
                     "Rectangle",
@@ -954,10 +1420,6 @@ void ClawControllableComponent::VOnAnimationFrameChanged(Animation* pAnimation, 
                     m_Direction,
                     m_pOwner->GetGUID());
             }
-        }
-        if (pAnimation->IsAtLastAnimFrame())
-        {
-            SetCurrentPhysicsState();
         }
     }
 
@@ -972,18 +1434,11 @@ void ClawControllableComponent::VOnAnimationLooped(Animation* pAnimation)
     std::string animName = pAnimation->GetName();
     if (pAnimation->GetName().find("death") != std::string::npos)
     {
-        shared_ptr<LifeComponent> pClawLifeComponent = MakeStrongPtr(m_pOwner->GetComponent<LifeComponent>());
-        assert(pClawLifeComponent != nullptr);
-
-        shared_ptr<EventData_Claw_Died> pEvent(new EventData_Claw_Died(
-            m_pOwner->GetGUID(), 
-            m_pPositionComponent->GetPosition(), 
-            pClawLifeComponent->GetLives() - 1));
-        IEventMgr::Get()->VTriggerEvent(pEvent);
-
-        SetCurrentPhysicsState();
-        m_pPhysicsComponent->RestoreGravityScale();
-        m_pRenderComponent->SetVisible(true);
+        // La caduta dopo un colpo mortale ha il suo tempo, non quello dell'animazione
+        if (!m_bFallDeath)
+        {
+            FinishDeath();
+        }
     }
     else if (animName == "damage1" ||
              animName == "damage2")
@@ -994,8 +1449,17 @@ void ClawControllableComponent::VOnAnimationLooped(Animation* pAnimation)
     {
         m_pClawAnimationComponent->SetAnimation("stand");
     }
+    else if (animName == "lift" ||
+             animName == "ducklift" ||
+             animName == "throw")
+    {
+        // L'oggetto e' gia' in alto o gia' partito: si puo' riprendere a camminare
+        m_State = ClawState_Standing;
+        SetCurrentPhysicsState();
+    }
 }
 
+// Vero anche mentre solleva o tira un oggetto
 bool ClawControllableComponent::IsAttackingOrShooting()
 {
     if (m_State == ClawState_Shooting ||
@@ -1003,12 +1467,207 @@ bool ClawControllableComponent::IsAttackingOrShooting()
         m_State == ClawState_DuckShooting ||
         m_State == ClawState_Attacking ||
         m_State == ClawState_DuckAttacking ||
-        m_State == ClawState_JumpAttacking)
+        m_State == ClawState_JumpAttacking ||
+        m_State == ClawState_Lifting ||
+        m_State == ClawState_Throwing)
     {
         return true;
     }
 
     return false;
+}
+
+bool ClawControllableComponent::TryLiftObject()
+{
+    if ((m_State != ClawState_Standing &&
+        m_State != ClawState_Walking &&
+        m_State != ClawState_Idle &&
+        m_State != ClawState_Ducking) ||
+        !m_pPhysicsComponent->IsOnGround())
+    {
+        return false;
+    }
+
+    // Solo la cosa piu' vicina, davanti, a portata di mano e con i piedi alla stessa altezza
+    int distance, feet;
+    bool bPerson;
+    Actor* pTarget = FindTarget(distance, bPerson, feet);
+    LiftableComponent* pLiftable = pTarget != NULL && distance < 64 ? LiftableComponent::GetLiftable(pTarget->GetGUID()) : NULL;
+    if (pLiftable == NULL || !pLiftable->VCanBeLifted())
+    {
+        return false;
+    }
+    const Point claw = m_pPositionComponent->GetPosition();
+    const Point target = pTarget->GetPositionComponent()->GetPosition();
+    const double inFront = (target.x - claw.x) * (m_Direction == Direction_Left ? -1.0 : 1.0);
+    if (inFront < (bPerson ? 0 : -20) || fabs(claw.y + 60 - target.y - feet) >= 21)
+    {
+        return false;
+    }
+
+    pLiftable->VOnLifted(m_pOwner->GetGUID());
+    m_CarriedActorId = pLiftable->GetLiftableActorId();
+
+    m_pClawAnimationComponent->SetAnimation(IsDucking() ? "ducklift" : "lift");
+    m_State = ClawState_Lifting;
+
+    return true;
+}
+
+void ClawControllableComponent::ThrowCarriedObject()
+{
+    if (m_State == ClawState_Lifting ||
+        m_State == ClawState_Throwing ||
+        m_State == ClawState_TakingDamage ||
+        m_State == ClawState_Dying ||
+        m_State == ClawState_Frozen ||
+        m_bFrozen)
+    {
+        return;
+    }
+
+    LiftableComponent* pLiftable = GetCarriedObject();
+    if (pLiftable == NULL)
+    {
+        return;
+    }
+
+    UpdateCarriedObjectPosition();
+    m_pClawAnimationComponent->SetAnimation("throw");
+    // Lanciare in aria non ferma il salto o la caduta
+    if (m_State == ClawState_Jumping || m_State == ClawState_Falling)
+    {
+        ReleaseCarriedObject(0);
+        return;
+    }
+
+    // Piu' si tiene premuto il tasto, piu' lontano va
+    m_State = ClawState_Throwing;
+    m_bChargingThrow = true;
+    m_ThrowCharge = 0;
+    m_pClawAnimationComponent->PauseAnimation();
+}
+
+// Tira quello che ha in mano, con la forza data
+void ClawControllableComponent::ReleaseCarriedObject(int power)
+{
+    if (LiftableComponent* pLiftable = GetCarriedObject())
+    {
+        pLiftable->VOnThrown(m_Direction, power);
+    }
+    m_CarriedActorId = INVALID_ACTOR_ID;
+}
+
+void ClawControllableComponent::UpdateThrowCharge(uint32 msDiff)
+{
+    const int MAX_CHARGE = 3000;
+
+    if (!m_bChargingThrow)
+    {
+        return;
+    }
+    if (m_State != ClawState_Throwing || !IsCarryingObject())
+    {
+        // Colpito, caduto, oppure l'oggetto non c'e' piu'
+        m_bChargingThrow = false;
+        if (m_State == ClawState_Throwing)
+        {
+            m_pClawAnimationComponent->ResumeAnimation();
+        }
+        return;
+    }
+    if (m_bThrowButtonDown && m_ThrowCharge < MAX_CHARGE)
+    {
+        m_ThrowCharge += msDiff;
+        return;
+    }
+
+    m_bChargingThrow = false;
+    m_pClawAnimationComponent->ResumeAnimation();
+    Util::PlaySimpleSound(SOUND_CLAW_GRUNT_THROW);
+    ReleaseCarriedObject((std::min)(m_ThrowCharge, MAX_CHARGE) / 30);
+}
+
+// Lascia cadere quello che ha in mano
+void ClawControllableComponent::DropCarriedObject(double speedX)
+{
+    if (!IsCarryingObject())
+    {
+        return;
+    }
+
+    if (LiftableComponent* pLiftable = GetCarriedObject())
+    {
+        pLiftable->VOnDropped(speedX);
+    }
+    m_CarriedActorId = INVALID_ACTOR_ID;
+}
+
+LiftableComponent* ClawControllableComponent::GetCarriedObject()
+{
+    if (!IsCarryingObject())
+    {
+        return NULL;
+    }
+
+    // Gli oggetti sollevabili si tolgono da soli quando spariscono
+    LiftableComponent* pLiftable = LiftableComponent::GetLiftable(m_CarriedActorId);
+    if (pLiftable == NULL)
+    {
+        m_CarriedActorId = INVALID_ACTOR_ID;
+    }
+
+    return pLiftable;
+}
+
+void ClawControllableComponent::UpdateCarriedObjectPosition()
+{
+    LiftableComponent* pLiftable = GetCarriedObject();
+    if (pLiftable == NULL)
+    {
+        return;
+    }
+
+    // Nella prima immagine Claw afferra soltanto l'oggetto a terra
+    const std::string animName = m_pClawAnimationComponent->GetCurrentAnimationName();
+    bool bAboveHead = !((animName == "lift" || animName == "ducklift") &&
+        m_pClawAnimationComponent->GetCurrentAnimation()->IsAtFirstAnimFrame());
+
+    // In alto, nelle mani di Claw
+    Point carryOffset = bAboveHead ? pLiftable->VGetCarryOffset() : pLiftable->VGetGrabOffset();
+    if (m_bChargingThrow)
+    {
+        // Prende la rincorsa: lo porta un po' indietro
+        carryOffset += Point(-4, 5);
+    }
+    if (m_Direction == Direction_Left)
+    {
+        carryOffset.x *= -1.0;
+    }
+
+    pLiftable->VSetCarryPosition(m_pPositionComponent->GetPosition() + carryOffset, m_Direction, bAboveHead);
+}
+
+// Con un peso in braccio avanza solo mentre alza il piede: nell'immagine in cui lo appoggia sta fermo
+bool ClawControllableComponent::IsCarryStepPaused()
+{
+    static const uint32 FOOT_DOWN_IMAGE = 48;
+
+    const shared_ptr<Animation> pAnimation = m_pClawAnimationComponent->GetCurrentAnimation();
+    return pAnimation && m_pClawAnimationComponent->GetCurrentAnimationName() == "liftwalk" &&
+        pAnimation->GetCurrentAnimationFrame()->imageId == FOOT_DOWN_IMAGE;
+}
+
+void ClawControllableComponent::SetMovementAnimation(const std::string& animName)
+{
+    if (!IsCarryingObject())
+    {
+        m_pClawAnimationComponent->SetAnimation(animName);
+        return;
+    }
+
+    // Non ci sono salto e caduta con qualcosa in braccio: Claw lo tiene e basta
+    m_pClawAnimationComponent->SetAnimation(animName == "walk" ? "liftwalk" : "lift2");
 }
 
 void ClawControllableComponent::VOnHealthBelowZero(DamageType damageType, int sourceActorId)
@@ -1020,25 +1679,38 @@ void ClawControllableComponent::VOnHealthBelowZero(DamageType damageType, int so
 
     IEventMgr::Get()->VQueueEvent(IEventDataPtr(new EventData_Claw_Health_Below_Zero(m_pOwner->GetGUID())));
 
-    // TODO: Track how exactly claw died
-    if (m_pClawAnimationComponent->GetCurrentAnimationName() != "spikedeath")
+    DropCarriedObject();
+
+    // Punte, acqua e lava lo lasciano dov'e'; tutto il resto lo fa precipitare fuori dallo schermo
+    const std::string deathAnimation = damageType == DamageType_DeathTile ? "spikedeath" : "falldeath";
+    if (m_pClawAnimationComponent->GetCurrentAnimationName() != deathAnimation)
     {
-        m_pClawAnimationComponent->SetAnimation("spikedeath");
+        m_pClawAnimationComponent->SetAnimation(deathAnimation);
         m_pPhysicsComponent->SetGravityScale(0.0f);
         m_State = ClawState_Dying;
+        // Se muore tra le braccia dell'orso per altro (acqua, un colpo), l'orso lo lascia: continuando a stringerlo
+        // gli cambiava l'immagine e la morte non finiva mai
+        SetHugged(false);
 
-        std::string deathSound = SOUND_CLAW_DEATH_SPIKES;
+        std::string deathSound = SOUND_CLAW_DEATH_CONVENTIONAL;
 
-        // TODO: When claw dies, in the original game he falls off the screen and respawns
-        if (damageType == DamageType_DeathTile)
+        if (damageType != DamageType_DeathTile)
+        {
+            m_bFallDeath = true;
+            m_FallDeathMs = 0;
+            m_FallDeathOffset = 0;
+            m_FallDeathSpeed = 60;
+            m_pRenderComponent->SetZCoord(FALL_DEATH_DEPTH);
+        }
+        else
         {
             int currentLevel = g_pApp->GetGameLogic()->GetCurrentLevelData()->GetLevelNumber();
 
-            // Sound should be always like this
+            // Il suono e' sempre questo
             deathSound = "/LEVEL" + ToStr(currentLevel) + "/SOUNDS/DEATHTILE.WAV";
 
-            // Check if we fell into some stuff (tar, water) - if yes, hide Claw's body since he is underwater 
-            // or something similar
+            // Se e' caduto in catrame, acqua o simili il corpo si nasconde,
+            // perche' e' finito sotto
             if (ClawLevelUtil::CreateSpecialDeathEffect(m_pPositionComponent->GetPosition(), currentLevel) != nullptr)
             {
                 m_pRenderComponent->SetVisible(false);
@@ -1058,7 +1730,7 @@ void ClawControllableComponent::VOnHealthBelowZero(DamageType damageType, int so
 
 void ClawControllableComponent::VOnHealthChanged(int32 oldHealth, int32 newHealth, DamageType damageType, Point impactPoint, int sourceActorId)
 {
-    // If claw still has health
+    // Se a Claw resta ancora salute
     if (newHealth <= 0) {
         return;
     } 
@@ -1067,64 +1739,84 @@ void ClawControllableComponent::VOnHealthChanged(int32 oldHealth, int32 newHealt
         m_pClawAnimationComponent->SetAnimation("freeze");
         AddFrozenTime(1);
         m_State = ClawState_Frozen;
-        // Since this is abit hacky, return as soon as possible into the method
+        // E' un caso particolare: conviene uscire subito
         return;
     }
 
-    // When claw takes damage but does not actually die
+    // L'orso stringe un po' alla volta, senza che Claw barcolli
+    if (m_bHugged && damageType == DamageType_None)
+    {
+        return;
+    }
+
+    // Claw e' ferito ma non muore
     if (oldHealth > newHealth)
     {
+        SetHugged(false);
 
-        // When Claw is holding rope his animation does not change
-        if (m_State != ClawState_HoldingRope)
-        {
-            if (Util::GetRandomNumber(0, 1) == 0)
-            {
-                m_pClawAnimationComponent->SetAnimation("damage1");
-            }
-            else
-            {
-                m_pClawAnimationComponent->SetAnimation("damage2");
-            }
-        }
+        // Se viene colpito gli cade quello che porta
+        DropCarriedObject();
 
-        if (damageType == DamageType_Trident) {
-            Point explosionPoint(m_pPositionComponent->GetX() + 50, m_pPositionComponent->GetY());
-            ActorTemplates::CreateSingleAnimation(explosionPoint, AnimationType_TridentExplosion);
-        }
-
-        // Play random "take damage" sound
+        // Un lamento a caso
         int takeDamageSoundIdx = Util::GetRandomNumber(0, m_TakeDamageSoundList.size() - 1);
         SoundInfo soundInfo(m_TakeDamageSoundList[takeDamageSoundIdx]);
         IEventMgr::Get()->VTriggerEvent(IEventDataPtr(
             new EventData_Request_Play_Sound(soundInfo)));
 
-        Point knockback(-10, 0);
-        if (m_pRenderComponent->IsMirrored())
+        m_pHealthComponent->ProtectAfterHit(damageType, sourceActorId);
+        m_TakeDamageTimeLeftMs = m_TakeDamageDuration;
+        if (m_State == ClawState_TakingDamage)
         {
-            knockback = Point(knockback.x * -1.0, knockback.y);
+            // Sta gia' barcollando: perde vita ma non ricomincia da capo
+            Util::PlayRandomHitSound();
+            return;
         }
 
-        // TODO: How to make this work well with enemy damage auras ?
-        /*m_pPositionComponent->SetPosition(m_pPositionComponent->GetX() + knockback.x, m_pPositionComponent->GetY() + knockback.y);
+        // La stella nasce sul corpo di Claw, all'altezza del colpo, un po' verso chi lo ha ferito
+        const SDL_Rect clawRect = EncounterUtil::GetClawRect();
+        Point burstPlace(m_pPositionComponent->GetX(),
+            (std::min)((std::max)(impactPoint.y, (double)clawRect.y), (double)(clawRect.y + clawRect.h)));
 
-        shared_ptr<EventData_Teleport_Actor> pEvent(new EventData_Teleport_Actor
-            (m_pOwner->GetGUID(), m_pPositionComponent->GetPosition()));
-        IEventMgr::Get()->VQueueEvent(pEvent);*/
+        // A terra il colpo lo spinge via da chi lo ha ferito
+        m_KnockbackSpeed = 0.0;
+        if (m_pPhysicsComponent->IsOnGround() && m_State != ClawState_HoldingRope)
+        {
+            StrongActorPtr pSource = MakeStrongPtr(g_pApp->GetGameLogic()->VGetActor(sourceActorId));
+            // Conta dove sta il colpo, non chi lo ha sparato: la palla puo' arrivare dall'altra parte
+            const double sourceX = damageType != DamageType_Bullet && pSource && pSource->GetPositionComponent() ?
+                pSource->GetPositionComponent()->GetX() : impactPoint.x;
+            const double speed = 200.0 / METERS_TO_PIXELS;
+            m_KnockbackSpeed = sourceX < m_pPositionComponent->GetX() ? speed : -speed;
+            burstPlace.x += m_KnockbackSpeed > 0.0 ? -4 : 4;
+        }
 
-        m_pHealthComponent->SetInvulnerable(true);
-        m_TakeDamageTimeLeftMs = m_TakeDamageDuration;
+        // Chi e' appeso alla corda la lascia
+        if (m_State == ClawState_HoldingRope)
+        {
+            VDetachFromRope();
+        }
+
         m_pPhysicsComponent->SetGravityScale(0.0f);
         
-        if (m_State != ClawState_HoldingRope)
-        {
-            m_State = ClawState_TakingDamage;
-        }
+        m_State = ClawState_TakingDamage;
+        m_pClawAnimationComponent->SetAnimation(Util::GetRandomNumber(0, 1) == 0 ? "damage1" : "damage2");
 
-        // Spawn graphics in the hit point
-        ActorTemplates::CreateSingleAnimation(impactPoint, AnimationType_BlueHitPoint);
+        // Mostra il colpo nel punto giusto
+        ActorTemplates::CreateHitBurst(m_pOwner.get(), burstPlace, true);
         Util::PlayRandomHitSound();
     }
+}
+
+double ClawControllableComponent::GetKnockbackSpeed()
+{
+    // Scivola solo durante la prima immagine del colpo
+    const std::string animName = m_pClawAnimationComponent->GetCurrentAnimationName();
+    if (m_State != ClawState_TakingDamage || (animName != "damage1" && animName != "damage2") ||
+        !m_pClawAnimationComponent->GetCurrentAnimation()->IsAtFirstAnimFrame())
+    {
+        return 0.0;
+    }
+    return m_KnockbackSpeed;
 }
 
 bool ClawControllableComponent::IsDucking()
@@ -1134,8 +1826,14 @@ bool ClawControllableComponent::IsDucking()
         m_State == ClawState_DuckShooting);
 }
 
+// Claw si abbassa
 void ClawControllableComponent::OnDuck()
 {
+    if (IsDying())
+    {
+        return;
+    }
+
     if (!IsDucking())
     {
         m_pClawAnimationComponent->SetAnimation("duck");
@@ -1143,8 +1841,14 @@ void ClawControllableComponent::OnDuck()
     }
 }
 
+// Claw si rialza
 void ClawControllableComponent::OnStand()
 {
+    if (IsDying())
+    {
+        return;
+    }
+
     m_State = ClawState_Standing;
     SetCurrentPhysicsState();
 }
@@ -1155,8 +1859,16 @@ bool ClawControllableComponent::IsClimbing()
         !m_pClawAnimationComponent->GetCurrentAnimation()->IsPaused();
 }
 
+// Claw si aggrappa alla corda
 void ClawControllableComponent::VOnAttachedToRope()
 {
+    if (IsDying())
+    {
+        return;
+    }
+
+    DropCarriedObject();
+
     m_pClawAnimationComponent->SetAnimation("swing");
     m_pPhysicsComponent->SetGravityScale(0.0f);
 
@@ -1165,8 +1877,14 @@ void ClawControllableComponent::VOnAttachedToRope()
     m_pPhysicsComponent->OnAttachedToRope();
 }
 
+// Claw lascia la corda con un salto
 void ClawControllableComponent::VDetachFromRope()
 {
+    if (IsDying())
+    {
+        return;
+    }
+
     m_State = ClawState_Jumping;
     m_pPhysicsComponent->RestoreGravityScale();
 
@@ -1177,19 +1895,15 @@ void ClawControllableComponent::VDetachFromRope()
 
 void ClawControllableComponent::BossFightStartedDelegate(IEventDataPtr pEvent)
 {
-    m_TakeDamageDuration = 500;
-
     m_bIsInBossFight = true;
 }
 
 void ClawControllableComponent::BossFightEndedDelegate(IEventDataPtr pEvent)
 {
-    m_TakeDamageDuration = 500;
-
     m_bIsInBossFight = false;
 }
 
-void ClawControllableComponent::OnClawKilledEnemy(DamageType killDamageType, Actor* pKilledEnemyActor)
+bool ClawControllableComponent::OnClawKilledEnemy(DamageType killDamageType, Actor* pKilledEnemyActor)
 {
     assert(pKilledEnemyActor != NULL);
 
@@ -1202,15 +1916,118 @@ void ClawControllableComponent::OnClawKilledEnemy(DamageType killDamageType, Act
         SOUND_CLAW_KILL_MELEE5,
         SOUND_CLAW_KILL_MELEE6,
         SOUND_CLAW_LAND_LOVER1_SHORT,
-        SOUND_CLAW_LAND_LOVER2_LONG
+        SOUND_CLAW_LAND_LOVER2_LONG,
+        "/CLAW/SOUNDS/1110033.WAV",
+        "/CLAW/SOUNDS/1110063.WAV"
     };
 
-    int soundPlayChance = 36;
-    if ((killDamageType == DamageType_MeleeAttack) && 
-        !m_pExclamationMark->IsActive() &&
-        Util::RollDice(soundPlayChance))
+    if (!Util::RollDice(25))
     {
-        std::string snd = Util::PlayRandomSoundFromList(s_OnEnemyKillSoundList, 260);
-        m_pExclamationMark->Activate(Util::GetSoundDurationMs(snd));
+        return false;
     }
+    // Anche se Claw sta gia' parlando, il nemico resta muto
+    if (killDamageType == DamageType_MeleeAttack || killDamageType == DamageType_Bullet || killDamageType == DamageType_Magic)
+    {
+        Say(100, s_OnEnemyKillSoundList[Util::GetRandomNumber(0, (int)s_OnEnemyKillSoundList.size() - 1)]);
+    }
+    return true;
+}
+
+//=====================================================================================================================
+// Quello che serve ai nemici
+//=====================================================================================================================
+
+// I nemici vedono arrivare il colpo solo finche' non e' partito
+bool ClawControllableComponent::IsAttackingWithSword() const
+{
+    return m_FramesSinceAttack < 0 && (m_State == ClawState_Attacking ||
+        m_State == ClawState_JumpAttacking ||
+        (m_State == ClawState_DuckAttacking && m_pClawAnimationComponent->GetCurrentAnimationName() == "duckswipe"));
+}
+
+// Vale per ogni arma: anche la pistola, la magia e la dinamite fanno scansare i nemici
+bool ClawControllableComponent::IsAboutToHit() const
+{
+    return IsAttackingWithSword() || (m_FramesSinceAttack < 0 && (m_State == ClawState_Shooting ||
+        m_State == ClawState_DuckShooting || m_State == ClawState_JumpShooting));
+}
+
+bool ClawControllableComponent::IsPunching() const
+{
+    const std::string name = m_pClawAnimationComponent->GetCurrentAnimationName();
+    return m_State == ClawState_Attacking && (name == "punch" || name == "uppercut" || name == "kick");
+}
+
+bool ClawControllableComponent::IsUppercut() const
+{
+    return m_State == ClawState_Attacking && m_pClawAnimationComponent->GetCurrentAnimationName() == "uppercut";
+}
+
+bool ClawControllableComponent::IsOnFeet()
+{
+    return m_pPhysicsComponent->IsOnGround() && !IsDucking() && !IsDying();
+}
+
+bool ClawControllableComponent::CanBeHugged()
+{
+    // L'orso lo abbraccia anche mentre barcolla per un colpo
+    return !m_bHugged && !IsDying() && m_State != ClawState_Frozen && (m_State == ClawState_TakingDamage || !m_bFrozen);
+}
+
+void ClawControllableComponent::SetHugged(bool bHugged)
+{
+    // Un orso non puo' afferrarlo mentre muore, se no la morte non finirebbe
+    if (bHugged == m_bHugged || (bHugged && IsDying()))
+    {
+        return;
+    }
+    m_bHugged = bHugged;
+    m_HugKeyPresses = 0;
+    SetFrozen(bHugged);
+    if (bHugged)
+    {
+        DropCarriedObject();
+        if (m_State == ClawState_HoldingRope)
+        {
+            VDetachFromRope();
+        }
+        if (m_State == ClawState_TakingDamage)
+        {
+            m_State = ClawState_Standing;
+            m_pPhysicsComponent->RestoreGravityScale();
+        }
+        m_pPhysicsComponent->SetVelocity(Point(0, 0));
+    }
+    else if (!IsDying() && m_State != ClawState_TakingDamage)
+    {
+        m_State = ClawState_Standing;
+        SetCurrentPhysicsState();
+    }
+}
+
+void ClawControllableComponent::MoveHugged(const Point& position, bool bFacingRight)
+{
+    m_Direction = bFacingRight ? Direction_Right : Direction_Left;
+    m_pRenderComponent->SetMirrored(!bFacingRight);
+    g_pApp->GetGameLogic()->VGetGamePhysics()->VSetPosition(m_pOwner->GetGUID(), position);
+}
+
+// Immagine di Claw stretto da un nemico
+void ClawControllableComponent::ShowHugImage(int imageId)
+{
+    if (m_bHugged && !IsDying())
+    {
+        m_pClawAnimationComponent->SetAnimation("hug" + ToStr(imageId));
+    }
+}
+
+// Usa uno dei tasti premuti per liberarsi, falso se non ce ne sono
+bool ClawControllableComponent::TakeHugKeyPress()
+{
+    if (m_HugKeyPresses <= 0)
+    {
+        return false;
+    }
+    m_HugKeyPresses--;
+    return true;
 }

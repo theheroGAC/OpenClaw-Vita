@@ -1,6 +1,6 @@
 <Actor Type="Level9_SawBlade" ActorPrototypeName="ActorPrototype_Level9_SawBlade">
 	<PositionComponent>
-		<!-- DEFINED IN CODE -->
+		<!-- LO DECIDE IL CODICE -->
 		<Position x="-1" y="-1" />
 	</PositionComponent>
 	<PhysicsComponent>
@@ -12,7 +12,7 @@
 		<FixtureType>Solid</FixtureType>
 		<PositionOffset x="0" y="0" />
 		<CollisionShape>Rectangle</CollisionShape>
-		<CollisionSize width="0" height="0" /> <!-- SET ACCORDING TO IMAGE IN PHYSICS COMPONENT -->
+		<CollisionSize width="0" height="0" /> <!-- DIPENDE DALL'IMMAGINE (PhysicsComponent) -->
 		<GravityScale>0.000000</GravityScale>
 		<HasInitialSpeed>false</HasInitialSpeed>
 		<HasInitialImpulse>false</HasInitialImpulse>
@@ -46,7 +46,8 @@
 		<SpinAnimName>spin</SpinAnimName>
 		<ActiveFrameIdx>9</ActiveFrameIdx>
         <DeactivateFrameIdx>0</DeactivateFrameIdx>
-        <TimeOff>500</TimeOff>
+        <TimeOn>1500</TimeOn>
+        <TimeOff>1500</TimeOff>
 		<StartDelay>0</StartDelay>
 	</SawBladeComponent>
 	<DamageAuraComponent>
@@ -59,14 +60,14 @@
 			<FixtureType>DamageAura</FixtureType>
 			<CollisionShape>Rectangle</CollisionShape>
 			<IsSensor>true</IsSensor>
-			<Size width="70" height="40" />
-			<Offset x="0" y="-5" />
+			<Size width="67" height="27" />
+			<Offset x="0" y="4" />
 			<CollisionFlag>262144</CollisionFlag>
 			<CollisionMask>1048578</CollisionMask>
 			<Friction>0.000000</Friction>
 			<Density>0.000000</Density>
 			<Restitution>0.000000</Restitution>
 		</ActorFixture>
-		<Damage>5</Damage>
+		<Damage>10</Damage>
 	</DamageAuraComponent>
 </Actor>

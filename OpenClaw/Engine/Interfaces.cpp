@@ -10,7 +10,7 @@ std::string EnumToString_ActorPrototype(ActorPrototype actorProto)
 {
     static std::map<ActorPrototype, std::string> actorPrototypeEnumToStringMap =
     {
-        // Actor enemies
+        // Nemici
         { ActorPrototype_Null, "ActorPrototype_Null" },
 
         { ActorPrototype_BaseEnemy, "ActorPrototype_BaseEnemy" },
@@ -39,18 +39,18 @@ std::string EnumToString_ActorPrototype(ActorPrototype actorProto)
         { ActorPrototype_Level6_Rat, "ActorPrototype_Level6_Rat" },
         { ActorPrototype_Level6_Seagull, "ActorPrototype_Level6_Seagull" },
 
-        // Elevators
+        // Ascensori
         { ActorPrototype_BaseElevator, "ActorPrototype_BaseElevator" },
 
         { ActorPrototype_BasePathElevator, "ActorPrototype_BasePathElevator" },
 
-        // Toggle pegs
+        // Pioli che spariscono
         { ActorPrototype_BaseTogglePeg, "ActorPrototype_BaseTogglePeg" },
 
         { ActorPrototype_Level1_TogglePeg, "ActorPrototype_Level1_TogglePeg" },
         { ActorPrototype_Level2_TogglePeg, "ActorPrototype_Level2_TogglePeg" },
 
-        // Crumbling pegs
+        // Pioli che crollano
         { ActorPrototype_BaseCrumblingPeg, "ActorPrototype_BaseCrumblingPeg" },
 
         { ActorPrototype_Level1_CrumblingPeg, "ActorPrototype_Level1_CrumblingPeg" },
@@ -59,52 +59,55 @@ std::string EnumToString_ActorPrototype(ActorPrototype actorProto)
         { ActorPrototype_Level5_CrumblingPeg, "ActorPrototype_Level5_CrumblingPeg" },
         { ActorPrototype_Level6_CrumblingPeg, "ActorPrototype_Level6_CrumblingPeg" },
 
-        // Projectile spawners
+        // Lanciatori di proiettili
         { ActorPrototype_Level2_TowerCannonLeft, "ActorPrototype_Level2_TowerCannonLeft" },
         { ActorPrototype_Level2_TowerCannonRight, "ActorPrototype_Level2_TowerCannonRight" },
 
-        // Projectiles
+        // Proiettili
         { ActorPrototype_Level1_RatBomb, "ActorPrototype_Level1_RatBomb" },
+        { ActorPrototype_Level1_RatBombExplosion, "ActorPrototype_Level1_RatBombExplosion" },
 
         { ActorPrototype_Level2_CannonBall, "ActorPrototype_Level2_CannonBall" },
         { ActorPrototype_Level2_RatProjectile, "ActorPrototype_Level2_RatProjectile" },
 
         { ActorPrototype_Level3_RatBomb, "ActorPrototype_Level3_RatBomb" },
+        { ActorPrototype_Level3_RatBombExplosion, "ActorPrototype_Level3_RatBombExplosion" },
         { ActorPrototype_Level3_ArrowProjectile, "ActorPrototype_Level3_ArrowProjectile" },
         { ActorPrototype_Level3_KnifeProjectile, "ActorPrototype_Level3_KnifeProjectile" },
 
         { ActorPrototype_Level4_RatBomb, "ActorPrototype_Level4_RatBomb" },
+        { ActorPrototype_Level4_RatBombExplosion, "ActorPrototype_Level4_RatBombExplosion" },
         { ActorPrototype_Level4_ArrowProjectile, "ActorPrototype_Level4_ArrowProjectile" },
         { ActorPrototype_Level4_KnifeProjectile, "ActorPrototype_Level4_KnifeProjectile" },
 
         { ActorPrototype_Level6_WolvingtonMagic, "ActorPrototype_Level6_WolvingtonMagic" },
 
-        // Boss Stagers
+        // Entrate dei boss
         { ActorPrototype_Level2_BossStager, "ActorPrototype_Level2_BossStager" },
         { ActorPrototype_Level4_BossStager, "ActorPrototype_Level4_BossStager" },
         { ActorPrototype_Level6_BossStager, "ActorPrototype_Level6_BossStager" },
 
-        // Bosses
+        // Boss
         { ActorPrototype_Level2_LaRaux, "ActorPrototype_Level2_LaRaux" },
         { ActorPrototype_Level4_Katherine, "ActorPrototype_Level4_Katherine" },
         { ActorPrototype_Level6_Wolvington, "ActorPrototype_Level6_Wolvington" },
 
-        // Stepping stones
+        // Pietre che affondano
         { ActorPrototype_Level4_SteppingGround, "ActorPrototype_Level4_SteppingGround" },
         { ActorPrototype_Level6_SteppingGround, "ActorPrototype_Level6_SteppingGround" },
 
-        // Spring board
+        // Molle
         { ActorPrototype_Level4_SpringBoard, "ActorPrototype_Level4_SpringBoard" },
         { ActorPrototype_Level6_GroundBlower, "ActorPrototype_Level6_GroundBlower" },
 
-        // Loot containers
+        // Contenitori del bottino
         { ActorPrototype_BaseLootContainer, "ActorPrototype_BaseLootContainer" },
         { ActorPrototype_Level5_LootStatue, "ActorPrototype_Level5_LootStatue" },
 
         { ActorPrototype_Level6_GooVent, "ActorPrototype_Level6_GooVent" },
 
         //=======================================
-        // General
+        // Generali
         //=======================================
 
         { ActorPrototype_BaseProjectile, "ActorPrototype_BaseProjectile" },
@@ -114,32 +117,31 @@ std::string EnumToString_ActorPrototype(ActorPrototype actorProto)
 
         { ActorPrototype_BaseProjectileSpawner, "ActorPrototype_BaseProjectileSpawner" },
 
-        // Sound
-        { ActorPrototype_LocalAmbientSound, "ActorPrototype_LocalAmbientSound" },
+        // Suoni
 
-        // Stepping stones
+        // Pietre che affondano
         { ActorPrototype_BaseSteppingGround, "ActorPrototype_BaseSteppingGround" },
 
-        // Spring board
+        // Molle
         { ActorPrototype_BaseSpringBoard, "ActorPrototype_BaseSpringBoard" },
 
         { ActorPrototype_BaseBossStager, "ActorPrototype_BaseBossStager" },
 
-        // Floor Spike
+        // Spuntoni nel pavimento
         { ActorPrototype_BaseFloorSpike, "ActorPrototype_BaseFloorSpike" },
         { ActorPrototype_Level3_FloorSpike, "ActorPrototype_Level3_FloorSpike" },
         { ActorPrototype_Level4_FloorSpike, "ActorPrototype_Level4_FloorSpike" },
         { ActorPrototype_Level12_FloorSpike, "ActorPrototype_Level12_FloorSpike" },
         { ActorPrototype_Level13_FloorSpike, "ActorPrototype_Level13_FloorSpike" },
 
-        // Rope
+        // Corda
         { ActorPrototype_BaseRope, "ActorPrototype_BaseRope" },
         { ActorPrototype_BaseActorSpawner, "ActorPrototype_BaseActorSpawner" },
 
-        // Level 2
+        // Livello 2
         { ActorPrototype_Level2_PunkRatCannon, "ActorPrototype_Level2_PunkRatCannon" },
         
-        // Level 7
+        // Livello 7
         { ActorPrototype_Level7_CrumblingPeg, "ActorPrototype_Level7_CrumblingPeg" },
         { ActorPrototype_Level7_Seagull, "ActorPrototype_Level7_Seagull" },
         { ActorPrototype_Level7_SpringBoard, "ActorPrototype_Level7_SpringBoard" },
@@ -149,8 +151,11 @@ std::string EnumToString_ActorPrototype(ActorPrototype actorProto)
         { ActorPrototype_Level7_RedTailPirate, "ActorPrototype_Level7_RedTailPirate" },
         { ActorPrototype_Level7_HermitCrab, "ActorPrototype_Level7_HermitCrab" },
         { ActorPrototype_Level7_CrabNest, "ActorPrototype_Level7_CrabNest" },
+        { ActorPrototype_Level7_BomberCrab, "ActorPrototype_Level7_BomberCrab" },
+        { ActorPrototype_Level7_CrabBomb, "ActorPrototype_Level7_CrabBomb" },
+        { ActorPrototype_Level7_CrabBombExplosion, "ActorPrototype_Level7_CrabBombExplosion" },
 
-        // Level 8
+        // Livello 8
         { ActorPrototype_Level8_Seagull, "ActorPrototype_Level8_Seagull" },
         { ActorPrototype_Level8_BossStager, "ActorPrototype_Level8_BossStager" },
         { ActorPrototype_Level8_SteppingGround, "ActorPrototype_Level8_SteppingGround" },
@@ -168,7 +173,7 @@ std::string EnumToString_ActorPrototype(ActorPrototype actorProto)
         { ActorPrototype_Level8_GabrielBomb, "ActorPrototype_Level8_GabrielBomb" },
         { ActorPrototype_Level8_BossGem, "ActorPrototype_Level8_BossGem" },
 
-        // Level 9
+        // Livello 9
         { ActorPrototype_Level9_Seagull, "ActorPrototype_Level9_Seagull" },
         { ActorPrototype_Level9_SpringBoard, "ActorPrototype_Level9_SpringBoard" },
         { ActorPrototype_Level9_PuffDartSpawner, "ActorPrototype_Level9_PuffDartSpawner" },
@@ -184,7 +189,7 @@ std::string EnumToString_ActorPrototype(ActorPrototype actorProto)
         { ActorPrototype_Level9_BulletProjectile, "ActorPrototype_Level9_BulletProjectile" },
         { ActorPrototype_Level9_ConveyorBelt, "ActorPrototype_Level9_ConveyorBelt" },
 
-        // Level 10
+        // Livello 10
         { ActorPrototype_Level10_Seagull, "ActorPrototype_Level10_Seagull" },
         { ActorPrototype_Level10_PuffDartSpawner, "ActorPrototype_Level10_PuffDartSpawner" },
         { ActorPrototype_Level10_DartProjectile_Up, "ActorPrototype_Level10_DartProjectile_Up" },
@@ -201,7 +206,7 @@ std::string EnumToString_ActorPrototype(ActorPrototype actorProto)
         { ActorPrototype_Level10_MarrowParrot, "ActorPrototype_Level10_MarrowParrot" },
         { ActorPrototype_Level10_BossGem, "ActorPrototype_Level10_BossGem" },
 
-        // Level 11
+        // Livello 11
         { ActorPrototype_Level11_Mercat, "ActorPrototype_Level11_Mercat" },
         { ActorPrototype_Level11_Siren, "ActorPrototype_Level11_Siren" },
         { ActorPrototype_Level11_Fish, "ActorPrototype_Level11_Fish" },
@@ -212,7 +217,7 @@ std::string EnumToString_ActorPrototype(ActorPrototype actorProto)
         { ActorPrototype_Level11_SirenProjectile, "ActorPrototype_Level11_SirenProjectile" },
         { ActorPrototype_Level11_TridentProjectile, "ActorPrototype_Level11_TridentProjectile" },
 
-        // Level 12
+        // Livello 12
         { ActorPrototype_Level12_Mercat, "ActorPrototype_Level12_Mercat" },
         { ActorPrototype_Level12_CrumblingPeg, "ActorPrototype_Level12_CrumblingPeg" },
         { ActorPrototype_Level12_Siren, "ActorPrototype_Level12_Siren" },
@@ -224,7 +229,7 @@ std::string EnumToString_ActorPrototype(ActorPrototype actorProto)
         { ActorPrototype_Level12_BossStager, "ActorPrototype_Level12_BossStager" },
         { ActorPrototype_Level12_BossGem, "ActorPrototype_Level12_BossGem" },
 
-        // Level 13
+        // Livello 13
         { ActorPrototype_Level13_BearSailor, "ActorPrototype_Level13_BearSailor" },
         { ActorPrototype_Level13_RedTailPirate, "ActorPrototype_Level13_RedTailPirate" },
         { ActorPrototype_Level13_WaterRock, "ActorPrototype_Level13_WaterRock" },
@@ -234,9 +239,47 @@ std::string EnumToString_ActorPrototype(ActorPrototype actorProto)
         { ActorPrototype_Level13_CrumblingPeg, "ActorPrototype_Level13_CrumblingPeg" },
         { ActorPrototype_Level13_SteppingGround, "ActorPrototype_Level13_SteppingGround" },
         { ActorPrototype_Level13_PuffDartSpawner, "ActorPrototype_Level13_PuffDartSpawner" },
+        { ActorPrototype_Level13_DartProjectile_Left, "ActorPrototype_Level13_DartProjectile_Left" },
+        { ActorPrototype_Level13_DartProjectile_Up, "ActorPrototype_Level13_DartProjectile_Up" },
+        { ActorPrototype_Level13_DartProjectile_Down, "ActorPrototype_Level13_DartProjectile_Down" },
+        { ActorPrototype_Level13_DartProjectile_Right, "ActorPrototype_Level13_DartProjectile_Right" },
         { ActorPrototype_Level13_RedTail, "ActorPrototype_Level13_RedTail" },
         { ActorPrototype_Level13_BossGem, "ActorPrototype_Level13_BossGem" },
         { ActorPrototype_Level13_BossStager, "ActorPrototype_Level13_BossStager" },
+        { ActorPrototype_Level12_AquatisCrack, "ActorPrototype_Level12_AquatisCrack" },
+        { ActorPrototype_Level12_AquatisDynamite, "ActorPrototype_Level12_AquatisDynamite" },
+        { ActorPrototype_Level12_AquatisTentacle, "ActorPrototype_Level12_AquatisTentacle" },
+        { ActorPrototype_Level12_Stalactite, "ActorPrototype_Level12_Stalactite" },
+        { ActorPrototype_Level12_Earthquake, "ActorPrototype_Level12_Earthquake" },
+        { ActorPrototype_Level13_Chameleon, "ActorPrototype_Level13_Chameleon" },
+        { ActorPrototype_Level13_RedTailWind, "ActorPrototype_Level13_RedTailWind" },
+        { ActorPrototype_Level13_RedTailSpikes, "ActorPrototype_Level13_RedTailSpikes" },
+        { ActorPrototype_Level13_RedTailKnife, "ActorPrototype_Level13_RedTailKnife" },
+        { ActorPrototype_Level13_RedTailBullet, "ActorPrototype_Level13_RedTailBullet" },
+        { ActorPrototype_Level13_RedTailBulletExplosion, "ActorPrototype_Level13_RedTailBulletExplosion" },
+        { ActorPrototype_Level13_WindGrass, "ActorPrototype_Level13_WindGrass" },
+        { ActorPrototype_Level13_WindLeaf, "ActorPrototype_Level13_WindLeaf" },
+        { ActorPrototype_Level13_WindSand, "ActorPrototype_Level13_WindSand" },
+        { ActorPrototype_Level14_TigerGuard, "ActorPrototype_Level14_TigerGuard" },
+        { ActorPrototype_Level14_Chameleon, "ActorPrototype_Level14_Chameleon" },
+        { ActorPrototype_Level14_LavaGeyser, "ActorPrototype_Level14_LavaGeyser" },
+        { ActorPrototype_Level14_LavaMouth, "ActorPrototype_Level14_LavaMouth" },
+        { ActorPrototype_Level14_LavaHand, "ActorPrototype_Level14_LavaHand" },
+        { ActorPrototype_Level14_LavaHandProjectile, "ActorPrototype_Level14_LavaHandProjectile" },
+        { ActorPrototype_Level14_LavaExplosion, "ActorPrototype_Level14_LavaExplosion" },
+        { ActorPrototype_Level14_PathElevator, "ActorPrototype_Level14_PathElevator" },
+        { ActorPrototype_Level14_TogglePeg, "ActorPrototype_Level14_TogglePeg" },
+        { ActorPrototype_Level14_CrumblingPeg, "ActorPrototype_Level14_CrumblingPeg" },
+        { ActorPrototype_Level14_FloorSpike, "ActorPrototype_Level14_FloorSpike" },
+        { ActorPrototype_Level14_FireSpawner, "ActorPrototype_Level14_FireSpawner" },
+        { ActorPrototype_Level14_FireProjectile_Left, "ActorPrototype_Level14_FireProjectile_Left" },
+        { ActorPrototype_Level14_FireProjectile_Right, "ActorPrototype_Level14_FireProjectile_Right" },
+        { ActorPrototype_Level14_Omar, "ActorPrototype_Level14_Omar" },
+        { ActorPrototype_Level14_FireShield, "ActorPrototype_Level14_FireShield" },
+        { ActorPrototype_Level14_IceShield, "ActorPrototype_Level14_IceShield" },
+        { ActorPrototype_Level14_OmarProjectile, "ActorPrototype_Level14_OmarProjectile" },
+        { ActorPrototype_Level14_BossStager, "ActorPrototype_Level14_BossStager" },
+        { ActorPrototype_Level14_BossGem, "ActorPrototype_Level14_BossGem" },
 
         //=======================================
         // Menu
@@ -260,7 +303,7 @@ ActorPrototype StringToEnum_ActorPrototype(const std::string& actorProtoStr)
 {
     static std::map<std::string, ActorPrototype> actorPrototypeStringToEnumMap =
     {
-        // Actor enemies
+        // Nemici
         { "ActorPrototype_Null", ActorPrototype_Null },
 
         { "ActorPrototype_BaseEnemy", ActorPrototype_BaseEnemy },
@@ -289,12 +332,12 @@ ActorPrototype StringToEnum_ActorPrototype(const std::string& actorProtoStr)
         { "ActorPrototype_Level6_Rat", ActorPrototype_Level6_Rat },
         { "ActorPrototype_Level6_Seagull", ActorPrototype_Level6_Seagull },
 
-        // Elevators
+        // Ascensori
         { "ActorPrototype_BaseElevator", ActorPrototype_BaseElevator },
 
         { "ActorPrototype_BasePathElevator", ActorPrototype_BasePathElevator },
 
-        // Toggle pegs
+        // Pioli che spariscono
         { "ActorPrototype_BaseTogglePeg", ActorPrototype_BaseTogglePeg },
 
         { "ActorPrototype_Level1_CrumblingPeg", ActorPrototype_Level1_CrumblingPeg },
@@ -307,55 +350,58 @@ ActorPrototype StringToEnum_ActorPrototype(const std::string& actorProtoStr)
         { "ActorPrototype_Level2_TogglePeg", ActorPrototype_Level2_TogglePeg },
         { "ActorPrototype_Level5_TogglePeg", ActorPrototype_Level5_TogglePeg },
 
-        // Crumbling pegs
+        // Pioli che crollano
         { "ActorPrototype_BaseCrumblingPeg", ActorPrototype_BaseCrumblingPeg },
 
-        // Projectile spawners
+        // Lanciatori di proiettili
         { "ActorPrototype_Level2_TowerCannonLeft", ActorPrototype_Level2_TowerCannonLeft },
         { "ActorPrototype_Level2_TowerCannonRight", ActorPrototype_Level2_TowerCannonRight },
 
-        // Projectiles
+        // Proiettili
         { "ActorPrototype_Level1_RatBomb", ActorPrototype_Level1_RatBomb },
+        { "ActorPrototype_Level1_RatBombExplosion", ActorPrototype_Level1_RatBombExplosion },
 
         { "ActorPrototype_Level2_CannonBall", ActorPrototype_Level2_CannonBall },
         { "ActorPrototype_Level2_RatProjectile", ActorPrototype_Level2_RatProjectile },
 
         { "ActorPrototype_Level3_RatBomb", ActorPrototype_Level3_RatBomb },
+        { "ActorPrototype_Level3_RatBombExplosion", ActorPrototype_Level3_RatBombExplosion },
         { "ActorPrototype_Level3_ArrowProjectile", ActorPrototype_Level3_ArrowProjectile },
         { "ActorPrototype_Level3_KnifeProjectile", ActorPrototype_Level3_KnifeProjectile },
 
         { "ActorPrototype_Level4_RatBomb", ActorPrototype_Level4_RatBomb },
+        { "ActorPrototype_Level4_RatBombExplosion", ActorPrototype_Level4_RatBombExplosion },
         { "ActorPrototype_Level4_ArrowProjectile", ActorPrototype_Level4_ArrowProjectile },
         { "ActorPrototype_Level4_KnifeProjectile", ActorPrototype_Level4_KnifeProjectile },
 
         { "ActorPrototype_Level6_WolvingtonMagic", ActorPrototype_Level6_WolvingtonMagic },
 
-        // Boss Stagers
+        // Entrate dei boss
         { "ActorPrototype_Level2_BossStager", ActorPrototype_Level2_BossStager },
         { "ActorPrototype_Level4_BossStager", ActorPrototype_Level4_BossStager },
         { "ActorPrototype_Level6_BossStager", ActorPrototype_Level6_BossStager },
 
-        // Bosses
+        // Boss
         { "ActorPrototype_Level2_LaRaux", ActorPrototype_Level2_LaRaux },
         { "ActorPrototype_Level4_Katherine", ActorPrototype_Level4_Katherine },
         { "ActorPrototype_Level6_Wolvington", ActorPrototype_Level6_Wolvington },
 
-        // Stepping stones
+        // Pietre che affondano
         { "ActorPrototype_Level4_SteppingGround", ActorPrototype_Level4_SteppingGround },
         { "ActorPrototype_Level6_SteppingGround", ActorPrototype_Level6_SteppingGround },
 
-        // Spring board
+        // Molle
         { "ActorPrototype_Level4_SpringBoard", ActorPrototype_Level4_SpringBoard },
         { "ActorPrototype_Level6_GroundBlower", ActorPrototype_Level6_GroundBlower },
 
-        // Loot containers
+        // Contenitori del bottino
         { "ActorPrototype_BaseLootContainer", ActorPrototype_BaseLootContainer },
         { "ActorPrototype_Level5_LootStatue", ActorPrototype_Level5_LootStatue },
 
         { "ActorPrototype_Level6_GooVent", ActorPrototype_Level6_GooVent },
 
         //=======================================
-        // General
+        // Generali
         //=======================================
 
         { "ActorPrototype_BaseProjectile", ActorPrototype_BaseProjectile },
@@ -365,32 +411,31 @@ ActorPrototype StringToEnum_ActorPrototype(const std::string& actorProtoStr)
 
         { "ActorPrototype_BaseProjectileSpawner", ActorPrototype_BaseProjectileSpawner },
 
-        // Sound
-        { "ActorPrototype_LocalAmbientSound", ActorPrototype_LocalAmbientSound },
+        // Suoni
 
-        // Stepping Stone
+        // Pietra che affonda
         { "ActorPrototype_BaseSteppingGround", ActorPrototype_BaseSteppingGround },
 
-        // Spring board
+        // Molle
         { "ActorPrototype_BaseSpringBoard", ActorPrototype_BaseSpringBoard },
 
         { "ActorPrototype_BaseBossStager", ActorPrototype_BaseBossStager },
 
-        // Floor Spike
+        // Spuntoni nel pavimento
         { "ActorPrototype_BaseFloorSpike", ActorPrototype_BaseFloorSpike },
         { "ActorPrototype_Level3_FloorSpike", ActorPrototype_Level3_FloorSpike },
         { "ActorPrototype_Level4_FloorSpike", ActorPrototype_Level4_FloorSpike },
         { "ActorPrototype_Level12_FloorSpike", ActorPrototype_Level12_FloorSpike },
         { "ActorPrototype_Level13_FloorSpike", ActorPrototype_Level13_FloorSpike },
 
-        // Rope
+        // Corda
         { "ActorPrototype_BaseRope", ActorPrototype_BaseRope },
         { "ActorPrototype_BaseActorSpawner", ActorPrototype_BaseActorSpawner },
 
-        // Level 2
+        // Livello 2
         { "ActorPrototype_Level2_PunkRatCannon", ActorPrototype_Level2_PunkRatCannon },
 
-        // Level 7
+        // Livello 7
         { "ActorPrototype_Level7_CrumblingPeg", ActorPrototype_Level7_CrumblingPeg },
         { "ActorPrototype_Level7_PathElevator", ActorPrototype_Level7_PathElevator },
         { "ActorPrototype_Level7_Seagull", ActorPrototype_Level7_Seagull },
@@ -400,8 +445,11 @@ ActorPrototype StringToEnum_ActorPrototype(const std::string& actorProtoStr)
         { "ActorPrototype_Level7_RedTailPirate", ActorPrototype_Level7_RedTailPirate },
         { "ActorPrototype_Level7_HermitCrab", ActorPrototype_Level7_HermitCrab },
         { "ActorPrototype_Level7_CrabNest", ActorPrototype_Level7_CrabNest },
+        { "ActorPrototype_Level7_BomberCrab", ActorPrototype_Level7_BomberCrab },
+        { "ActorPrototype_Level7_CrabBomb", ActorPrototype_Level7_CrabBomb },
+        { "ActorPrototype_Level7_CrabBombExplosion", ActorPrototype_Level7_CrabBombExplosion },
 
-        // Level 8
+        // Livello 8
         { "ActorPrototype_Level8_Seagull", ActorPrototype_Level8_Seagull },
         { "ActorPrototype_Level8_BossStager", ActorPrototype_Level8_BossStager },
         { "ActorPrototype_Level8_SteppingGround", ActorPrototype_Level8_SteppingGround },
@@ -419,7 +467,7 @@ ActorPrototype StringToEnum_ActorPrototype(const std::string& actorProtoStr)
         { "ActorPrototype_Level8_GabrielBomb", ActorPrototype_Level8_GabrielBomb },
         { "ActorPrototype_Level8_BossGem", ActorPrototype_Level8_BossGem },
 
-        // Level 9
+        // Livello 9
         { "ActorPrototype_Level9_Seagull", ActorPrototype_Level9_Seagull },
         { "ActorPrototype_Level9_SpringBoard", ActorPrototype_Level9_SpringBoard },
         { "ActorPrototype_Level9_PuffDartSpawner", ActorPrototype_Level9_PuffDartSpawner },
@@ -435,7 +483,7 @@ ActorPrototype StringToEnum_ActorPrototype(const std::string& actorProtoStr)
         { "ActorPrototype_Level9_BulletProjectile", ActorPrototype_Level9_BulletProjectile },
         { "ActorPrototype_Level9_ConveyorBelt", ActorPrototype_Level9_ConveyorBelt },
 
-        // Level 10
+        // Livello 10
         { "ActorPrototype_Level10_Seagull", ActorPrototype_Level10_Seagull },
         { "ActorPrototype_Level10_PuffDartSpawner", ActorPrototype_Level10_PuffDartSpawner },
         { "ActorPrototype_Level10_DartProjectile_Up", ActorPrototype_Level10_DartProjectile_Up },
@@ -452,7 +500,7 @@ ActorPrototype StringToEnum_ActorPrototype(const std::string& actorProtoStr)
         { "ActorPrototype_Level10_MarrowParrot", ActorPrototype_Level10_MarrowParrot },
         { "ActorPrototype_Level10_BossGem", ActorPrototype_Level10_BossGem },
         
-        // Level 11
+        // Livello 11
         { "ActorPrototype_Level11_Mercat", ActorPrototype_Level11_Mercat },
         { "ActorPrototype_Level11_Siren", ActorPrototype_Level11_Siren },
         { "ActorPrototype_Level11_Fish", ActorPrototype_Level11_Fish },
@@ -463,7 +511,7 @@ ActorPrototype StringToEnum_ActorPrototype(const std::string& actorProtoStr)
         { "ActorPrototype_Level11_SirenProjectile", ActorPrototype_Level11_SirenProjectile },
         { "ActorPrototype_Level11_TridentProjectile", ActorPrototype_Level11_TridentProjectile },
 
-        // Level 12
+        // Livello 12
         { "ActorPrototype_Level12_Mercat", ActorPrototype_Level12_Mercat },
         { "ActorPrototype_Level12_CrumblingPeg", ActorPrototype_Level12_CrumblingPeg },
         { "ActorPrototype_Level12_Siren", ActorPrototype_Level12_Siren },
@@ -475,7 +523,7 @@ ActorPrototype StringToEnum_ActorPrototype(const std::string& actorProtoStr)
         { "ActorPrototype_Level12_BossStager", ActorPrototype_Level12_BossStager },
         { "ActorPrototype_Level12_BossGem", ActorPrototype_Level12_BossGem },
 
-        // Level 13
+        // Livello 13
         { "ActorPrototype_Level13_BearSailor", ActorPrototype_Level13_BearSailor },
         { "ActorPrototype_Level13_RedTailPirate", ActorPrototype_Level13_RedTailPirate },
         { "ActorPrototype_Level13_WaterRock", ActorPrototype_Level13_WaterRock },
@@ -485,9 +533,47 @@ ActorPrototype StringToEnum_ActorPrototype(const std::string& actorProtoStr)
         { "ActorPrototype_Level13_CrumblingPeg", ActorPrototype_Level13_CrumblingPeg },
         { "ActorPrototype_Level13_SteppingGround", ActorPrototype_Level13_SteppingGround },
         { "ActorPrototype_Level13_PuffDartSpawner", ActorPrototype_Level13_PuffDartSpawner },
+        { "ActorPrototype_Level13_DartProjectile_Left", ActorPrototype_Level13_DartProjectile_Left },
+        { "ActorPrototype_Level13_DartProjectile_Up", ActorPrototype_Level13_DartProjectile_Up },
+        { "ActorPrototype_Level13_DartProjectile_Down", ActorPrototype_Level13_DartProjectile_Down },
+        { "ActorPrototype_Level13_DartProjectile_Right", ActorPrototype_Level13_DartProjectile_Right },
         { "ActorPrototype_Level13_RedTail", ActorPrototype_Level13_RedTail },
         { "ActorPrototype_Level13_BossGem", ActorPrototype_Level13_BossGem },
         { "ActorPrototype_Level13_BossStager", ActorPrototype_Level13_BossStager },
+        { "ActorPrototype_Level12_AquatisCrack", ActorPrototype_Level12_AquatisCrack },
+        { "ActorPrototype_Level12_AquatisDynamite", ActorPrototype_Level12_AquatisDynamite },
+        { "ActorPrototype_Level12_AquatisTentacle", ActorPrototype_Level12_AquatisTentacle },
+        { "ActorPrototype_Level12_Stalactite", ActorPrototype_Level12_Stalactite },
+        { "ActorPrototype_Level12_Earthquake", ActorPrototype_Level12_Earthquake },
+        { "ActorPrototype_Level13_Chameleon", ActorPrototype_Level13_Chameleon },
+        { "ActorPrototype_Level13_RedTailWind", ActorPrototype_Level13_RedTailWind },
+        { "ActorPrototype_Level13_RedTailSpikes", ActorPrototype_Level13_RedTailSpikes },
+        { "ActorPrototype_Level13_RedTailKnife", ActorPrototype_Level13_RedTailKnife },
+        { "ActorPrototype_Level13_RedTailBullet", ActorPrototype_Level13_RedTailBullet },
+        { "ActorPrototype_Level13_RedTailBulletExplosion", ActorPrototype_Level13_RedTailBulletExplosion },
+        { "ActorPrototype_Level13_WindGrass", ActorPrototype_Level13_WindGrass },
+        { "ActorPrototype_Level13_WindLeaf", ActorPrototype_Level13_WindLeaf },
+        { "ActorPrototype_Level13_WindSand", ActorPrototype_Level13_WindSand },
+        { "ActorPrototype_Level14_TigerGuard", ActorPrototype_Level14_TigerGuard },
+        { "ActorPrototype_Level14_Chameleon", ActorPrototype_Level14_Chameleon },
+        { "ActorPrototype_Level14_LavaGeyser", ActorPrototype_Level14_LavaGeyser },
+        { "ActorPrototype_Level14_LavaMouth", ActorPrototype_Level14_LavaMouth },
+        { "ActorPrototype_Level14_LavaHand", ActorPrototype_Level14_LavaHand },
+        { "ActorPrototype_Level14_LavaHandProjectile", ActorPrototype_Level14_LavaHandProjectile },
+        { "ActorPrototype_Level14_LavaExplosion", ActorPrototype_Level14_LavaExplosion },
+        { "ActorPrototype_Level14_PathElevator", ActorPrototype_Level14_PathElevator },
+        { "ActorPrototype_Level14_TogglePeg", ActorPrototype_Level14_TogglePeg },
+        { "ActorPrototype_Level14_CrumblingPeg", ActorPrototype_Level14_CrumblingPeg },
+        { "ActorPrototype_Level14_FloorSpike", ActorPrototype_Level14_FloorSpike },
+        { "ActorPrototype_Level14_FireSpawner", ActorPrototype_Level14_FireSpawner },
+        { "ActorPrototype_Level14_FireProjectile_Left", ActorPrototype_Level14_FireProjectile_Left },
+        { "ActorPrototype_Level14_FireProjectile_Right", ActorPrototype_Level14_FireProjectile_Right },
+        { "ActorPrototype_Level14_Omar", ActorPrototype_Level14_Omar },
+        { "ActorPrototype_Level14_FireShield", ActorPrototype_Level14_FireShield },
+        { "ActorPrototype_Level14_IceShield", ActorPrototype_Level14_IceShield },
+        { "ActorPrototype_Level14_OmarProjectile", ActorPrototype_Level14_OmarProjectile },
+        { "ActorPrototype_Level14_BossStager", ActorPrototype_Level14_BossStager },
+        { "ActorPrototype_Level14_BossGem", ActorPrototype_Level14_BossGem },
 
         //=======================================
         // Menu
@@ -597,7 +683,7 @@ b2BodyType BodyTypeStringToEnum(const std::string& bodyTypeStr)
 }
 
 //=============================================================================
-// Direction
+// Direzione
 //=============================================================================
 
 Direction StringToEnum_Direction(const std::string& dirStr)
@@ -629,7 +715,7 @@ std::string EnumToString_Direction(Direction dir)
 {
     static std::map<Direction, std::string> stringToDirectionEnumMap =
     {
-        // Actor enemies
+        // Nemici
         { Direction_None, "Direction_None" },
         { Direction_Up, "Direction_Up" },
         { Direction_Down, "Direction_Down" },

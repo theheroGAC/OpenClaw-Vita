@@ -4,6 +4,9 @@
 #include "Engine/Events/Events.h"
 #include "ClawEvents.h"
 #include "Engine/GameApp/BaseGameApp.h"
+#include "Engine/GameApp/BaseGameLogic.h"
+#include "Engine/Actor/Actor.h"
+#include "Engine/Actor/Components/ControllableComponent.h"
 #include "Engine/UserInterface/Touch/TouchRecognizers/TapRecognizer.h"
 #include "Engine/UserInterface/Touch/TouchRecognizers/JoystickRecognizer.h"
 #include "Engine/UserInterface/Touch/TouchRecognizers/SwipeRecognizer.h"
@@ -16,14 +19,17 @@
 #define MOVEMENT_JOYSTICK_RECOGNIZER 5
 #define PROJECTILE_SWIPE_RECOGNIZER 6
 
+// All'inizio nessun comando e' premuto
 ActorController::ActorController(shared_ptr<SceneNode> controlledObject, float speed)
 {
     m_pControlledObject = controlledObject;
     m_Speed = speed;
     m_pKeyStates = NULL;
     m_MouseLeftButtonDown = m_MouseRightButtonDown = false;
+    ReleaseAllActions();
 }
 
+// Passa a Claw l'azione chiesta con un tasto, il joypad o il tocco
 void ActorController::HandleAction(ActionType actionType)
 {
     switch(actionType)
@@ -38,6 +44,12 @@ void ActorController::HandleAction(ActionType actionType)
         {
             shared_ptr<EventData_Actor_Attack> pClimbEvent(new EventData_Actor_Attack(m_pControlledObject->VGetProperties()->GetActorId()));
             IEventMgr::Get()->VTriggerEvent(pClimbEvent);
+            break;
+        }
+        case ActionType_Lift:
+        {
+            shared_ptr<EventData_Actor_Lift> pEvent(new EventData_Actor_Lift(m_pControlledObject->VGetProperties()->GetActorId()));
+            IEventMgr::Get()->VTriggerEvent(pEvent);
             break;
         }
         case ActionType_Change_Ammo_Type:
@@ -60,62 +72,33 @@ void ActorController::OnUpdate(uint32 msDiff)
 
     float climbY = 0.0f;
 
-    // We need two conditions because I want behaviour such as when both right and left
-    // buttons are pressed, I dont want actor to move, e.g. to have the move effect nullyfied
+    // Due condizioni, perche' con destra e sinistra premute insieme
+    // il personaggio deve restare fermo
 
-    if (g_pApp->GetControlOptions()->useAlternateControls)
+    if (m_ActionPressed[KeyBindingAction_MoveRight])
     {
-        if (m_InputKeys[SDLK_d])
-        {
-            moveX += m_Speed * (float)msDiff;
-        }
-        if (m_InputKeys[SDLK_a])
-        {
-            moveX -= m_Speed * (float)msDiff;
-        }
-
-        // CLimbing
-        if (m_InputKeys[SDLK_s])
-        {
-            climbY += 5.0;
-        }
-        if (m_InputKeys[SDLK_w])
-        {
-            climbY -= 5.0;
-        }
-
-        // Jumping
-        if (m_InputKeys[SDLK_SPACE] || m_InputKeys[SDLK_w])
-        {
-            moveY -= m_Speed * (float)msDiff;
-        }
+        moveX += m_Speed * (float)msDiff;
     }
-    else
+    if (m_ActionPressed[KeyBindingAction_MoveLeft])
     {
-        if (m_InputKeys[SDLK_RIGHT])
-        {
-            moveX += m_Speed * (float)msDiff;
-        }
-        if (m_InputKeys[SDLK_LEFT])
-        {
-            moveX -= m_Speed * (float)msDiff;
-        }
+        moveX -= m_Speed * (float)msDiff;
+    }
 
-        // CLimbing
-        if (m_InputKeys[SDLK_DOWN])
-        {
-            climbY += 5.0;
-        }
-        if (m_InputKeys[SDLK_UP])
-        {
-            climbY -= 5.0;
-        }
+    // In salita
+    if (m_ActionPressed[KeyBindingAction_Down])
+    {
+        climbY += 5.0;
+    }
+    if (m_ActionPressed[KeyBindingAction_Up])
+    {
+        climbY -= 5.0;
+    }
 
-        // Jumping
-        if (m_InputKeys[SDLK_SPACE])
-        {
-            moveY -= m_Speed * (float)msDiff;
-        }
+    // Salto: con i comandi alternativi (WASD) si salta anche con il tasto su
+    if (m_ActionPressed[KeyBindingAction_Jump] ||
+        (g_pApp->GetControlOptions()->useAlternateControls && m_ActionPressed[KeyBindingAction_Up]))
+    {
+        moveY -= m_Speed * (float)msDiff;
     }
 
     if (fabs(climbY) > FLT_EPSILON)
@@ -130,64 +113,102 @@ void ActorController::OnUpdate(uint32 msDiff)
     }
 }
 
-bool ActorController::VOnKeyDown(SDL_Keycode key)
+// Tira subito con quest'arma, senza doverla prima scegliere
+void ActorController::FireWith(AmmoType ammoType)
 {
-    if (g_pApp->GetControlOptions()->useAlternateControls)
+    StrongActorPtr pActor = MakeStrongPtr(g_pApp->GetGameLogic()->VGetActor(m_pControlledObject->VGetProperties()->GetActorId()));
+    if (ClawControllableComponent* pClaw = pActor ? pActor->GetRawComponent<ClawControllableComponent>() : NULL)
     {
-        if (key == SDLK_e)
-        {
-            HandleAction(ActionType_Change_Ammo_Type);
-            return true;
-        }
-        else if (SDL_GetScancodeFromKey(key) == SDL_SCANCODE_LSHIFT)
-        {
-            HandleAction(ActionType_Change_Ammo_Type);
-            return true;
-        }
+        pClaw->OnFireWith(ammoType);
     }
-    else
+}
+
+// Il lancio si carica finche' il tasto resta premuto
+void ActorController::SetThrowButtonDown(KeyBindingAction action, bool bDown)
+{
+    if (action != KeyBindingAction_Attack && action != KeyBindingAction_Lift)
     {
-        if (SDL_GetScancodeFromKey(key) == SDL_SCANCODE_LALT)
-        {
+        return;
+    }
+    StrongActorPtr pActor = MakeStrongPtr(g_pApp->GetGameLogic()->VGetActor(m_pControlledObject->VGetProperties()->GetActorId()));
+    ClawControllableComponent* pClaw = pActor ? pActor->GetRawComponent<ClawControllableComponent>() : NULL;
+    if (pClaw)
+    {
+        pClaw->SetThrowButtonDown(bDown);
+    }
+}
+
+// Un comando premuto: sparo, colpo, presa, cambio d'arma, salto
+bool ActorController::OnActionDown(KeyBindingAction action)
+{
+    SetThrowButtonDown(action, true);
+    switch (action)
+    {
+        case KeyBindingAction_Fire:
             HandleAction(ActionType_Fire);
             return true;
-        }
-        else if (SDL_GetScancodeFromKey(key) == SDL_SCANCODE_LCTRL)
-        {
+        case KeyBindingAction_Attack:
             HandleAction(ActionType_Attack);
             return true;
-        }
-        else if (SDL_GetScancodeFromKey(key) == SDL_SCANCODE_LSHIFT)
-        {
+        case KeyBindingAction_Lift:
+            HandleAction(ActionType_Lift);
+            return true;
+        case KeyBindingAction_ChangeAmmo:
             HandleAction(ActionType_Change_Ammo_Type);
             return true;
-        }
+        case KeyBindingAction_Pistol:
+            FireWith(AmmoType_Pistol);
+            return true;
+        case KeyBindingAction_Magic:
+            FireWith(AmmoType_Magic);
+            return true;
+        case KeyBindingAction_Dynamite:
+            FireWith(AmmoType_Dynamite);
+            return true;
+        case KeyBindingAction_None:
+            return false;
+        default:
+            m_ActionPressed[action] = true;
+            return false;
+    }
+}
+
+// Un comando lasciato. Per lo sparo avvisa anche che si e' smesso di tirare
+bool ActorController::OnActionUp(KeyBindingAction action)
+{
+    SetThrowButtonDown(action, false);
+    if (action == KeyBindingAction_Fire || action == KeyBindingAction_Dynamite)
+    {
+        shared_ptr<EventData_Actor_Fire_Ended> pFireEndedEvent(new EventData_Actor_Fire_Ended(m_pControlledObject->VGetProperties()->GetActorId()));
+        IEventMgr::Get()->VTriggerEvent(pFireEndedEvent);
+        return true;
     }
 
-    m_InputKeys[key] = true;
+    if (action != KeyBindingAction_None)
+    {
+        m_ActionPressed[action] = false;
+    }
 
     return false;
 }
 
+bool ActorController::VOnKeyDown(SDL_Keycode key)
+{
+    return OnActionDown(g_pApp->GetKeyBindings()->GetAction(SDL_GetScancodeFromKey(key)));
+}
+
 bool ActorController::VOnKeyUp(SDL_Keycode key)
 {
-    if (g_pApp->GetControlOptions()->useAlternateControls)
+    return OnActionUp(g_pApp->GetKeyBindings()->GetAction(SDL_GetScancodeFromKey(key)));
+}
+
+// Dimentica i comandi premuti, cosi' Claw non resta a correre da solo
+void ActorController::ReleaseAllActions()
+{
+    for (bool& isPressed : m_ActionPressed)
     {
-
+        isPressed = false;
     }
-    else
-    {
-        if (SDL_GetScancodeFromKey(key) == SDL_SCANCODE_LALT)
-        {
-            shared_ptr<EventData_Actor_Fire_Ended> pFireEndedEvent(new EventData_Actor_Fire_Ended(m_pControlledObject->VGetProperties()->GetActorId()));
-            IEventMgr::Get()->VTriggerEvent(pFireEndedEvent);
-
-            return true;
-        }
-    }
-
-    m_InputKeys[key] = false;
-    return false;
 }
 
 bool ActorController::VOnPointerMove(SDL_MouseMotionEvent& mouseEvent)
@@ -205,8 +226,9 @@ bool ActorController::VOnPointerButtonDown(SDL_MouseButtonEvent& mouseEvent)
         {
             HandleAction(ActionType_Fire);
         }
-        
-        return true;
+
+        // Se il clic non spara resta libero: il doppio clic cambia lo schermo intero
+        return g_pApp->GetControlOptions()->useAlternateControls;
     }
     else if (mouseEvent.button == SDL_BUTTON_RIGHT)
     {
@@ -223,6 +245,7 @@ bool ActorController::VOnPointerButtonDown(SDL_MouseButtonEvent& mouseEvent)
     return false;
 }
 
+// Lasciando il tasto sinistro del mouse Claw smette di sparare
 bool ActorController::VOnPointerButtonUp(SDL_MouseButtonEvent& mouseEvent)
 {
     if (mouseEvent.button == SDL_BUTTON_LEFT)
@@ -246,35 +269,35 @@ std::vector<std::shared_ptr<AbstractRecognizer>> ActorController::VRegisterRecog
     const float thresholdDistance = g_pApp->GetControlOptions()->touchScreen.distanceThreshold;
     const unsigned int thresholdMs = g_pApp->GetControlOptions()->touchScreen.timeThreshold;
 
-    // TODO: Try to describe it in config?
+    // TODO: descriverlo nella configurazione?
     std::vector<std::shared_ptr<AbstractRecognizer>> recognizers{};
     recognizers.reserve(6);
 
-    // Pause button. Left up screen corner. Maximum priority
+    // Pausa: angolo in alto a sinistra. Precedenza massima
     auto pauseRecognizer = std::make_shared<TapRecognizer>(PAUSE_TAP_RECOGNIZER, 100);
     pauseRecognizer->SetFrame(Rect{0.0f, 0.0f, 0.1f, 0.1f});
     recognizers.push_back(pauseRecognizer);
 
-    // Change weapon button. Right up screen corner. Maximum priority
+    // Cambio dell'arma: angolo in alto a destra. Precedenza massima
     auto weaponRecognizer = std::make_shared<TapRecognizer>(WEAPON_TAP_RECOGNIZER, 99);
     weaponRecognizer->SetFrame(Rect{0.9f, 0.0f, 0.1f, 0.2f});
     recognizers.push_back(weaponRecognizer);
 
-    // Attack button. All screen area. Minimum priority
+    // Attacco: tutto lo schermo. Precedenza minima
     auto attackRecognizer = std::make_shared<TapRecognizer>(ATTACK_TAP_RECOGNIZER, 1);
     recognizers.push_back(attackRecognizer);
 
-    // Movement controller. Left part of screen. Medium priority
+    // Movimento: parte sinistra dello schermo. Precedenza media
     auto joystick = std::make_shared<JoystickRecognizer>(MOVEMENT_JOYSTICK_RECOGNIZER, 50, thresholdDistance, thresholdMs + 100);
     joystick->SetFrame(Rect{0.0f, 0.0f, 0.5f, 1.0f});
     recognizers.push_back(joystick);
 
-    // Jump button. Right part of screen. Minimum priority but greater that attack button
+    // Salto: parte destra dello schermo. Precedenza bassa, ma piu' alta dell'attacco
     auto jumpButton = std::make_shared<PressRecognizer>(JUMP_PRESS_RECOGNIZER, 20, thresholdDistance, thresholdMs);
     jumpButton->SetFrame(Rect{0.5f, 0.0f, 0.5f, 1.0f});
     recognizers.push_back(jumpButton);
 
-    // Swipe to attack. Right part of screen. Medium priority (greater than jump button)
+    // Attacco strisciando il dito: parte destra dello schermo. Precedenza media, piu' alta del salto
     auto swipe = std::make_shared<SwipeRecognizer>(PROJECTILE_SWIPE_RECOGNIZER, 51, thresholdDistance, thresholdMs);
     swipe->SetFrame(Rect{0.5f, 0.0f, 0.5f, 1.0f});
     recognizers.push_back(swipe);
@@ -282,6 +305,7 @@ std::vector<std::shared_ptr<AbstractRecognizer>> ActorController::VRegisterRecog
     return recognizers;
 }
 
+// Smista i gesti sullo schermo: tocco, levetta, strisciata, pressione
 bool ActorController::VOnTouch(const Touch_Event &evt) {
     auto code = evt.sdlEvent.user.code;
     switch (code) {
@@ -301,12 +325,12 @@ bool ActorController::VOnTouch(const Touch_Event &evt) {
 }
 
 bool ActorController::OnTap(int id, const Touch_TapEvent &evt) {
-    SDL_Keycode key;
+    KeyBindingAction action;
     switch (id) {
         case PAUSE_TAP_RECOGNIZER:
         {
-            // Little hack to open/close ingame menu
-            key = SDLK_ESCAPE;
+            // Piccolo trucco per aprire e chiudere il menu durante il gioco
+            SDL_Keycode key = SDLK_ESCAPE;
 
             SDL_Event event{0};
             event.type = SDL_KEYDOWN;
@@ -318,19 +342,20 @@ bool ActorController::OnTap(int id, const Touch_TapEvent &evt) {
             return true;
         }
         case WEAPON_TAP_RECOGNIZER:
-            key = SDLK_LSHIFT;
+            action = KeyBindingAction_ChangeAmmo;
             break;
         case ATTACK_TAP_RECOGNIZER:
-            key = SDLK_LCTRL;
+            action = KeyBindingAction_Attack;
             break;
         default:
-            key = SDLK_UNKNOWN;
+            action = KeyBindingAction_None;
             break;
     }
 
-    if (key != SDLK_UNKNOWN) {
-        VOnKeyDown(key);
-        return VOnKeyUp(key);
+    if (action != KeyBindingAction_None) {
+        OnActionDown(action);
+        OnActionUp(action);
+        return true;
     }
     return false;
 }
@@ -342,35 +367,35 @@ bool ActorController::OnJoystick(int id, const Touch_JoystickEvent &evt) {
 
         const float deadzone = 0.05 * 0.05;
 
-        SDL_Keycode horizontalKey = SDLK_UNKNOWN;
-        SDL_Keycode verticalKey = SDLK_UNKNOWN;
+        KeyBindingAction horizontalAction = KeyBindingAction_None;
+        KeyBindingAction verticalAction = KeyBindingAction_None;
         if (dx * dx + dy * dy > deadzone) {
 
             if (dx * 2 < dy && dx * 2 > -dy) {
-                // 247 - 292 deg
-                verticalKey = SDLK_DOWN;
+                // 247 - 292 gradi
+                verticalAction = KeyBindingAction_Down;
             } else if (dx * 2 < -dy && dx * 2 > dy) {
-                // 67 deg - 112 deg
-                verticalKey = SDLK_UP;
+                // 67 - 112 gradi
+                verticalAction = KeyBindingAction_Up;
             }
 
             if (dy < dx * 2 && dy > -dx * 2) {
-                // 292 - 67 deg
-                horizontalKey = SDLK_RIGHT;
+                // 292 - 67 gradi
+                horizontalAction = KeyBindingAction_MoveRight;
             } else if (dy < -dx * 2 && dy > dx * 2) {
-                // 112 - 247 deg
-                horizontalKey = SDLK_LEFT;
+                // 112 - 247 gradi
+                horizontalAction = KeyBindingAction_MoveLeft;
             }
         }
 
-        SDL_Keycode keys[] = {SDLK_LEFT, SDLK_UP, SDLK_RIGHT, SDLK_DOWN};
-        for (SDL_Keycode key : keys) {
-            bool isPressed = m_InputKeys[key];
-            bool press = key == horizontalKey || key == verticalKey;
+        KeyBindingAction actions[] = {KeyBindingAction_MoveLeft, KeyBindingAction_Up, KeyBindingAction_MoveRight, KeyBindingAction_Down};
+        for (KeyBindingAction action : actions) {
+            bool isPressed = m_ActionPressed[action];
+            bool press = action == horizontalAction || action == verticalAction;
             if (!isPressed && press) {
-                VOnKeyDown(key);
+                OnActionDown(action);
             } else if (isPressed && !press) {
-                VOnKeyUp(key);
+                OnActionUp(action);
             }
         }
 
@@ -379,23 +404,25 @@ bool ActorController::OnJoystick(int id, const Touch_JoystickEvent &evt) {
     return false;
 }
 
+// Strisciando il dito si spara
 bool ActorController::OnSwipe(int id, const Touch_SwipeEvent &evt, bool start) {
     if (id == PROJECTILE_SWIPE_RECOGNIZER) {
         if (start) {
-            return VOnKeyDown(SDLK_LALT);
+            return OnActionDown(KeyBindingAction_Fire);
         } else {
-            return VOnKeyUp(SDLK_LALT);
+            return OnActionUp(KeyBindingAction_Fire);
         }
     }
     return false;
 }
 
+// Tenendo premuto lo schermo si salta
 bool ActorController::OnPress(int id, const Touch_PressEvent &evt, bool start) {
     if (id == JUMP_PRESS_RECOGNIZER) {
         if (start) {
-            return VOnKeyDown(SDLK_SPACE);
+            return OnActionDown(KeyBindingAction_Jump);
         } else {
-            return VOnKeyUp(SDLK_SPACE);
+            return OnActionUp(KeyBindingAction_Jump);
         }
     }
     return false;

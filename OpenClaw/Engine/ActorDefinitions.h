@@ -5,7 +5,7 @@
 #include "Util/Point.h"
 
 //-------------------------------------------------------------------------------------------------
-// ActorFixtureDef - Physics
+// ActorFixtureDef - parte di un corpo, per la fisica
 //-------------------------------------------------------------------------------------------------
 
 struct ActorFixtureDef
@@ -41,7 +41,7 @@ struct ActorFixtureDef
 };
 
 //-------------------------------------------------------------------------------------------------
-// ActorBodyDef - Physics
+// ActorBodyDef - corpo intero, per la fisica
 //-------------------------------------------------------------------------------------------------
 
 struct ActorBodyDef
@@ -56,6 +56,7 @@ struct ActorBodyDef
         fixtureType = FixtureType_None;
         position = Point(0, 0);
         positionOffset = Point(0, 0);
+        bodyOffsetY = 0.0;
         collisionShape = "Rectangle";
         size = Point(0, 0);
         gravityScale = 1.0f;
@@ -82,6 +83,8 @@ struct ActorBodyDef
     FixtureType fixtureType;
     Point position;
     Point positionOffset;
+    // Di quanto il centro del corpo sta sotto la posizione: testa e piedi non sono sempre alla stessa distanza
+    double bodyOffsetY;
     std::string collisionShape;
     Point size;
     float gravityScale;
@@ -94,14 +97,14 @@ struct ActorBodyDef
     float density;
     float restitution;
     std::string prefabType;
-    // TODO: This is a bit hacky - used for ducking 
+    // TODO: un po' arrangiato, serve per abbassarsi
     bool isActive;
 
     std::vector<ActorFixtureDef> fixtureList;
 };
 
 //-------------------------------------------------------------------------------------------------
-// ElevatorDef - KinematicComponent
+// ElevatorDef - per KinematicComponent
 //-------------------------------------------------------------------------------------------------
 
 struct ElevatorDef
@@ -112,6 +115,7 @@ struct ElevatorDef
         hasStartBehaviour = false;
         hasStopBehaviour = false;
         hasOneWayBehaviour = false;
+        direction = 0;
     }
 
     TiXmlElement* ToXml()
@@ -155,10 +159,11 @@ struct ElevatorDef
     bool hasStartBehaviour;
     bool hasStopBehaviour;
     bool hasOneWayBehaviour;
+    int direction;      // verso di partenza, come sul tastierino numerico
 };
 
 //-------------------------------------------------------------------------------------------------
-// TogglePegDef - TogglePegAIComponent
+// TogglePegDef - per TogglePegAIComponent
 //-------------------------------------------------------------------------------------------------
 
 struct TogglePegDef
@@ -204,7 +209,7 @@ struct TogglePegDef
         cond_assert(strict, ParseValueFromXmlElem(&delay, pElem->FirstChildElement("Delay")));
     }
 
-    // All time values in miliseconds (ms)
+    // Tutti i tempi sono in millesimi di secondo
 
     bool isAlwaysOn;
     int timeOff;
@@ -215,7 +220,7 @@ struct TogglePegDef
 };
 
 //-------------------------------------------------------------------------------------------------
-// CrumblingPegDef - CrumblingPegAIComponent
+// CrumblingPegDef - per CrumblingPegAIComponent
 //-------------------------------------------------------------------------------------------------
 
 struct CrumblingPegDef
@@ -224,6 +229,8 @@ struct CrumblingPegDef
     {
         crumbleDelay = 0;
         crumbleFrameIdx = 0;
+        rowId = -1;
+        rowIdx = 0;
     }
 
     TiXmlElement* ToXml()
@@ -249,15 +256,19 @@ struct CrumblingPegDef
         cond_assert(strict, ParseValueFromXmlElem(&crumbleDelay, pElem->FirstChildElement("CrumbleDelay")));
         cond_assert(strict, ParseValueFromXmlElem(&crumbleFrameIdx, pElem->FirstChildElement("CrumbleFrameIdx")));
         cond_assert(strict, ParseValueFromXmlElem(&crumbleSound, pElem->FirstChildElement("CrumbleSound")));
+        ParseValueFromXmlElem(&rowId, pElem->FirstChildElement("RowId"));
+        ParseValueFromXmlElem(&rowIdx, pElem->FirstChildElement("RowIdx"));
     }
 
     int crumbleDelay;
     int crumbleFrameIdx;
     std::string crumbleSound;
+    int rowId;   // Fila di assi (-1 = da solo)
+    int rowIdx;  // Posto nella fila
 };
 
 //-------------------------------------------------------------------------------------------------
-// ProjectileDef - ProjectileAIComponent
+// ProjectileDef - per ProjectileAIComponent
 //-------------------------------------------------------------------------------------------------
 
 struct ProjectileDef
@@ -301,7 +312,7 @@ struct ProjectileDef
 };
 
 //-------------------------------------------------------------------------------------------------
-// ProjectileSpawnerDef - ProjectileSpawnerComponent
+// ProjectileSpawnerDef - per ProjectileSpawnerComponent
 //-------------------------------------------------------------------------------------------------
 
 struct ProjectileSpawnerDef
@@ -352,6 +363,9 @@ struct ProjectileSpawnerDef
         projectileDirection = StringToEnum_Direction(directionStr);
 
         cond_assert(strict, ParseValueFromXmlElem(&projectileSpawnOffset, pElem->FirstChildElement("ProjectileSpawnOffset"), "x", "y"));
+
+        // Facoltativa: pixel al secondo, al posto della velocita' del prototipo
+        ParseValueFromXmlElem(&projectileSpeed, pElem->FirstChildElement("ProjectileSpeed"));
     }
 
     std::string idleAnim;
@@ -367,45 +381,27 @@ struct ProjectileSpawnerDef
     ActorPrototype projectileProto;
     Direction projectileDirection;
     Point projectileSpawnOffset;
+    int projectileSpeed {0};
 };
 
-struct LocalAmbientSoundDef
+// Suono di sottofondo: ovunque, in una zona o da un punto. I tempi dicono quando si accende e si spegne
+struct AmbientSoundDef
 {
-    LocalAmbientSoundDef()
-    {
-    }
-
-    static LocalAmbientSoundDef CreateFromXml(TiXmlElement* pElem, bool strict)
-    {
-        LocalAmbientSoundDef def;
-        def.LoadFromXml(pElem, strict);
-        return def;
-    }
-
-    TiXmlElement* ToXml()
-    {
-        // TODO:
-        return NULL;
-    }
-
-    void LoadFromXml(TiXmlElement* pElem, bool strict)
-    {
-        assert(pElem != NULL);
-
-        cond_assert(strict, ParseValueFromXmlElem(&sound, pElem->FirstChildElement("Sound")));
-        cond_assert(strict, ParseValueFromXmlElem(&volume, pElem->FirstChildElement("Volume")));
-        cond_assert(strict, ParseValueFromXmlElem(&soundAreaSize, pElem->FirstChildElement("SoundAreaSize"), "width", "height"));
-        cond_assert(strict, ParseValueFromXmlElem(&soundAreaOffset, pElem->FirstChildElement("SoundAreaOffset"), "x", "y"));
-    }
-
     std::string sound;
-    int volume;
-    Point soundAreaSize;
-    Point soundAreaOffset;
+    int volume = 100;
+    bool bIsSpot = false;
+    bool bIsGlobal = false;
+    Point position;
+    SDL_Rect area = { 0, 0, 0, 0 };
+    SDL_Rect secondArea = { 0, 0, 0, 0 };
+    int minTimeOn = 0;
+    int maxTimeOn = 0;
+    int minTimeOff = 0;
+    int maxTimeOff = 0;
 };
 
 //-------------------------------------------------------------------------------------------------
-// DestroyableComponentDef - DestroyableComponent
+// DestroyableComponentDef - per DestroyableComponent
 //-------------------------------------------------------------------------------------------------
 
 struct DestroyableComponentDef
@@ -430,7 +426,7 @@ struct DestroyableComponentDef
 };
 
 //-------------------------------------------------------------------------------------------------
-// ElevatorStepDef - PathElevatorComponent
+// ElevatorStepDef - per PathElevatorComponent
 //-------------------------------------------------------------------------------------------------
 
 struct ElevatorStepDef
@@ -484,7 +480,7 @@ struct ElevatorStepDef
 };
 
 //-------------------------------------------------------------------------------------------------
-// PathElevatorDef - PathElevatorComponent
+// PathElevatorDef - per PathElevatorComponent
 //-------------------------------------------------------------------------------------------------
 
 struct PathElevatorDef
@@ -542,14 +538,15 @@ struct PathElevatorDef
 };
 
 //-------------------------------------------------------------------------------------------------
-// RopeDef - RopeComponent
+// RopeDef - per RopeComponent
 //-------------------------------------------------------------------------------------------------
 
 struct RopeDef
 {
     RopeDef()
     {
-        timeToFlayBackAndForth = 0;
+        swingTime = 1500;
+        startOffset = 0;
     }
 
     static RopeDef CreateFromXml(TiXmlElement* pElem, bool strict)
@@ -569,14 +566,16 @@ struct RopeDef
     {
         assert(pElem != NULL);
 
-        cond_assert(strict, ParseValueFromXmlElem(&timeToFlayBackAndForth, pElem->FirstChildElement("TimeToFlayBackAndForth")));
+        cond_assert(strict, ParseValueFromXmlElem(&swingTime, pElem->FirstChildElement("SwingTime")));
+        cond_assert(strict, ParseValueFromXmlElem(&startOffset, pElem->FirstChildElement("StartOffset")));
     }
 
-    int timeToFlayBackAndForth;
+    int swingTime;      // Durata in un solo verso
+    int startOffset;    // Punto di partenza
 };
 
 //-------------------------------------------------------------------------------------------------
-// SteppingGroundDef - SteppingGroundComponent
+// SteppingGroundDef - per SteppingGroundComponent
 //-------------------------------------------------------------------------------------------------
 
 struct SteppingGroundDef
@@ -618,7 +617,7 @@ struct SteppingGroundDef
 };
 
 //-------------------------------------------------------------------------------------------------
-// SpringBoardDef - SpringBoardComponent
+// SpringBoardDef - per SpringBoardComponent
 //-------------------------------------------------------------------------------------------------
 
 struct SpringBoardDef
@@ -665,7 +664,7 @@ struct SpringBoardDef
 };
 
 //-------------------------------------------------------------------------------------------------
-// AnimationDef - AnimationComponent
+// AnimationDef - per AnimationComponent
 //-------------------------------------------------------------------------------------------------
 
 struct AnimationDef
@@ -684,7 +683,7 @@ struct AnimationDef
 };
 
 //-------------------------------------------------------------------------------------------------
-// CollisionInfo - Contains collisonFlag an collisionMask for PhysicsComponent
+// CollisionInfo - che cos'e' un corpo e con che cosa si scontra
 //-------------------------------------------------------------------------------------------------
 
 struct CollisionInfo
@@ -706,7 +705,7 @@ struct CollisionInfo
 };
 
 //-------------------------------------------------------------------------------------------------
-// EnemyAttackAction - EnemyAIComponent, EnemyAIStateComponent
+// EnemyAttackAction - un colpo del nemico
 //-------------------------------------------------------------------------------------------------
 
 struct EnemyAttackAction
@@ -729,24 +728,24 @@ struct EnemyAttackAction
 
     DamageType attackDamageType;
 
-    // Used to spawn area damage
+    // Per creare la zona colpita
 
-    // Considering enemy is looking left
+    // Con il nemico girato a sinistra
     Point attackSpawnPositionOffset;
 
-    // Applicable only to melee attacks
+    // Solo per i colpi da vicino
     Point attackAreaSize;
 
-    // Damage which the attack will deal to enemies
+    // Danno fatto all'avversario
     uint32 damage;
 
-    // Enemy agro range bound to this attack action - attack action
-    // can only be performed when enemy is within it
+    // Distanza a cui il nemico usa questo colpo:
+    // lo fa solo se l'avversario e' qui dentro
     ActorFixtureDef agroSensorFixture;
 };
 
 //-------------------------------------------------------------------------------------------------
-// PredefinedMove - EnemyAIComponent, EnemyAIStateComponent
+// PredefinedMove - uno spostamento gia' deciso
 //-------------------------------------------------------------------------------------------------
 
 struct PredefinedMove
@@ -764,7 +763,7 @@ struct PredefinedMove
 };
 
 //-------------------------------------------------------------------------------------------------
-// SoundInfo - Used as definition of sound being played
+// SoundInfo - dati di un suono da far sentire
 //-------------------------------------------------------------------------------------------------
 
 struct SoundInfo
@@ -775,9 +774,6 @@ struct SoundInfo
         soundVolume = 100;
         loops = 0;
         setPositionEffect = false;
-        setDistanceEffect = false;
-        maxHearDistance = 0;
-        attentuationFactor = 1.0f;
     }
 
     SoundInfo(std::string sound) : SoundInfo()
@@ -789,29 +785,26 @@ struct SoundInfo
     bool isMusic;
     int soundVolume;
     int loops;
-    bool setPositionEffect;
-    bool setDistanceEffect;
-    float maxHearDistance;
-    float attentuationFactor;
+    bool setPositionEffect;     // Si sente dal lato in cui si trova
     Point soundSourcePosition;
 };
 
+// Volume, ripetizioni e lato da cui arriva un suono
 struct SoundProperties
 {
     SoundProperties()
     {
         volume = 100;
         loops = 0;
-        angle = 0;
-        distance = 0;
+        pan = 0;
     }
 
     int volume;
     int loops;
-    int angle;
-    int distance;
+    int pan;                    // Da -100 (sinistra) a 100 (destra)
 };
 
+// Un attore da creare: quale, dove e con che spinta
 struct ActorSpawnInfo
 {
     ActorSpawnInfo()

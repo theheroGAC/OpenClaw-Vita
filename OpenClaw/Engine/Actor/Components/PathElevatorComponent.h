@@ -4,6 +4,7 @@
 #include "../../SharedDefines.h"
 #include "../ActorComponent.h"
 
+// Ascensore che segue un percorso a tappe
 class PathElevatorComponent : public ActorComponent
 {
 public:
@@ -24,18 +25,13 @@ public:
 
 private:
     Point CalculateSpeed(double speed, Direction dir);
-    void ChangeToNextStep();
-    bool ShouldChangeDirection(const Point& newPosition);
+    // Dove deve stare adesso, contando dall'inizio del livello
+    Point GetPathPosition(Point& speedNow);
 
-    // XML data
+    // Dati letti dall'XML
     PathElevatorDef m_Properties;
 
-    // Internal properties
-    ElevatorStepDef m_CurrentStepDef;
-    int m_CurrentStepDefIdx;
-    Direction m_CurrentDirection;
-    int m_StepTime;
-    double m_StepElapsedDistance;
+    // Dati interni
     Point m_LastPosition;
     Point m_CurrentSpeed;
     Point m_InitialPosition;

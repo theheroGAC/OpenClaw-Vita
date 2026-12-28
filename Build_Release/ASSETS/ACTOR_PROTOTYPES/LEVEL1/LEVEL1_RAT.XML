@@ -1,6 +1,6 @@
 <Actor Type="Rat" ActorPrototypeName="ActorPrototype_Level1_Rat">
     <PositionComponent>
-        <!-- DEFINED IN CODE -->
+        <!-- LO DECIDE IL CODICE -->
         <Position x="-1" y="-1" />
     </PositionComponent>
     <ActorRenderComponent>
@@ -19,11 +19,11 @@
         <TriggerFinitedTimes>1000</TriggerFinitedTimes>
     </TriggerComponent>
     <HealthComponent>
-        <Health>5</Health>
-        <MaxHealth>5</MaxHealth>
+        <Health>1</Health>
+        <MaxHealth>1</MaxHealth>
     </HealthComponent>
     <LootComponent>
-        <!-- DEFINED IN CODE -->
+        <!-- LO DECIDE IL CODICE -->
     </LootComponent>
     <EnemyAIComponent>
         <DeathAnimation>dead</DeathAnimation>
@@ -32,12 +32,15 @@
         </Sounds>
     </EnemyAIComponent>
     <PatrolEnemyAIStateComponent>
+        <OriginalBrain>
+            <Kind>Rat</Kind>
+        </OriginalBrain>
         <IsAlwaysIdle>false</IsAlwaysIdle>
         <StatePriority>0</StatePriority>
         <PatrolSpeed>1.300000</PatrolSpeed>
-        <!-- DEFINED IN CODE -->
+        <!-- LO DECIDE IL CODICE -->
         <LeftPatrolBorder>0</LeftPatrolBorder>
-        <!-- DEFINED IN CODE -->
+        <!-- LO DECIDE IL CODICE -->
         <RightPatrolBorder>0</RightPatrolBorder>
         <RetainDirection>true</RetainDirection>
         <IdleAction>
@@ -48,29 +51,6 @@
             <Animation>walk</Animation>
         </WalkAction>
     </PatrolEnemyAIStateComponent>
-    <RangedAttackAIStateComponent>
-        <StatePriority>10</StatePriority>
-        <Attacks>
-            <AttackAction>
-                <Animation>throweastwest</Animation>
-                <AttackAnimFrameIdx>2</AttackAnimFrameIdx>
-                <AttackSpawnPositionOffset x="-10" y="5" />
-                <ProjectilePrototype>ActorPrototype_Level1_RatBomb</ProjectilePrototype>
-                <AgroSensorFixture>
-                    <FixtureType>EnemyAIRangedSensor</FixtureType>
-                    <CollisionShape>Rectangle</CollisionShape>
-                    <IsSensor>true</IsSensor>
-                    <Size width="1000" height="50" />
-                    <Offset x="0" y="0" />
-                    <CollisionFlag>4</CollisionFlag>
-                    <CollisionMask>2</CollisionMask>
-                    <Friction>0.000000</Friction>
-                    <Density>0.000000</Density>
-                    <Restitution>0.000000</Restitution>
-                </AgroSensorFixture>
-            </AttackAction>
-        </Attacks>
-    </RangedAttackAIStateComponent>
     <PhysicsComponent>
         <BodyType>Dynamic</BodyType>
         <HasFootSensor>false</HasFootSensor>
@@ -81,6 +61,7 @@
         <PositionOffset x="0" y="0" />
         <CollisionShape>Rectangle</CollisionShape>
         <CollisionSize width="40" height="41" />
+        <BodyOffsetY>12.5</BodyOffsetY>
         <GravityScale>1.000000</GravityScale>
         <HasInitialSpeed>false</HasInitialSpeed>
         <HasInitialImpulse>false</HasInitialImpulse>
@@ -122,6 +103,6 @@
             <Density>0.000000</Density>
             <Restitution>0.000000</Restitution>
         </ActorFixture>
-        <Damage>10</Damage>
+        <Damage>5</Damage>
     </DamageAuraComponent>
 </Actor>

@@ -10,6 +10,8 @@ target_sources(openclaw
     ${CMAKE_CURRENT_SOURCE_DIR}/ControllableComponent.h
     ${CMAKE_CURRENT_SOURCE_DIR}/DestroyableComponent.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ExplodeableComponent.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/PowderKegComponent.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/LiftableComponent.h
     ${CMAKE_CURRENT_SOURCE_DIR}/GlitterComponent.h
     ${CMAKE_CURRENT_SOURCE_DIR}/KinematicComponent.h
     ${CMAKE_CURRENT_SOURCE_DIR}/LootComponent.h
@@ -29,6 +31,8 @@ target_sources(openclaw
     ${CMAKE_CURRENT_SOURCE_DIR}/ControllableComponent.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/DestroyableComponent.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ExplodeableComponent.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/PowderKegComponent.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/LiftableComponent.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/GlitterComponent.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/KinematicComponent.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/LootComponent.cpp
@@ -39,16 +43,14 @@ target_sources(openclaw
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundComponent.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Template.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/PredefinedMoveComponent.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/GlobalAmbientSoundComponent.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/GlobalAmbientSoundComponent.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/AmbientSoundComponent.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/AmbientSoundComponent.h
     ${CMAKE_CURRENT_SOURCE_DIR}/FollowableComponent.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/FollowableComponent.h
     ${CMAKE_CURRENT_SOURCE_DIR}/SingleAnimationComponent.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SingleAnimationComponent.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ProjectileSpawnerComponent.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ProjectileSpawnerComponent.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/LocalAmbientSoundComponent.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/LocalAmbientSoundComponent.h
     ${CMAKE_CURRENT_SOURCE_DIR}/PathElevatorComponent.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/PathElevatorComponent.h
     ${CMAKE_CURRENT_SOURCE_DIR}/FloorSpikeComponent.cpp
@@ -65,6 +67,10 @@ target_sources(openclaw
     ${CMAKE_CURRENT_SOURCE_DIR}/SawBladeComponent.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ConveyorBeltComponent.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ConveyorBeltComponent.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/EncounterUtil.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/EncounterUtil.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/HazardComponents.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/HazardComponents.h
 )
 
 add_subdirectory(AIComponents)

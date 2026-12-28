@@ -1,6 +1,8 @@
 #include "GlitterComponent.h"
+#include "../../GameApp/BaseGameApp.h"
 #include "PositionComponent.h"
 #include "PhysicsComponent.h"
+#include "RenderComponent.h"
 #include "../../Events/EventMgr.h"
 #include "../../Events/Events.h"
 
@@ -8,8 +10,8 @@
 
 const char* GlitterComponent::g_Name = "GlitterComponent";
 
-// This whole thing feels like a HACK
-// This component (e.g. actor) is created in PowerupComponent component
+// Soluzione un po' arrangiata:
+// questo componente viene creato da PowerupComponent
 
 GlitterComponent::GlitterComponent()
     :
@@ -41,7 +43,7 @@ bool GlitterComponent::VInit(TiXmlElement* pData)
     {
         m_FollowOwner = std::string(pElem->GetText()) == "true";
     }
-    // 3 Types: "Glitter_Yellow", "Glitter_Red", "Glitter_Green"
+    // Tre tipi: "Glitter_Yellow", "Glitter_Red", "Glitter_Green"
     if (TiXmlElement* pElem = pData->FirstChildElement("GlitterType"))
     {
         m_GlitterType = pElem->GetText();
@@ -50,17 +52,20 @@ bool GlitterComponent::VInit(TiXmlElement* pData)
     return true;
 }
 
+// Crea il luccichio, se nelle opzioni ci sono tutti i dettagli
 void GlitterComponent::VPostInit()
 {
     m_pPositonComponent = m_pOwner->GetPositionComponent().get();
     assert(m_pPositonComponent);
 
-    if (m_SpawnImmediate)
+    if (m_SpawnImmediate && g_pApp->GetGameConfig()->highDetail)
     {
-        m_pGlitter = ActorTemplates::CreateGlitter(m_GlitterType, m_pPositonComponent->GetPosition());
+        m_pGlitter = ActorTemplates::CreateGlitter(m_GlitterType, m_pPositonComponent->GetPosition(),
+            (zIndexes)(ActorRenderComponent::GetDepthOf(m_pOwner) + 1));
     }
 }
 
+// Per ora non si salva niente
 TiXmlElement* GlitterComponent::VGenerateXml()
 {
     return NULL;
@@ -72,26 +77,28 @@ TiXmlElement* GlitterComponent::VGenerateXml()
 
 void GlitterComponent::VUpdate(uint32 msDiff)
 {
-    // Update position if necessary
+    // Aggiorna la posizione, se serve
     if (m_pGlitter && m_FollowOwner)
     {
         shared_ptr<EventData_Move_Actor> pEvent(new EventData_Move_Actor(m_pGlitter->GetGUID(), m_pPositonComponent->GetPosition()));
         IEventMgr::Get()->VTriggerEvent(pEvent);
     }
-    // Spawn glitter
-    else if (!m_pGlitter && m_Active)
+    // Crea il luccichio
+    else if (!m_pGlitter && m_Active && !m_SpawnImmediate && g_pApp->GetGameConfig()->highDetail)
     {
         shared_ptr<PhysicsComponent> pPhysicsComponent = m_pOwner->GetPhysicsComponent();
         assert(pPhysicsComponent && "Sparkle not spawned in post init and sparkle cannot be spawned in update");
 
-        // Spawn sparkle if actor is still
+        // Crea una scintilla se l'attore e' fermo
         if (pPhysicsComponent && !pPhysicsComponent->IsAwake())
         {
-            m_pGlitter = ActorTemplates::CreateGlitter(m_GlitterType, m_pPositonComponent->GetPosition());
+            m_pGlitter = ActorTemplates::CreateGlitter(m_GlitterType, m_pPositonComponent->GetPosition(),
+                (zIndexes)(ActorRenderComponent::GetDepthOf(m_pOwner) + 1));
         }
     }
 }
 
+// Toglie il luccichio
 void GlitterComponent::Deactivate()
 {
     m_Active = false;

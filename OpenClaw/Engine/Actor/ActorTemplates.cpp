@@ -1,6 +1,10 @@
+#include "Components/RenderComponent.h"
 #include "ActorTemplates.h"
+#include "../Physics/ClawPhysics.h"
 #include "../GameApp/BaseGameApp.h"
 #include "../GameApp/BaseGameLogic.h"
+#include "Components/PositionComponent.h"
+#include "Components/SingleAnimationComponent.h"
 #include "../Events/EventMgr.h"
 #include "../Events/Events.h"
 
@@ -10,13 +14,14 @@ namespace ActorTemplates
 {
     typedef TiXmlElement* (*PickupCreationFunction)(PickupType pickupType, const std::string& imageSet, const std::string& pickupSound, const Point& position, bool isStatic, const ParamMap& paramMap);
 
+    // Per ogni oggetto da raccogliere, la funzione che lo crea
     struct PickupCreationTable
     {
         PickupType pickupType;
         PickupCreationFunction creationFunction;
     };
 
-    // Need to forward declare this
+    // Serve dichiararla prima
     TiXmlElement* CreateXmlData_TreasurePickupActor(PickupType pickupType, const std::string& imageSet, const std::string& pickupSound, const Point& position, bool isStatic, const ParamMap& paramMap);
     TiXmlElement* CreateXmlData_AmmoPickupActor(PickupType pickupType, const std::string& imageSet, const std::string& pickupSound, const Point& position, bool isStatic, const ParamMap& paramMap);
     TiXmlElement* CreateXmlData_PowerupPickupActor(PickupType pickupType, const std::string& imageSet, const std::string& pickupSound, const Point& position, bool isStatic, const ParamMap& paramMap);
@@ -24,6 +29,7 @@ namespace ActorTemplates
     TiXmlElement* CreateXmlData_LifePickupActor(PickupType pickupType, const std::string& imageSet, const std::string& pickupSound, const Point& position, bool isStatic, const ParamMap& paramMap);
     TiXmlElement* CreateXmlData_WarpPickupActor(PickupType pickupType, const std::string& imageSet, const std::string& pickupSound, const Point& position, bool isStatic, const ParamMap& paramMap);
     TiXmlElement* CreateXmlData_MappiecePickupActor(PickupType pickupType, const std::string& imageSet, const std::string& pickupSound, const Point& position, bool isStatic, const ParamMap& paramMap);
+    TiXmlElement* CreateXmlData_CursePickupActor(PickupType pickupType, const std::string& imageSet, const std::string& pickupSound, const Point& position, bool isStatic, const ParamMap& paramMap);
 
     PickupCreationTable g_PickupCreationTable[] =
     {
@@ -62,12 +68,12 @@ namespace ActorTemplates
         { PickupType_Warp,                      &CreateXmlData_WarpPickupActor },
         { PickupType_Treasure_Coins,            &CreateXmlData_TreasurePickupActor },
         { PickupType_Ammo_Dynamite,             &CreateXmlData_AmmoPickupActor },
-        { PickupType_Curse_Ammo,                NULL },
-        { PickupType_Curse_Magic,               NULL },
-        { PickupType_Curse_Health,              NULL },
-        { PickupType_Curse_Death,               NULL },
-        { PickupType_Curse_Treasure,            NULL },
-        { PickupType_Curse_Freeze,              NULL },
+        { PickupType_Curse_Ammo,                &CreateXmlData_CursePickupActor },
+        { PickupType_Curse_Magic,               &CreateXmlData_CursePickupActor },
+        { PickupType_Curse_Health,              &CreateXmlData_CursePickupActor },
+        { PickupType_Curse_Death,               &CreateXmlData_CursePickupActor },
+        { PickupType_Curse_Treasure,            &CreateXmlData_CursePickupActor },
+        { PickupType_Curse_Freeze,              &CreateXmlData_CursePickupActor },
         { PickupType_Treasure_Chalices_Red,     &CreateXmlData_TreasurePickupActor },
         { PickupType_Treasure_Chalices_Green,   &CreateXmlData_TreasurePickupActor },
         { PickupType_Treasure_Chalices_Blue,    &CreateXmlData_TreasurePickupActor },
@@ -88,6 +94,7 @@ namespace ActorTemplates
         { PickupType_Powerup_FrostSword,        &CreateXmlData_PowerupPickupActor },
         { PickupType_BossWarp,                  &CreateXmlData_WarpPickupActor },
         { PickupType_Level2_Gem,                &CreateXmlData_MappiecePickupActor },
+        { PickupType_EndFlag,                   &CreateXmlData_MappiecePickupActor },
         { PickupType_Max,                       NULL },
     };
 
@@ -135,7 +142,7 @@ namespace ActorTemplates
             { "GAME_CURSES_AMMO", PickupType_Curse_Ammo },
             { "GAME_CURSES_MAGIC", PickupType_Curse_Magic },
             { "GAME_CURSES_HEALTH", PickupType_Curse_Health },
-            { "GAME_CURSES_DEATJ", PickupType_Curse_Death },
+            { "GAME_CURSES_LIFE", PickupType_Curse_Death },
             { "GAME_CURSES_TREASURE", PickupType_Curse_Treasure },
             { "GAME_CURSES_FREEZE", PickupType_Curse_Freeze },
             { "GAME_TREASURE_CHALICES_RED", PickupType_Treasure_Chalices_Red },
@@ -157,6 +164,7 @@ namespace ActorTemplates
             { "GAME_POWERUPS_FIRESWORD", PickupType_Powerup_FireSword }, 
             { "GAME_POWERUPS_ICESWORD", PickupType_Powerup_FrostSword },
             { "GAME_BOSSWARP", PickupType_BossWarp },
+            { "GAME_CHECKEDFLAG", PickupType_EndFlag },
         };
 
         auto findIt = s_ImageSetToPickupTypeMap.find(pickupImageSet);
@@ -211,7 +219,7 @@ namespace ActorTemplates
             { PickupType_Curse_Ammo,                "GAME_CURSES_AMMO" },
             { PickupType_Curse_Magic,               "GAME_CURSES_MAGIC" },
             { PickupType_Curse_Health,              "GAME_CURSES_HEALTH" },
-            { PickupType_Curse_Death,               "GAME_CURSES_DEATJ" },
+            { PickupType_Curse_Death,               "GAME_CURSES_LIFE" },
             { PickupType_Curse_Treasure,            "GAME_CURSES_TREASURE" },
             { PickupType_Curse_Freeze,              "GAME_CURSES_FREEZE" },
             { PickupType_Treasure_Chalices_Red,     "GAME_TREASURE_CHALICES_RED" },
@@ -233,6 +241,7 @@ namespace ActorTemplates
             { PickupType_Powerup_LightningSword,    "GAME_POWERUPS_LIGHTNINGSWORD" },
             { PickupType_Powerup_FrostSword,        "GAME_POWERUPS_ICESWORD" },
             { PickupType_BossWarp,                  "GAME_BOSSWARP" },
+            { PickupType_EndFlag,                   "GAME_CHECKEDFLAG" },
             { PickupType_Level2_Gem,                "LEVEL_GEM" },
         };
 
@@ -283,12 +292,12 @@ namespace ActorTemplates
         { PickupType_Warp,                      SOUND_GAME_ENTER_WARP },
         { PickupType_Treasure_Coins,            SOUND_GAME_TREASURE_COIN },
         { PickupType_Ammo_Dynamite,             SOUND_GAME_PICKUP_AMMUNITION },
-        { PickupType_Curse_Ammo, "" },
-        { PickupType_Curse_Magic, "" },
-        { PickupType_Curse_Health, "" },
-        { PickupType_Curse_Death, "" },
-        { PickupType_Curse_Treasure, "" },
-        { PickupType_Curse_Freeze, "" },
+        { PickupType_Curse_Ammo, "/GAME/SOUNDS/CASTCURSE.WAV" },
+        { PickupType_Curse_Magic, "/GAME/SOUNDS/CASTCURSE.WAV" },
+        { PickupType_Curse_Health, "/GAME/SOUNDS/CASTCURSE.WAV" },
+        { PickupType_Curse_Death, "/GAME/SOUNDS/CASTCURSE.WAV" },
+        { PickupType_Curse_Treasure, "/GAME/SOUNDS/CASTCURSE.WAV" },
+        { PickupType_Curse_Freeze, "/GAME/SOUNDS/CASTCURSE.WAV" },
         { PickupType_Treasure_Chalices_Red,     SOUND_GAME_TREASURE_CHALICE },
         { PickupType_Treasure_Chalices_Green,   SOUND_GAME_TREASURE_CHALICE },
         { PickupType_Treasure_Chalices_Blue,    SOUND_GAME_TREASURE_CHALICE },
@@ -308,25 +317,29 @@ namespace ActorTemplates
         { PickupType_Powerup_LightningSword,    SOUND_CLAW_PICKUP_LIGHTNING_SWORD },
         { PickupType_Powerup_FrostSword,        SOUND_CLAW_PICKUP_FROST_SWORD },
         { PickupType_BossWarp,                  SOUND_GAME_ENTER_WARP },
+        { PickupType_EndFlag,                   SOUND_GAME_MAPPIECE },
         { PickupType_Level2_Gem,                SOUND_GAME_MAPPIECE },
     };
 
     //=====================================================================================================================
-    // Helper functions
+    // Funzioni di aiuto
     //=====================================================================================================================
 
-    StrongActorPtr CreateAndReturnActor(TiXmlElement* pData)
+    StrongActorPtr CreateAndReturnActor(TiXmlElement* pData, bool bDeleteData = true)
     {
         assert(pData && "Failed to create xml data for actor");
 
         StrongActorPtr pActor = g_pApp->GetGameLogic()->VCreateActor(pData, NULL);
         assert(pActor && "Failed to create actor");
 
-        // Just to be consistent
+        // Solo per uniformita'
         shared_ptr<EventData_New_Actor> pNewActorEvent(new EventData_New_Actor(pActor->GetGUID()));
         IEventMgr::Get()->VQueueEvent(pNewActorEvent);
 
-        SAFE_DELETE(pData);
+        if (bDeleteData)
+        {
+            SAFE_DELETE(pData);
+        }
 
         return pActor;
     }
@@ -368,7 +381,7 @@ namespace ActorTemplates
         uint32 points = 0;
         if (imageSet == "GAME_TREASURE_COINS") points = 100;
         else if (imageSet == "GAME_TREASURE_GOLDBARS") points = 500;
-        else if (imageSet == "GAME_TREASURE_NECKLACE") points = 10000;
+        else if (imageSet == "GAME_TREASURE_NECKLACE") points = 2500;
         else if (imageSet.find("GAME_TREASURE_RINGS") != std::string::npos) points = 1500;
         else if (imageSet.find("GAME_TREASURE_CHALICES") != std::string::npos) points = 2500;
         else if (imageSet.find("GAME_TREASURE_CROSSES") != std::string::npos) points = 5000;
@@ -405,12 +418,12 @@ namespace ActorTemplates
 
     std::pair<std::string, uint32> GetAmmoCountAndTypeFromImageset(const std::string& imageSet)
     {
-        if (imageSet == "GAME_AMMO_SHOT") return std::make_pair("Pistol", 10);
-        else if (imageSet == "GAME_AMMO_SHOTBAG") return std::make_pair("Pistol", 15);
+        if (imageSet == "GAME_AMMO_SHOT") return std::make_pair("Pistol", 5);
+        else if (imageSet == "GAME_AMMO_SHOTBAG") return std::make_pair("Pistol", 10);
         else if (imageSet == "GAME_AMMO_DEATHBAG") return std::make_pair("Pistol", 25);
         else if (imageSet == "GAME_MAGIC_GLOW") return std::make_pair("Magic", 5);
         else if (imageSet == "GAME_MAGIC_STARGLOW") return std::make_pair("Magic", 10);
-        else if (imageSet == "GAME_MAGIC_MAGICCLAW") return std::make_pair("Magic", 25);
+        else if (imageSet == "GAME_MAGIC_MAGICCLAW") return std::make_pair("Magic", 35);
         else if (imageSet == "GAME_DYNAMITE") return std::make_pair("Dynamite", 5);
         else
         {
@@ -483,27 +496,12 @@ namespace ActorTemplates
         else if (score == 25000) { return "/GAME/IMAGES/POINTS/FRAME9*"; }
         else
         {
-            LOG_ERROR("Conflicting score: " + ToStr(score));
-            assert(false && "Invalid score number");
+            // Per gli altri punteggi non c'e' un numero apposta
+            return "/GAME/IMAGES/POINTS/FRAME0*";
         }
 
-        // Never reached but stops compiler from complaining
+        // Non ci arriva mai, ma il compilatore la vuole
         return "";
-    }
-
-    int GetOffsetYByZCoord(int zCoord)
-    {
-        // Max Z coordinate from wwd file.
-        const int maxZCoord = (int) zIndexes::MaxIndex;
-        // Ground height in px (It's about a half tile height)
-        const int maxOffset = 32;
-        // Offset of object with middle Z Coord (maxZCoord/2)
-        // Ground already has a fixture ~8px
-        const int middleOffset = (maxOffset / 2) - 8;
-
-        const int normalized = zCoord - maxZCoord / 2;
-        const double coef = (double) maxZCoord / maxOffset;
-        return (int) -(normalized / coef + middleOffset);
     }
 
     std::string FixtureTypeToString(FixtureType fixtureType)
@@ -632,7 +630,7 @@ namespace ActorTemplates
     }
 
     //=====================================================================================================================
-    // General functions for creating components
+    // Funzioni generali che creano i componenti
     //=====================================================================================================================
     TiXmlElement* CreatePositionComponent(double x, double y)
     {
@@ -784,7 +782,7 @@ namespace ActorTemplates
         XML_ADD_TEXT_ELEMENT("GravityScale", ToStr(pBodyDef->gravityScale).c_str(), pPhysicsComponent);
         XML_ADD_TEXT_ELEMENT("HasInitialSpeed", ToStr(pBodyDef->setInitialSpeed).c_str(), pPhysicsComponent);
         XML_ADD_TEXT_ELEMENT("HasInitialImpulse", ToStr(pBodyDef->setInitialImpulse).c_str(), pPhysicsComponent);
-        XML_ADD_2_PARAM_ELEMENT("InitialSpeed", "x", pBodyDef->initialSpeed.x, "y", pBodyDef->initialSpeed.y, pPhysicsComponent);
+        XML_ADD_2_PARAM_ELEMENT("InitialSpeed", "x", ToStr(pBodyDef->initialSpeed.x).c_str(), "y", ToStr(pBodyDef->initialSpeed.y).c_str(), pPhysicsComponent);
         XML_ADD_TEXT_ELEMENT("CollisionFlag", ToStr(pBodyDef->collisionFlag).c_str(), pPhysicsComponent);
         XML_ADD_TEXT_ELEMENT("CollisionMask", ToStr(pBodyDef->collisionMask).c_str(), pPhysicsComponent);
         XML_ADD_TEXT_ELEMENT("Friction", ToStr(pBodyDef->friction).c_str(), pPhysicsComponent);
@@ -792,7 +790,7 @@ namespace ActorTemplates
         XML_ADD_TEXT_ELEMENT("Restitution", ToStr(pBodyDef->restitution).c_str(), pPhysicsComponent);
         XML_ADD_TEXT_ELEMENT("PrefabType", pBodyDef->prefabType.c_str(), pPhysicsComponent);
 
-        // Convert actor's fixtures to xml
+        // Scrive in XML le parti del corpo dell'attore
         for (const ActorFixtureDef &fixture : pBodyDef->fixtureList)
         {
             pPhysicsComponent->LinkEndChild(ActorFixtureDefToXml(&fixture));
@@ -1036,36 +1034,28 @@ namespace ActorTemplates
     }
 
     //=====================================================================================================================
-    // Specific functions for creating specific actors
+    // Funzioni che creano ogni tipo di attore
     //=====================================================================================================================
 
     TiXmlElement* CreateXmlData_SoundTriggerActor(const std::string& sound, const Point& position, const Point& size, int enterCount, bool activateDialog)
     {
-        // General stuff
+        // Cose comuni a tutti
 
         TiXmlElement* pActorElem = new TiXmlElement("Actor");
         pActorElem->SetAttribute("Type", sound.c_str());
 
         pActorElem->LinkEndChild(CreatePositionComponent(position.x, position.y));
-        pActorElem->LinkEndChild(CreateTriggerComponent(enterCount, false, false));
 
-        ActorBodyDef bodyDef;
-        bodyDef.makeSensor = true;
-        bodyDef.bodyType = b2_staticBody;
-        bodyDef.fixtureType = FixtureType_Pickup;
-        bodyDef.position = position;
-        bodyDef.collisionFlag = CollisionFlag_Pickup;
-        bodyDef.collisionMask = CollisionFlag_Controller | CollisionFlag_InvisibleController;
-        bodyDef.fixtureType = FixtureType_Trigger;
-        bodyDef.size = size;
-
-        pActorElem->LinkEndChild(CreatePhysicsComponent(&bodyDef));
-
-        // SoundTrigger specific
+        // Solo per SoundTrigger
         TiXmlElement* pSoundTriggerElem = new TiXmlElement("SoundTriggerComponent");
 
         XML_ADD_TEXT_ELEMENT("EnterCount", ToStr(enterCount).c_str(), pSoundTriggerElem);
         XML_ADD_TEXT_ELEMENT("ActivateDialog", ToStr(activateDialog).c_str(), pSoundTriggerElem);
+
+        TiXmlElement* pSizeElem = new TiXmlElement("Size");
+        pSizeElem->SetAttribute("width", (int)size.x);
+        pSizeElem->SetAttribute("height", (int)size.y);
+        pSoundTriggerElem->LinkEndChild(pSizeElem);
 
         std::string soundPath = GetSoundPathFromClawPath(sound);
         XML_ADD_TEXT_ELEMENT("Sound", soundPath.c_str(), pSoundTriggerElem);
@@ -1075,7 +1065,7 @@ namespace ActorTemplates
         return pActorElem;
     }
 
-    TiXmlElement* CreateXmlData_SoundTriggerActor(const std::string& sound, const std::string& logicName, const Point& position, const SDL_Rect& presetPosition, int enterCount)
+    TiXmlElement* CreateXmlData_SoundTriggerActor(const std::string& sound, const std::string& logicName, const Point& position, int enterCount)
     {
         Point size;
         if (logicName.find("Tiny") != std::string::npos)
@@ -1109,43 +1099,37 @@ namespace ActorTemplates
 
         bool activateDialog = logicName.find("ClawDialog") != std::string::npos;
 
-        // Position is already preset
-        if (presetPosition.x != 0)
-        {
-            //position.Set(presetPosition.x, presetPosition.y);
-            //size.Set(presetPosition.w - presetPosition.x, presetPosition.h - presetPosition.y);
-
-            size.x = std::min((int)size.x, presetPosition.w - presetPosition.x);
-            size.y = std::min((int)size.y, presetPosition.h - presetPosition.y);
-        }
-
         return CreateXmlData_SoundTriggerActor(sound, position, size, enterCount, activateDialog);
     }
 
-    TiXmlElement* CreateXmlData_GlobalAmbientSoundActor(
-        const std::string& sound,
-        int soundVolume,
-        int minTimeOff,
-        int maxTimeOff,
-        int minTimeOn,
-        int maxTimeOn,
-        bool isLooping)
+    static void AddArea(TiXmlElement* pParent, const char* name, const SDL_Rect& area)
+    {
+        TiXmlElement* pArea = new TiXmlElement(name);
+        pArea->SetAttribute("x", area.x);
+        pArea->SetAttribute("y", area.y);
+        pArea->SetAttribute("width", area.w);
+        pArea->SetAttribute("height", area.h);
+        pParent->LinkEndChild(pArea);
+    }
+
+    TiXmlElement* CreateXmlData_AmbientSoundActor(const AmbientSoundDef& def)
     {
         TiXmlElement* pActorElem = new TiXmlElement("Actor");
-        pActorElem->SetAttribute("Type", sound.c_str());
+        pActorElem->SetAttribute("Type", def.sound.c_str());
 
-        std::string soundPath = GetSoundPathFromClawPath(sound);
-
-        TiXmlElement* pGlobalSoundComponent = new TiXmlElement("GlobalAmbientSoundComponent");
-        XML_ADD_TEXT_ELEMENT("Sound", soundPath.c_str(), pGlobalSoundComponent);
-        XML_ADD_TEXT_ELEMENT("SoundVolume", ToStr(soundVolume).c_str(), pGlobalSoundComponent);
-        XML_ADD_TEXT_ELEMENT("MinTimeOff", ToStr(minTimeOff).c_str(), pGlobalSoundComponent);
-        XML_ADD_TEXT_ELEMENT("MaxTimeOff", ToStr(maxTimeOff).c_str(), pGlobalSoundComponent);
-        XML_ADD_TEXT_ELEMENT("MinTimeOn", ToStr(minTimeOn).c_str(), pGlobalSoundComponent);
-        XML_ADD_TEXT_ELEMENT("MaxTimeOn", ToStr(maxTimeOn).c_str(), pGlobalSoundComponent);
-        XML_ADD_TEXT_ELEMENT("IsLooping", ToStr(isLooping).c_str(), pGlobalSoundComponent);
-
-        pActorElem->LinkEndChild(pGlobalSoundComponent);
+        TiXmlElement* pSound = new TiXmlElement("AmbientSoundComponent");
+        XML_ADD_TEXT_ELEMENT("Sound", GetSoundPathFromClawPath(def.sound).c_str(), pSound);
+        XML_ADD_TEXT_ELEMENT("SoundVolume", ToStr(def.volume).c_str(), pSound);
+        XML_ADD_TEXT_ELEMENT("IsSpot", ToStr(def.bIsSpot).c_str(), pSound);
+        XML_ADD_TEXT_ELEMENT("IsAwake", ToStr(def.bIsGlobal).c_str(), pSound);
+        XML_ADD_2_PARAM_ELEMENT("Position", "x", ToStr((int)def.position.x).c_str(), "y", ToStr((int)def.position.y).c_str(), pSound);
+        AddArea(pSound, "Area", def.area);
+        AddArea(pSound, "SecondArea", def.secondArea);
+        XML_ADD_TEXT_ELEMENT("MinTimeOn", ToStr(def.minTimeOn).c_str(), pSound);
+        XML_ADD_TEXT_ELEMENT("MaxTimeOn", ToStr(def.maxTimeOn).c_str(), pSound);
+        XML_ADD_TEXT_ELEMENT("MinTimeOff", ToStr(def.minTimeOff).c_str(), pSound);
+        XML_ADD_TEXT_ELEMENT("MaxTimeOff", ToStr(def.maxTimeOff).c_str(), pSound);
+        pActorElem->LinkEndChild(pSound);
 
         return pActorElem;
     }
@@ -1180,7 +1164,24 @@ namespace ActorTemplates
         return defaultVal;
     }
 
-    // TODO: What is this function specifically for ? Only dynamically spawned pickups ?
+    // Un oggetto che salta fuori parte in una direzione a caso, sempre verso l'alto
+    static Point GetRandomPickupSpeed()
+    {
+        double speedX = 0.5 + (rand() % 100) / 50.0;
+        const double speedY = -(1 + (rand() % 100) / 50.0);
+        if (rand() % 2 == 1) { speedX *= -1; }
+        return Point(speedX, speedY);
+    }
+
+    // Cambia il posto in una scheda gia' pronta
+    static void SetActorPosition(TiXmlElement* pActorElem, const Point& position)
+    {
+        TiXmlElement* pPosition = pActorElem->FirstChildElement("PositionComponent")->FirstChildElement("Position");
+        pPosition->SetAttribute("x", (int)position.x);
+        pPosition->SetAttribute("y", (int)position.y);
+    }
+
+    // TODO: a cosa serve di preciso? Solo per gli oggetti che nascono durante il gioco?
     TiXmlElement* CreateXmlData_GeneralPickupActor(const std::string& imageSet, const Point& position, zIndexes zCoord, bool isStatic, const ParamMap& paramMap)
     {
         TiXmlElement* pActorElem = new TiXmlElement("Actor");
@@ -1200,11 +1201,8 @@ namespace ActorTemplates
 
         pActorElem->LinkEndChild(CreateTriggerComponent(1, false, false));
 
-        srand((long)pActorElem + time(NULL));
-        double speedX = 0.5 + (rand() % 100) / 50.0;
-        double speedY = -(1 + (rand() % 100) / 50.0);
-
-        if (rand() % 2 == 1) { speedX *= -1; }
+        srand((long)(intptr_t)pActorElem + time(NULL));
+        const Point initialSpeed = GetRandomPickupSpeed();
 
         ActorBodyDef bodyDef;
         if (isStatic)
@@ -1220,13 +1218,13 @@ namespace ActorTemplates
         
         bodyDef.fixtureType = FixtureType_Pickup;
         bodyDef.position = position;
-        bodyDef.gravityScale = 0.8f;
+        bodyDef.gravityScale = 800.0f / METERS_TO_PIXELS / WORLD_GRAVITY;
         bodyDef.setInitialSpeed = true;
-        bodyDef.initialSpeed = Point(speedX, speedY);
+        bodyDef.initialSpeed = initialSpeed;
         bodyDef.collisionFlag = CollisionFlag_Pickup;
         bodyDef.collisionMask = (CollisionFlag_Death | CollisionFlag_Ground | CollisionFlag_Solid);
         bodyDef.density = 10.0f;
-        bodyDef.friction = 0.18f;
+        bodyDef.friction = 0.0f;
         bodyDef.restitution = 0.5f;
 
         ActorFixtureDef fixtureDef;
@@ -1240,11 +1238,15 @@ namespace ActorTemplates
 
         if (!(TryGetValueFromMap(std::string("IsGlitter"), paramMap, std::string("")) == "false"))
         {
-            pActorElem->LinkEndChild(CreateXmlData_GlitterComponent("Glitter_Yellow", isStatic, false));
+            pActorElem->LinkEndChild(CreateXmlData_GlitterComponent(
+                // Il pezzo di mappa e le gemme luccicano di verde
+                (zIndexes)zCoord == zIndexes::EndLevelPickup ? "Glitter_Green" : "Glitter_Yellow", isStatic, false));
         }
 
         if (!isStatic)
         {
+            pActorElem->LinkEndChild(new TiXmlElement("BouncingPickupComponent"));
+
             DestroyableComponentDef destroyableDef;
             destroyableDef.blinkOnDestruction = true;
             destroyableDef.deleteDelay = 3149;
@@ -1264,11 +1266,11 @@ namespace ActorTemplates
 
         TiXmlElement* pTreasurePickupComponent = new TiXmlElement("TreasurePickupComponent");
         AddXmlTextElement("PickupType", (int)pickupType, pTreasurePickupComponent);
-        XML_ADD_TEXT_ELEMENT("ScorePoints", ToStr(GetScorePointsFromImageSet(imageSet)).c_str(), pTreasurePickupComponent);
+        XML_ADD_TEXT_ELEMENT("ScorePoints", (IsKeyInMap(std::string("Amount"), paramMap) ? paramMap.at("Amount") : ToStr(GetScorePointsFromImageSet(imageSet))).c_str(), pTreasurePickupComponent);
         XML_ADD_TEXT_ELEMENT("PickupSound", pickupSound.c_str(), pTreasurePickupComponent);
         pActor->LinkEndChild(pTreasurePickupComponent);
 
-        // Coins have animation
+        // Le monete sono animate
         if (imageSet.find("COIN") != std::string::npos)
         {
             pActor->LinkEndChild(CreateCycleAnimationComponent(99, false));
@@ -1284,6 +1286,11 @@ namespace ActorTemplates
         TiXmlElement* pAmmoPickupComponent = new TiXmlElement("AmmoPickupComponent");
         AddXmlTextElement("PickupType", (int)pickupType, pAmmoPickupComponent);
         std::pair<std::string, uint32> ammoPair = GetAmmoCountAndTypeFromImageset(imageSet);
+        ammoPair.first = TryGetValueFromMap(std::string("AmmoType"), paramMap, ammoPair.first);
+        if (IsKeyInMap(std::string("AmmoCount"), paramMap))
+        {
+            ammoPair.second = std::stoul(StrictFindValueInMap(std::string("AmmoCount"), paramMap));
+        }
         XML_ADD_2_PARAM_ELEMENT("Ammo", "ammoType", ammoPair.first.c_str(), "ammoCount", ammoPair.second, pAmmoPickupComponent);
         XML_ADD_TEXT_ELEMENT("PickupSound", pickupSound.c_str(), pAmmoPickupComponent);
         pActor->LinkEndChild(pAmmoPickupComponent);
@@ -1310,7 +1317,7 @@ namespace ActorTemplates
 
         TiXmlElement* pHealthPickupComponent = new TiXmlElement("HealthPickupComponent");
         AddXmlTextElement("PickupType", (int)pickupType, pHealthPickupComponent);
-        XML_ADD_TEXT_ELEMENT("Health", ToStr(GetHealthCountFromImageSet(imageSet)).c_str(), pHealthPickupComponent);
+        XML_ADD_TEXT_ELEMENT("Health", (IsKeyInMap(std::string("Amount"), paramMap) ? paramMap.at("Amount") : ToStr(GetHealthCountFromImageSet(imageSet))).c_str(), pHealthPickupComponent);
         XML_ADD_TEXT_ELEMENT("PickupSound", pickupSound.c_str(), pHealthPickupComponent);
         pActor->LinkEndChild(pHealthPickupComponent);
 
@@ -1323,7 +1330,9 @@ namespace ActorTemplates
 
         TiXmlElement* pPowerupPickupComponent = new TiXmlElement("PowerupPickupComponent");
         AddXmlTextElement("PickupType", (int)pickupType, pPowerupPickupComponent);
-        std::pair<std::string, uint32> powerupPair = GetPowerupTypeAndDurationFromImageset(imageSet);
+        // Un oggetto "vita" con l'immagine della dinamite da' l'erba gatta (HealthPowerup del livello 10)
+        std::pair<std::string, uint32> powerupPair = imageSet == "GAME_DYNAMITE" ? std::make_pair(std::string("Catnip"), 9904u) :
+            GetPowerupTypeAndDurationFromImageset(imageSet);
         if (IsKeyInMap(std::string("PowerupDuration"), paramMap))
         {
             powerupPair.second = std::stoul(StrictFindValueInMap(std::string("PowerupDuration"), paramMap));
@@ -1342,6 +1351,19 @@ namespace ActorTemplates
         return pActor;
     }
 
+    TiXmlElement* CreateXmlData_CursePickupActor(PickupType pickupType, const std::string& imageSet, const std::string& pickupSound, const Point& position, bool isStatic, const ParamMap& paramMap)
+    {
+        TiXmlElement* pActor = CreateXmlData_GeneralPickupActor(imageSet, position, zIndexes::PowerupPickup, isStatic, paramMap);
+
+        TiXmlElement* pCursePickupComponent = new TiXmlElement("CursePickupComponent");
+        AddXmlTextElement("PickupType", (int)pickupType, pCursePickupComponent);
+        XML_ADD_TEXT_ELEMENT("PickupSound", pickupSound.c_str(), pCursePickupComponent);
+        pActor->LinkEndChild(pCursePickupComponent);
+        pActor->LinkEndChild(CreateCycleAnimationComponent(100, false));
+
+        return pActor;
+    }
+
     TiXmlElement* CreateXmlData_WarpPickupActor(PickupType pickupType, const std::string& imageSet, const std::string& pickupSound, const Point& position, bool isStatic, const ParamMap& paramMap)
     {
         TiXmlElement* pActor = CreateXmlData_GeneralPickupActor(imageSet, position, zIndexes::WarpPickup, isStatic, paramMap);
@@ -1352,6 +1374,7 @@ namespace ActorTemplates
         TiXmlElement* pWarpPickupComponent = new TiXmlElement("TeleportPickupComponent");
         AddXmlTextElement("PickupType", (int)pickupType, pWarpPickupComponent);
         AddXmlTextElement("IsBossWarp", pickupType == PickupType_BossWarp, pWarpPickupComponent);
+        AddXmlTextElement("IsPermanent", IsKeyInMap(std::string("IsPermanent"), paramMap), pWarpPickupComponent);
         XML_ADD_2_PARAM_ELEMENT("Destination", "x", destinationX.c_str(), "y", destinationY.c_str(), pWarpPickupComponent);
         XML_ADD_TEXT_ELEMENT("PickupSound", pickupSound.c_str(), pWarpPickupComponent);
         pActor->LinkEndChild(pWarpPickupComponent);
@@ -1395,22 +1418,21 @@ namespace ActorTemplates
         TiXmlElement* pActor = new TiXmlElement("Actor");
         pActor->SetAttribute("Type", imageSet.c_str());
 
-        Point speed(9.5, 0);
+        Point speed(700.0 / METERS_TO_PIXELS, 0);
         if (direction == Direction_Left) { speed.x *= -1; }
 
         CollisionFlag collisionFlag = CollisionFlag_Bullet;
         if (ammoType == AmmoType_Magic) { collisionFlag = CollisionFlag_Magic; }
         else if (ammoType == AmmoType_Dynamite) { collisionFlag = CollisionFlag_Explosion; }
 
-        bool hasInitialImpulse = ammoType == AmmoType_Dynamite;
-        bool hasInitialSpeed = !hasInitialImpulse;
+        const bool isDynamite = ammoType == AmmoType_Dynamite;
 
         int colMask = (CollisionFlag_Crate | CollisionFlag_PowderKeg | CollisionFlag_DynamicActor | CollisionFlag_Solid);
-        int gravityScale = 0.0f;
+        float gravityScale = 0.0f;
         if (ammoType == AmmoType_Dynamite)
         {
             colMask = (CollisionFlag_Solid | CollisionFlag_Ground);
-            gravityScale = 2.0f;
+            gravityScale = 2000.0f / METERS_TO_PIXELS / WORLD_GRAVITY;
             speed = initialImpulse;
             if (direction == Direction_Left)
             {
@@ -1419,69 +1441,80 @@ namespace ActorTemplates
         }
 
         pActor->LinkEndChild(CreatePositionComponent(position.x, position.y));
-        pActor->LinkEndChild(CreateActorRenderComponent(imageSet, (int32) zIndexes::ClawProjectile));
+        pActor->LinkEndChild(CreateActorRenderComponent(
+            imageSet, (int32) (ammoType == AmmoType_Pistol ? zIndexes::ClawProjectile : zIndexes::ClawThrownProjectile)));
         pActor->LinkEndChild(CreatePhysicsComponent(
-            "Dynamic",  // Type - "Dynamic", "Kinematic", "Static"
-            false,      // Has foot sensor ?
-            false,      // Has capsule shape ?
-            true,       // Has bullet behaviour ?
-            ammoType != AmmoType_Dynamite,       // Has sensor behaviour ?
-            "Projectile",  // Fixture type
-            position,      // Position
-            Point(0, 0),   // Offset - where to move the body upon its placement
-            "Rectangle",   // Body shape - "Rectangle" or "Circle"
-            Point(0, 0),   // Size - Leave blank if you want size to be determined by its default image
-            gravityScale,          // Gravity scale - set to 0.0f if no gravity is desired
-            hasInitialSpeed,          // Has any initial speed ?
-            hasInitialImpulse,
-            speed, // If it does, specify it here
-            collisionFlag,  // Collision flag - e.g. What is this actor ?
-            colMask,  // Collision mask - e.g. With what does this actor collide with ?
-            10.0f,  // Density - determines if this character bounces
-            0.5f, // Friction - with floor and so
-            0.4f)); // Restitution - makes object bounce
+            "Dynamic",  // Tipo: "Dynamic", "Kinematic", "Static"
+            false,      // Ha il sensore ai piedi?
+            false,      // Ha la forma di una capsula?
+            true,       // Si comporta come un proiettile?
+            ammoType != AmmoType_Dynamite,       // E' solo un sensore?
+            "Projectile",  // Tipo di corpo
+            position,      // Posizione
+            Point(0, 0),   // Di quanto spostare il corpo quando viene messo
+            "Rectangle",   // Forma del corpo: "Rectangle" o "Circle"
+            isDynamite ? Point(16, 16) : Point(0, 0),   // Dimensioni: vuote per usare quelle della sua immagine
+            0.0f,          // Gravita' e velocita' arrivano dopo StartDelay
+            true,          // Parte gia' in movimento?
+            false,
+            Point(0, 0), // Se si', a questa velocita'
+            collisionFlag,  // Che cos'e' questo attore per gli urti
+            colMask,  // Con che cosa si scontra
+            10.0f,  // Densita': dice se il personaggio rimbalza
+            isDynamite ? 0.0f : 0.5f, // Attrito, per esempio con il pavimento
+            isDynamite ? 0.0f : 0.4f)); // Quanto rimbalza
 
         if (ammoType == AmmoType_Magic)
         {
-            pActor->LinkEndChild(CreateCycleAnimationComponent(75));
+            pActor->LinkEndChild(CreateCycleAnimationComponent(50));
         }
         else if (ammoType == AmmoType_Dynamite)
         {
-            pActor->LinkEndChild(CreateAnimationComponent("/GAME/ANIS/DYNAMITELIT.ANI", false));
+            pActor->LinkEndChild(CreateAnimationComponent("/GAME/ANIS/DYNAMITEHORZ.ANI", false));
+            XML_ADD_TEXT_ELEMENT("AnimationPath", "/GAME/ANIS/DYNAMITELIT.ANI", pActor->LastChild());
         }
 
         std::string projectileTypeStr;
+        // Quanto fa male ogni arma. La dinamite non ferisce quando tocca: lo fa solo lo scoppio
         int32 damage = 0;
-        if (ammoType == AmmoType_Pistol) { projectileTypeStr = "DamageType_Bullet"; damage = 20; }
-        else if (ammoType == AmmoType_Magic) { projectileTypeStr = "DamageType_Magic"; damage = 50; }
-        else if (ammoType == AmmoType_Dynamite) { projectileTypeStr = "DamageType_Explosion"; damage = 25; }
+        int32 explosionDamage = 0;
+        if (ammoType == AmmoType_Pistol) { projectileTypeStr = "DamageType_Bullet"; damage = 8; }
+        else if (ammoType == AmmoType_Magic) { projectileTypeStr = "DamageType_Magic"; damage = 25; }
+        else if (ammoType == AmmoType_Dynamite) { projectileTypeStr = "DamageType_Explosion"; explosionDamage = 15; }
         else { assert(false && "Unknown projectile"); }
 
         TiXmlElement* pProjectileAIComponent = new TiXmlElement("ProjectileAIComponent");
         XML_ADD_TEXT_ELEMENT("Damage", ToStr(damage).c_str(), pProjectileAIComponent);
+        if (explosionDamage > 0)
+        {
+            XML_ADD_TEXT_ELEMENT("ExplosionDamage", ToStr(explosionDamage).c_str(), pProjectileAIComponent);
+        }
         XML_ADD_TEXT_ELEMENT("ProjectileType", projectileTypeStr.c_str(), pProjectileAIComponent);
         XML_ADD_TEXT_ELEMENT("SourceActorId", ToStr(sourceActorId).c_str(), pProjectileAIComponent);
-        XML_ADD_2_PARAM_ELEMENT("Speed", "x", ToStr(speed.x).c_str(), "y", "0", pProjectileAIComponent);
+        XML_ADD_2_PARAM_ELEMENT("ProjectileSpeed", "x", ToStr(speed.x).c_str(), "y", ToStr(speed.y).c_str(), pProjectileAIComponent);
+        XML_ADD_TEXT_ELEMENT("GravityScale", ToStr(gravityScale).c_str(), pProjectileAIComponent);
+        XML_ADD_TEXT_ELEMENT("StartDelay", "3", pProjectileAIComponent);
         if (ammoType == AmmoType_Dynamite)
         {
-            XML_ADD_TEXT_ELEMENT("DetonationTime", "1000", pProjectileAIComponent);
-            XML_ADD_TEXT_ELEMENT("NumSparkles", "10", pProjectileAIComponent);
+            XML_ADD_TEXT_ELEMENT("DetonationTime", "1266", pProjectileAIComponent);
+            XML_ADD_TEXT_ELEMENT("NumSparkles", "19", pProjectileAIComponent);
         }
         else if (ammoType == AmmoType_Magic)
         {
-            XML_ADD_TEXT_ELEMENT("NumSparkles", "25", pProjectileAIComponent);
+            XML_ADD_TEXT_ELEMENT("NumSparkles", "38", pProjectileAIComponent);
+            XML_ADD_TEXT_ELEMENT("Glow", "/GAME/IMAGES/LIGHTFX/FLARE/*", pProjectileAIComponent);
         }
         pActor->LinkEndChild(pProjectileAIComponent);
 
         return pActor;
     }
 
-    TiXmlElement* CreateXmlData_ProjectileActor(const std::string& imageSet, uint32 damage, DamageType damageType, Direction direction, const Point& position, CollisionFlag collisionFlag, uint32 collisionMask, int sourceActorId)
+    TiXmlElement* CreateXmlData_ProjectileActor(const std::string& imageSet, uint32 damage, DamageType damageType, Direction direction, const Point& position, CollisionFlag collisionFlag, uint32 collisionMask, int sourceActorId, int pixelsPerSecond)
     {
         TiXmlElement* pActor = new TiXmlElement("Actor");
         pActor->SetAttribute("Type", imageSet.c_str());
 
-        double speed = 9.5;
+        double speed = pixelsPerSecond / 75.0;
         if (direction == Direction_Left) { speed *= -1; }
 
         pActor->LinkEndChild(CreatePositionComponent(position.x, position.y));
@@ -1509,7 +1542,7 @@ namespace ActorTemplates
         return pActor;
     }
 
-    TiXmlElement* CreateXmlData_CrateActor(const std::string& imageSet, const Point& position, const std::vector<PickupType>& loot, uint32 health, int32 zCoord)
+    TiXmlElement* CreateXmlData_CrateActor(const std::string& imageSet, const Point& position, const std::vector<PickupType>& loot, uint32 health, int32 zCoord, int stackId, int baseY)
     {
         TiXmlElement* pActor = new TiXmlElement("Actor");
         pActor->SetAttribute("Type", imageSet.c_str());
@@ -1517,37 +1550,42 @@ namespace ActorTemplates
         pActor->LinkEndChild(CreatePositionComponent(position.x, position.y));
         pActor->LinkEndChild(CreateActorRenderComponent(imageSet, zCoord));
         pActor->LinkEndChild(CreatePhysicsComponent(
-            "Dynamic",  // Type - "Dynamic", "Kinematic", "Static"
-            false,      // Has foot sensor ?
-            false,      // Has capsule shape ?
-            true,       // Has bullet behaviour ?
-            false,       // Has sensor behaviour ?
-            "Crate",    // Fixture type
-            position,      // Position
-            Point(0, GetOffsetYByZCoord(zCoord)),   // Offset - where to move the body upon its placement
-            "Rectangle",   // Body shape - "Rectangle" or "Circle"
-            Point(44, 40),   // Size - Leave blank if you want size to be determined by its default image
-            0.8f,          // Gravity scale - set to 0.0f if no gravity is desired
-            true,          // Has any initial speed ?
-            false,         // Has initial impulse ?
-            Point(0, 0), // If it does, specify it here
-            CollisionFlag_Crate,  // Collision flag - e.g. What is this actor ?
-            (CollisionFlag_Crate | CollisionFlag_Solid | CollisionFlag_Ground | CollisionFlag_Bullet | CollisionFlag_Magic | CollisionFlag_Explosion | CollisionFlag_ClawAttack | CollisionFlag_EnemyAIProjectile),  // Collision mask - e.g. With what does this actor collide with ?
-            0.0f,  // Density - determines if this character bounces
-            0.0f,  // Friction - with floor and so
-            0.0f)); // Restitution - makes object bounce
+            "Dynamic",  // Tipo: "Dynamic", "Kinematic", "Static"
+            false,      // Ha il sensore ai piedi?
+            false,      // Ha la forma di una capsula?
+            true,       // Si comporta come un proiettile?
+            false,       // E' solo un sensore?
+            "Crate",    // Tipo di corpo
+            position,      // Posizione
+            // La forma segue l'immagine, che nelle casse e' un po' piu' in alto del punto
+            Point(0, (stackId >= 0 || imageSet.find("STATUE") != std::string::npos) ? 0 : -3),
+            "Rectangle",   // Forma del corpo: "Rectangle" o "Circle"
+            stackId >= 0 ? Point(40, 40) : Point(0, 0),   // Dimensioni: vuote per usare quelle della sua immagine
+            0.0f,          // Peso: 0.0f per non farlo cadere
+            true,          // Parte gia' in movimento?
+            false,         // Riceve una spinta iniziale?
+            Point(0, 0), // Se si', a questa velocita'
+            CollisionFlag_Crate,  // Che cos'e' questo attore per gli urti
+            (CollisionFlag_Bullet | CollisionFlag_Magic | CollisionFlag_Explosion | CollisionFlag_ClawAttack | CollisionFlag_EnemyAIProjectile),  // Con che cosa si scontra
+            0.0f,  // Densita': dice se il personaggio rimbalza
+            0.0f,  // Attrito, per esempio con il pavimento
+            0.0f)); // Quanto rimbalza
 
         pActor->LinkEndChild(CreateCycleAnimationComponent(75, true));
         pActor->LinkEndChild(CreateLootComponent(loot, 33));
         pActor->LinkEndChild(CreateDestroyableComponent(true, "DEFAULT", { SOUND_GAME_CRATE_BREAK1, SOUND_GAME_CRATE_BREAK2 }));
         pActor->LinkEndChild(CreateHealthComponent(health, health));
 
+        TiXmlElement* pStack = new TiXmlElement("CrateStackComponent");
+        XML_ADD_TEXT_ELEMENT("StackId", ToStr(stackId).c_str(), pStack);
+        XML_ADD_TEXT_ELEMENT("BaseY", ToStr(baseY).c_str(), pStack);
+        pActor->LinkEndChild(pStack);
+
         return pActor;
     }
 
     TiXmlElement* CreateXmlData_PowderKegActor(const std::string& imageSet, const Point& position, int32 damage, int32 zCoord)
     {
-        // TODO: create xml actor prototype and implement lift-throw logic
         TiXmlElement* pActor = new TiXmlElement("Actor");
         pActor->SetAttribute("Type", imageSet.c_str());
 
@@ -1568,32 +1606,39 @@ namespace ActorTemplates
         pActor->LinkEndChild(CreatePhysicsComponent(&bodyDef));*/
 
         pActor->LinkEndChild(CreatePhysicsComponent(
-            "Dynamic",  // Type - "Dynamic", "Kinematic", "Static"
-            false,      // Has foot sensor ?
-            false,      // Has capsule shape ?
-            true,       // Has bullet behaviour ?
-            false,       // Has sensor behaviour ?
-            "PowderKeg",    // Fixture typeactor
-            position,      // Position
-            Point(0, GetOffsetYByZCoord(zCoord)),   // Offset - where to move the body upon its placement
-            "Rectangle",   // Body shape - "Rectangle" or "Circle"
-            Point(0, 0),   // Size - Leave blank if you want size to be determined by its default image
-            0.8f,          // Gravity scale - set to 0.0f if no gravity is desired
-            false,          // Has any initial speed ?
-            false,         // Has initial impulse ?
-            Point(0, 0), // If it does, specify it here
-            CollisionFlag_PowderKeg,  // Collision flag - e.g. What is this actor ?
-            (CollisionFlag_Solid | CollisionFlag_Ground | CollisionFlag_Bullet | CollisionFlag_Explosion),  // Collision mask - e.g. With what does this actor collide with ?
-            0.0f,  // Friction - with floor and so
-            0.0f,  // Density - determines if this character bounces
-            0.0f)); // Restitution - makes object bounce
+            "Dynamic",  // Tipo: "Dynamic", "Kinematic", "Static"
+            false,      // Ha il sensore ai piedi?
+            false,      // Ha la forma di una capsula?
+            true,       // Si comporta come un proiettile?
+            false,       // E' solo un sensore?
+            "PowderKeg",    // Tipo della parte del corpo
+            position,      // Posizione
+            Point(0, -5),   // Di quanto spostare il corpo quando viene messo
+            "Rectangle",   // Forma del corpo: "Rectangle" o "Circle"
+            Point(0, 0),   // Dimensioni: vuote per usare quelle della sua immagine
+            0.8f,          // Peso: 0.0f per non farlo cadere
+            false,          // Parte gia' in movimento?
+            false,         // Riceve una spinta iniziale?
+            Point(0, 0), // Se si', a questa velocita'
+            CollisionFlag_PowderKeg,  // Che cos'e' questo attore per gli urti
+            (CollisionFlag_Solid | CollisionFlag_Ground | CollisionFlag_Bullet | CollisionFlag_Explosion | CollisionFlag_ClawAttack),  // Con che cosa si scontra
+            0.0f,  // Attrito, per esempio con il pavimento
+            0.0f,  // Densita': dice se il personaggio rimbalza
+            0.0f)); // Quanto rimbalza
 
         //AddXmlTextElement("ClampToGround", true, pActor->FirstChildElement("PhysicsComponent"));
 
-        pActor->LinkEndChild(CreateAnimationComponent("/LEVEL1/ANIS/POWDERKEG/EXPLODE.ANI", true));
+        pActor->LinkEndChild(CreateAnimationComponent("/LEVEL1/ANIS/POWDERKEG/*", true));
         pActor->LinkEndChild(CreateDestroyableComponent(true, "explode", { SOUND_LEVEL1_KEG_EXPLODE }));
         pActor->LinkEndChild(CreateHealthComponent(1, 1));
-        pActor->LinkEndChild(CreateExplodeableComponent(Point(140, 140), damage));
+        // Lo scoppio di un barile toglie 20 a tutti, Claw compreso
+        TiXmlElement* pExplodeableElem = CreateExplodeableComponent(Point(92, 109), damage);
+        XML_ADD_TEXT_ELEMENT("Delay", "120", pExplodeableElem);
+        XML_ADD_TEXT_ELEMENT("IsRectangle", "true", pExplodeableElem);
+        XML_ADD_2_PARAM_ELEMENT("Offset", "x", "5", "y", "7", pExplodeableElem);
+        pActor->LinkEndChild(pExplodeableElem);
+        // Permette a Claw di alzare, portare e lanciare il barile
+        pActor->LinkEndChild(new TiXmlElement("PowderKegComponent"));
 
         return pActor;
     }
@@ -1614,7 +1659,8 @@ namespace ActorTemplates
         uint32 collisionMask = 0;
         if (collisionFlag == CollisionFlag_ClawAttack)
         {
-            collisionMask = (CollisionFlag_Crate | CollisionFlag_DynamicActor);
+            // Un barile scoppia con qualsiasi colpo
+            collisionMask = (CollisionFlag_Crate | CollisionFlag_DynamicActor | CollisionFlag_PowderKeg);
         }
         else if (collisionFlag == CollisionFlag_EnemyAIAttack)
         {
@@ -1634,28 +1680,28 @@ namespace ActorTemplates
         }
 
         pActor->LinkEndChild(CreatePhysicsComponent(
-            "Dynamic",  // Type - "Dynamic", "Kinematic", "Static"
-            false,      // Has foot sensor ?
-            false,      // Has capsule shape ?
-            true,       // Has bullet behaviour ?
-            true,       // Has sensor behaviour ?
-            "Trigger",    // Fixture type
-            position,      // Position
-            positionOffset,   // Offset - where to move the body upon its placement
-            shape,         // Body shape - "Rectangle" or "Circle"
-            size,          // Size - Leave blank if you want size to be determined by its default image
-            0.0f,          // Gravity scale - set to 0.0f if no gravity is desired
-            false,          // Has any initial speed ?
-            false,         // Has initial impulse ?
-            Point(0, 0), // If it does, specify it here
-            collisionFlag,  // Collision flag - e.g. What is this actor ?
-            collisionMask,  // Collision mask - e.g. With what does this actor collide with ?
-            0.0f,  // Friction - with floor and so
-            0.0f,  // Density - determines if this character bounces
-            0.0f)); // Restitution - makes object bounce*/
+            "Dynamic",  // Tipo: "Dynamic", "Kinematic", "Static"
+            false,      // Ha il sensore ai piedi?
+            false,      // Ha la forma di una capsula?
+            true,       // Si comporta come un proiettile?
+            true,       // E' solo un sensore?
+            "Trigger",    // Tipo di corpo
+            position,      // Posizione
+            positionOffset,   // Di quanto spostare il corpo quando viene messo
+            shape,         // Forma del corpo: "Rectangle" o "Circle"
+            size,          // Dimensioni: vuote per usare quelle della sua immagine
+            0.0f,          // Peso: 0.0f per non farlo cadere
+            false,          // Parte gia' in movimento?
+            false,         // Riceve una spinta iniziale?
+            Point(0, 0), // Se si', a questa velocita'
+            collisionFlag,  // Che cos'e' questo attore per gli urti
+            collisionMask,  // Con che cosa si scontra
+            0.0f,  // Attrito, per esempio con il pavimento
+            0.0f,  // Densita': dice se il personaggio rimbalza
+            0.0f)); // Quanto rimbalza
 
         
-        // TODO: This does not work for some reason
+        // TODO: per qualche motivo non funziona
         /*ActorBodyDef bodyDef;
         bodyDef.bodyType = b2_dynamicBody;
         bodyDef.makeSensor = true;
@@ -1685,26 +1731,25 @@ namespace ActorTemplates
         pActor->LinkEndChild(CreateActorRenderComponent(imageSet, zCoord));
         pActor->LinkEndChild(CreateCycleAnimationComponent(50, true));
         pActor->LinkEndChild(CreatePhysicsComponent(
-            "Static",  // Type - "Dynamic", "Kinematic", "Static"
-            false,      // Has foot sensor ?
-            false,      // Has capsule shape ?
-            true,       // Has bullet behaviour ?
-            false,       // Has sensor behaviour ?
-            "Ground",    // Fixture type
-            position,      // Position
-            Point(0, 0),   // Offset - where to move the body upon its placement
-            "Rectangle",   // Body shape - "Rectangle" or "Circle"
-            Point(0, 0),          // Size - Leave blank if you want size to be determined by its default image
-            0.0f,          // Gravity scale - set to 0.0f if no gravity is desired
-            false,          // Has any initial speed ?
-            false,         // Has initial impulse ?
-            Point(0, 0), // If it does, specify it here
-            CollisionFlag_Ground,  // Collision flag - e.g. What is this actor ?
-            // TODO:
-            CollisionFlag_Controller | CollisionFlag_InvisibleController,  // Collision mask - e.g. With what does this actor collide with ?
-            0.0f,  // Friction - with floor and so
-            0.0f,  // Density - determines if this character bounces
-            0.0f)); // Restitution - makes object bounce
+            "Static",  // Tipo: "Dynamic", "Kinematic", "Static"
+            false,      // Ha il sensore ai piedi?
+            false,      // Ha la forma di una capsula?
+            true,       // Si comporta come un proiettile?
+            false,       // E' solo un sensore?
+            "Ground",    // Tipo di corpo
+            position,      // Posizione
+            Point(0, 0),   // Di quanto spostare il corpo quando viene messo
+            "Rectangle",   // Forma del corpo: "Rectangle" o "Circle"
+            Point(0, 0),          // Dimensioni: vuote per usare quelle della sua immagine
+            0.0f,          // Peso: 0.0f per non farlo cadere
+            false,          // Parte gia' in movimento?
+            false,         // Riceve una spinta iniziale?
+            Point(0, 0), // Se si', a questa velocita'
+            CollisionFlag_Ground,  // Che cos'e' questo attore per gli urti
+            CollisionFlag_Controller | CollisionFlag_InvisibleController,  // Con che cosa si scontra
+            0.0f,  // Attrito, per esempio con il pavimento
+            0.0f,  // Densita': dice se il personaggio rimbalza
+            0.0f)); // Quanto rimbalza
 
         TiXmlElement* pCrumblingPegAIComponent = new TiXmlElement("CrumblingPegAIComponent");
         XML_ADD_TEXT_ELEMENT("FloorOffset", "10", pCrumblingPegAIComponent);
@@ -1723,7 +1768,7 @@ namespace ActorTemplates
 
         pActor->LinkEndChild(CreatePositionComponent(position.x, position.y));
         pActor->LinkEndChild(CreateActorRenderComponent(imageSet, (int32) zCoord));
-        pActor->LinkEndChild(CreateCycleAnimationComponent(99, false));
+        pActor->LinkEndChild(CreateCycleAnimationComponent(glitterType == "Glitter_Green" ? 50 : 99, false));
 
         return pActor;
     }
@@ -1757,26 +1802,25 @@ namespace ActorTemplates
         pActor->LinkEndChild(CreateAnimationComponent("/GAME/ANIS/CHECKPOINT/*", true));
         pActor->LinkEndChild(CreateTriggerComponent(10, false, false));
         pActor->LinkEndChild(CreatePhysicsComponent(
-            "Dynamic",  // Type - "Dynamic", "Kinematic", "Static"
-            false,      // Has foot sensor ?
-            false,      // Has capsule shape ?
-            false,       // Has bullet behaviour ?
-            false,       // Has sensor behaviour ?
-            "Trigger",    // Fixture type
-            position,      // Position
-            Point(0, 0),   // Offset - where to move the body upon its placement
-            "Rectangle",   // Body shape - "Rectangle" or "Circle"
-            Point(0, 0),          // Size - Leave blank if you want size to be determined by its default image
-            0.0f,          // Gravity scale - set to 0.0f if no gravity is desired
-            false,          // Has any initial speed ?
-            false,         // Has initial impulse ?
-            Point(0, 0), // If it does, specify it here
-            CollisionFlag_Checkpoint,  // Collision flag - e.g. What is this actor ?
-            // TODO:
-            CollisionFlag_Controller | CollisionFlag_InvisibleController,  // Collision mask - e.g. With what does this actor collide with ?
-            0.0f,  // Friction - with floor and so
-            0.0f,  // Density - determines if this character bounces
-            0.0f)); // Restitution - makes object bounce
+            "Dynamic",  // Tipo: "Dynamic", "Kinematic", "Static"
+            false,      // Ha il sensore ai piedi?
+            false,      // Ha la forma di una capsula?
+            false,       // Si comporta come un proiettile?
+            true,       // E' solo un sensore?
+            "Trigger",    // Tipo di corpo
+            position,      // Posizione
+            Point(0, 0),   // Di quanto spostare il corpo quando viene messo
+            "Rectangle",   // Forma del corpo: "Rectangle" o "Circle"
+            Point(0, 0),          // Dimensioni: vuote per usare quelle della sua immagine
+            0.0f,          // Peso: 0.0f per non farlo cadere
+            false,          // Parte gia' in movimento?
+            false,         // Riceve una spinta iniziale?
+            Point(0, 0), // Se si', a questa velocita'
+            CollisionFlag_Checkpoint,  // Che cos'e' questo attore per gli urti
+            CollisionFlag_Controller | CollisionFlag_InvisibleController,  // Con che cosa si scontra
+            0.0f,  // Attrito, per esempio con il pavimento
+            0.0f,  // Densita': dice se il personaggio rimbalza
+            0.0f)); // Quanto rimbalza
 
         TiXmlElement* pCheckpointComponent = new TiXmlElement("CheckpointComponent");
         XML_ADD_2_PARAM_ELEMENT("SpawnPosition", "x", ToStr(spawnPosition.x).c_str(), "y", ToStr(spawnPosition.y).c_str(), pCheckpointComponent);
@@ -1792,7 +1836,7 @@ namespace ActorTemplates
         TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(proto);
         assert(pActorElem != NULL);
 
-        //----------- Position
+        //----------- Posizione
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
             "x", (int)position.x, "y", (int)position.y));
 
@@ -1817,14 +1861,14 @@ namespace ActorTemplates
         TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(enemyType);
         assert(pActorElem != NULL);
 
-        //----------- Position
+        //----------- Posizione
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
             "x", (int)position.x, "y", (int)position.y));
 
-        // ----------- RenderComponent - Mirrored ?
+        // ----------- RenderComponent - Specchiato?
         DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.ActorRenderComponent.Mirrored", isMirrored));
 
-        //----------- Loot
+        //----------- Bottino
         TiXmlElement* pLootComponentElem = GetTiXmlElementFromPath(pActorElem, "Actor.LootComponent");
         assert(pLootComponentElem != NULL);
         for (PickupType item : loot)
@@ -1832,10 +1876,36 @@ namespace ActorTemplates
             XML_ADD_TEXT_ELEMENT("Item", ToStr((int)item).c_str(), pLootComponentElem);
         }
 
-        //----------- Patrol borders
+        // ----------- Limiti della ronda
         DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.PatrolEnemyAIStateComponent.IsAlwaysIdle", isAlwaysIdle));
         DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.PatrolEnemyAIStateComponent.LeftPatrolBorder", minPatrolX));
         DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.PatrolEnemyAIStateComponent.RightPatrolBorder", maxPatrolX));
+
+        //----------- Claw puo' alzare e lanciare i nemici normali (quelli senza le animazioni adatte vengono ignorati)
+        bool bIsBoss = false;
+        for (TiXmlElement* pElem = pActorElem->FirstChildElement(); pElem != NULL; pElem = pElem->NextSiblingElement())
+        {
+            if (std::string(pElem->Value()).find("Boss") != std::string::npos)
+            {
+                bIsBoss = true;
+                break;
+            }
+        }
+        if (!bIsBoss && pActorElem->FirstChildElement("LiftableEnemyComponent") == NULL)
+        {
+            TiXmlElement* pLiftableElem = new TiXmlElement("LiftableEnemyComponent");
+
+            // Chi viene colpito da un nemico lanciato perde quanto quel nemico toglie con un attacco
+            TiXmlElement* pDamageElem = GetTiXmlElementFromPath(pActorElem,
+                "Actor.MeleeAttackAIStateComponent.Attacks.AttackAction.Damage");
+            int attackDamage = 0;
+            if (pDamageElem != NULL && ParseValueFromXmlElem(&attackDamage, pDamageElem) && attackDamage > 0)
+            {
+                XML_ADD_TEXT_ELEMENT("ThrowDamage", ToStr(attackDamage).c_str(), pLiftableElem);
+            }
+
+            pActorElem->LinkEndChild(pLiftableElem);
+        }
 
         return pActorElem;
     }
@@ -1845,14 +1915,14 @@ namespace ActorTemplates
         TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(elevatorProto);
         assert(pActorElem != NULL);
 
-        //----------- Position
+        //----------- Posizione
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
             "x", (int)position.x, "y", (int)position.y));
 
         //----------- ActorRenderComponent
         DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.ActorRenderComponent.ImagePath", imagePath));
 
-        //----------- Elevator properties
+        // ----------- Dati dell'ascensore
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.KinematicComponent.Speed",
             "x", (int)elevatorDef.speed.x, "y", (int)elevatorDef.speed.y));
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.KinematicComponent.MinPosition",
@@ -1873,11 +1943,11 @@ namespace ActorTemplates
         TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(togglePegProto);
         assert(pActorElem != NULL);
 
-        //----------- Position
+        //----------- Posizione
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
             "x", (int)position.x, "y", (int)position.y));
 
-        //----------- TogglePeg properties
+        // ----------- Dati di TogglePeg
         DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.TogglePegAIComponent.Delay", togglePegDef.delay));
         DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.TogglePegAIComponent.TimeOn", togglePegDef.timeOn));
         DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.TogglePegAIComponent.TimeOff", togglePegDef.timeOff));
@@ -1886,20 +1956,28 @@ namespace ActorTemplates
         return pActorElem;
     }
 
-    TiXmlElement* CreateXmlData_CrumblingPeg(ActorPrototype proto, const Point& position, const std::string& imagePath, int crumbleDelay)
+    TiXmlElement* CreateXmlData_CrumblingPeg(ActorPrototype proto, const Point& position, const std::string& imagePath, int crumbleDelay, int rowId, int rowIdx)
     {
         TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(proto);
         assert(pActorElem != NULL);
 
-        //----------- Position
+        //----------- Posizione
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
             "x", (int)position.x, "y", (int)position.y));
 
         //----------- ActorRenderComponent
         DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.ActorRenderComponent.ImagePath", imagePath));
 
-        //----------- TogglePeg properties
+        // ----------- Dati di TogglePeg
         DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.CrumblingPegAIComponent.CrumbleDelay", crumbleDelay));
+
+        // Le assi in fila si rompono una dopo l'altra: ognuna sa in che fila sta e a che posto
+        if (rowId >= 0)
+        {
+            TiXmlElement* pPegElem = pActorElem->FirstChildElement("CrumblingPegAIComponent");
+            XML_ADD_TEXT_ELEMENT("RowId", ToStr(rowId).c_str(), pPegElem);
+            XML_ADD_TEXT_ELEMENT("RowIdx", ToStr(rowIdx).c_str(), pPegElem);
+        }
 
         return pActorElem;
     }
@@ -1909,14 +1987,14 @@ namespace ActorTemplates
         TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(proto);
         assert(pActorElem != NULL);
 
-        //----------- Position
+        //----------- Posizione
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
             "x", (int)position.x, "y", (int)position.y));
 
-        //----------- Z Coord
+        // ----------- Profondita' (Z)
         DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.ActorRenderComponent.ZCoord", zCoord));
 
-        //----------- Loot
+        //----------- Bottino
         TiXmlElement* pLootComponentElem = GetTiXmlElementFromPath(pActorElem, "Actor.LootComponent");
         assert(pLootComponentElem != NULL);
         for (PickupType item : loot)
@@ -1932,11 +2010,11 @@ namespace ActorTemplates
         TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(proto);
         assert(pActorElem != NULL);
 
-        //----------- Position
+        //----------- Posizione
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
             "x", (int)position.x, "y", (int)position.y));
 
-        //----------- Physics
+        //----------- Fisica
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PhysicsComponent.PositionOffset",
             "x", (int)spawnAreaOffset.x, "y", (int)spawnAreaOffset.y));
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PhysicsComponent.CollisionSize",
@@ -1967,7 +2045,7 @@ namespace ActorTemplates
         TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(proto);
         assert(pActorElem != NULL);
 
-        //----------- Position
+        //----------- Posizione
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
             "x", (int)position.x, "y", (int)position.y));
 
@@ -1983,7 +2061,7 @@ namespace ActorTemplates
         TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(proto);
         assert(pActorElem != NULL);
 
-        //----------- Position
+        //----------- Posizione
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
             "x", (int)position.x, "y", (int)position.y));
 
@@ -1993,7 +2071,7 @@ namespace ActorTemplates
 
         if (dir == Direction_Left)
         {
-            // Invert projectile speed when shooting left
+            // Se spara a sinistra, gira la velocita' del proiettile
 
             TiXmlElement* pProjectileSpeedElem = GetTiXmlElementFromPath(pActorElem, "Actor.ProjectileAIComponent.ProjectileSpeed");
             assert(pProjectileSpeedElem != NULL);
@@ -2003,9 +2081,9 @@ namespace ActorTemplates
             projectileSpeed.x *= -1.0;
 
             DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.ProjectileAIComponent.ProjectileSpeed",
-                "x", (int)projectileSpeed.x, "y", (int)projectileSpeed.y));
+                "x", projectileSpeed.x, "y", projectileSpeed.y));
 
-            // Mirror render component
+            // Specchia l'immagine
             bool isMirroredByDefault = false;
             TiXmlElement* pIsMirroredElem = GetTiXmlElementFromPath(pActorElem, "Actor.ActorRenderComponent.Mirrored");
             if (pIsMirroredElem != NULL)
@@ -2024,7 +2102,7 @@ namespace ActorTemplates
         TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(proto);
         assert(pActorElem != NULL);
 
-        //----------- Position
+        //----------- Posizione
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
             "x", (int)position.x, "y", (int)position.y));
 
@@ -2047,7 +2125,7 @@ namespace ActorTemplates
         TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(proto);
         assert(pActorElem != NULL);
 
-        //----------- Position
+        //----------- Posizione
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
             "x", (int)position.x, "y", (int)position.y));
 
@@ -2073,18 +2151,16 @@ namespace ActorTemplates
         TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(proto);
         assert(pActorElem != NULL);
 
-        //----------- Position
+        //----------- Posizione
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
             "x", (int)position.x, "y", (int)position.y));
 
         //----------- ActorRenderComponent
         DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.ActorRenderComponent.ImagePath", imagePath));
 
-        //----------- AnimationComponent
-
-        // All ropes have 120 animation frames
-        int cycleDuration = def.timeToFlayBackAndForth / 120;
-        DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.AnimationComponent.SpecialAnimation.FrameDuration", cycleDuration));
+        //----------- RopeComponent
+        DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.RopeComponent.SwingTime", def.swingTime));
+        DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.RopeComponent.StartOffset", def.startOffset));
 
         return pActorElem;
     }
@@ -2094,7 +2170,7 @@ namespace ActorTemplates
         TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(proto);
         assert(pActorElem != NULL);
 
-        //----------- Position
+        //----------- Posizione
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
             "x", (int)position.x, "y", (int)position.y));
 
@@ -2110,7 +2186,7 @@ namespace ActorTemplates
         TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(proto);
         assert(pActorElem != NULL);
 
-        //----------- Position
+        //----------- Posizione
         DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
             "x", (int)position.x, "y", (int)position.y));
 
@@ -2122,36 +2198,36 @@ namespace ActorTemplates
 
     StrongActorPtr CreateActor(ActorPrototype proto, const Point& position)
     {
-        return CreateAndReturnActor(CreateXmlData_Actor(proto, position));
+        TiXmlElement* pActorElem = g_pApp->GetReusableActorElem(proto);
+        DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
+            "x", (int)position.x, "y", (int)position.y));
+        return CreateAndReturnActor(pActorElem, false);
+    }
+
+    // Ogni colpo parte un gradino dietro a chi lo tira, quelli delle spade magiche un gradino davanti a Claw
+    static StrongActorPtr PlaceBehindShooter(StrongActorPtr pProjectile, int sourceActorId)
+    {
+        StrongActorPtr pShooter = MakeStrongPtr(g_pApp->GetGameLogic()->VGetActor(sourceActorId));
+        if (pProjectile && pShooter)
+        {
+            if (ActorRenderComponent* pRender = pProjectile->GetRawComponent<ActorRenderComponent>())
+            {
+                const bool bClaw = pShooter == g_pApp->GetGameLogic()->GetClawActor();
+                pRender->SetZCoord(ActorRenderComponent::GetDepthOf(pShooter) + (bClaw ? 1 : -1));
+            }
+        }
+        return pProjectile;
     }
 
     StrongActorPtr CreateActor_Projectile(ActorPrototype proto, const Point& position, Direction dir, int sourceActorId)
     {
-        return CreateAndReturnActor(CreateXmlData_ProjectileActor(proto, position, dir, sourceActorId));
+        return PlaceBehindShooter(
+            CreateAndReturnActor(CreateXmlData_ProjectileActor(proto, position, dir, sourceActorId)), sourceActorId);
     }
 
     StrongActorPtr CreateActor_StaticImage(ActorPrototype proto, const Point& position, const std::string& imagePath, const AnimationDef& aniDef)
     {
         return CreateAndReturnActor(CreateXmlData_StaticImage(proto, position, imagePath, aniDef));
-    }
-
-    TiXmlElement* CreateXmlData_LocalAmbientSound(ActorPrototype proto, const Point& position, const LocalAmbientSoundDef& soundDef)
-    {
-        TiXmlElement* pActorElem = g_pApp->GetActorPrototypeElem(proto);
-        assert(pActorElem != NULL);
-
-        //----------- Position
-        DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.PositionComponent.Position",
-            "x", (int)position.x, "y", (int)position.y));
-
-        DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.LocalAmbientSoundComponent.Sound", soundDef.sound));
-        DO_AND_CHECK(SetTiXmlNodeValue(pActorElem, "Actor.LocalAmbientSoundComponent.Volume", soundDef.volume));
-        DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.LocalAmbientSoundComponent.SoundAreaSize",
-            "width", (int)soundDef.soundAreaSize.x, "height", (int)soundDef.soundAreaSize.y));
-        DO_AND_CHECK(SetTiXmlNode2Attribute(pActorElem, "Actor.LocalAmbientSoundComponent.SoundAreaOffset",
-            "x", (int)soundDef.soundAreaOffset.x, "y", (int)soundDef.soundAreaOffset.y));
-
-        return pActorElem;
     }
 
     TiXmlElement* CreateXmlData_EnemyAIActor(const std::string& imageSet, const std::string& animationSet, const Point& position, const std::vector<PickupType>& loot, const std::string& logicName, int32 zCoord, int32 minPatrolX, int32 maxPatrolX)
@@ -2199,7 +2275,7 @@ namespace ActorTemplates
             CollisionFlag_Explosion |
             CollisionFlag_InvisibleController);
         fixtureDef.isSensor = true;
-        fixtureDef.size = Point(40, 100); // Generic value
+        fixtureDef.size = Point(40, 100); // Valore generico
         if (logicName == "Rat")
         {
             fixtureDef.size = Point(40, 40);
@@ -2222,7 +2298,7 @@ namespace ActorTemplates
             pActor->LinkEndChild(CreateXmlData_TakeDamageState(takeDamageAnims, 0));
 
             //=========================================================================================================
-            // Patrol
+            // Ronda
 
             std::string walkAnimation = "fastadvance";
 
@@ -2234,7 +2310,7 @@ namespace ActorTemplates
             pActor->LinkEndChild(CreateXmlData_PatrolState(750, 1.2, minPatrolX, maxPatrolX, walkAnimation, idleAnimations));
 
             //=========================================================================================================
-            // Melee
+            // Colpi da vicino
 
             std::vector<EnemyAttackAction> meleeAttacks;
 
@@ -2252,7 +2328,7 @@ namespace ActorTemplates
             pActor->LinkEndChild(CreateXmlData_EnemyAttackActionState(meleeAttacks));
 
             //=========================================================================================================
-            // Ranged
+            // Colpi da lontano
 
             std::vector<EnemyAttackAction> rangedAttacks;
 
@@ -2288,7 +2364,7 @@ namespace ActorTemplates
             pActor->LinkEndChild(CreateXmlData_TakeDamageState(takeDamageAnims, 0));
 
             //=========================================================================================================
-            // Patrol
+            // Ronda
 
             std::string walkAnimation = "fastadvance";
 
@@ -2302,7 +2378,7 @@ namespace ActorTemplates
             pActor->LinkEndChild(CreateXmlData_PatrolState(900, 1.3, minPatrolX, maxPatrolX, walkAnimation, idleAnimations));
 
             //=========================================================================================================
-            // Melee
+            // Colpi da vicino
 
             std::vector<EnemyAttackAction> meleeAttacks;
 
@@ -2330,7 +2406,7 @@ namespace ActorTemplates
             pActor->LinkEndChild(pEnemyAIElem);
 
             //=========================================================================================================
-            // Patrol
+            // Ronda
 
             std::string walkAnimation = "walk";
 
@@ -2339,7 +2415,7 @@ namespace ActorTemplates
             pActor->LinkEndChild(CreateXmlData_PatrolState(900, 1.3, minPatrolX, maxPatrolX, walkAnimation, idleAnimations, true));
 
             //=========================================================================================================
-            // Ranged
+            // Colpi da lontano
 
             std::vector<EnemyAttackAction> rangedAttacks;
 
@@ -2360,7 +2436,7 @@ namespace ActorTemplates
                 CreateActorAgroRangeFixture(Point(1000, 50), Point(0, 0), FixtureType_EnemyAIRangedSensor));
         }
 
-        // Add sounds associated to given enemy
+        // Aggiunge i suoni di questo nemico
         auto soundTypeAndNamePairs = GetSoundsFromActorLogic(logicName);
         for (std::pair<std::string, std::string> &soundTypeAndNamePair : soundTypeAndNamePairs)
         {
@@ -2370,7 +2446,7 @@ namespace ActorTemplates
 
         pActor->LinkEndChild(CreatePhysicsComponent(&bodyDef));
 
-        // Damage aura - if Claw enters it, he gets damaged
+        // Zona che fa male: Claw si ferisce se ci entra
         DamageAuraComponentDef auraDef;
         auraDef.baseAuraComponentDef.applyAuraOnEnter = true;
         auraDef.baseAuraComponentDef.isGroupPulse = false;
@@ -2383,7 +2459,7 @@ namespace ActorTemplates
         auraDef.baseAuraComponentDef.auraFixtureDef.collisionShape = "Rectangle";
         auraDef.baseAuraComponentDef.auraFixtureDef.fixtureType = FixtureType_DamageAura;
         auraDef.baseAuraComponentDef.auraFixtureDef.isSensor = true;
-        // Size should be the same as body
+        // Grande quanto il corpo
         auraDef.baseAuraComponentDef.auraFixtureDef.size = Point(bodyDef.size.x - 10, bodyDef.size.y - 15);
 
         auraDef.damage = 10;
@@ -2398,7 +2474,7 @@ namespace ActorTemplates
     }
 
     //=====================================================================================================================
-    // Public API
+    // Funzioni pubbliche
     //=====================================================================================================================
 
     StrongActorPtr CreateActor_Trigger(const ActorBodyDef& triggerBodyDef, const Point& position)
@@ -2422,8 +2498,8 @@ namespace ActorTemplates
         switch (animType)
         {
             case AnimationType_Explosion:
-                imageSet = "GAME_EXPLOS_FIRE";
-                pActorElem->LinkEndChild(CreateCycleAnimationComponent(50));
+                imageSet = "GAME_DYNAMITEEXPLO";
+                pActorElem->LinkEndChild(CreateCycleAnimationComponent(60));
                 break;
 
             case AnimationType_RedHitPoint:
@@ -2459,7 +2535,56 @@ namespace ActorTemplates
         TiXmlElement* pSingleAnimComponentElem = new TiXmlElement("SingleAnimationComponent");
         pActorElem->LinkEndChild(pSingleAnimComponentElem);
 
+        if (animType == AnimationType_Explosion)
+        {
+            // La dinamite ferisce alla terza immagine, che arriva dopo 150 millesimi
+            TiXmlElement* pBlast = new TiXmlElement("BombBlastComponent");
+            XML_ADD_TEXT_ELEMENT("Delay", "150", pBlast);
+            XML_ADD_TEXT_ELEMENT("Size", "100", pBlast);
+            pActorElem->LinkEndChild(pBlast);
+        }
+        else if (animType == AnimationType_TridentExplosion)
+        {
+            // Lo scoppio del tridente ferisce chiunque sia vicino, anche il sirenetto che l'ha tirato
+            TiXmlElement* pBlast = new TiXmlElement("BombBlastComponent");
+            XML_ADD_TEXT_ELEMENT("Delay", "0", pBlast);
+            XML_ADD_TEXT_ELEMENT("Size", "90", pBlast);
+            pActorElem->LinkEndChild(pBlast);
+        }
+
         return CreateAndReturnActor(pActorElem);
+    }
+
+    StrongActorPtr CreateHitBurst(Actor* pVictim, const Point& position, bool isClaw)
+    {
+        static const char* const s_Animations[] = { "SMLHITBURST", "MEDHITBURST", "BIGHITBURST" };
+
+        const Point place(position.x + Util::GetRandomNumber(-4, 4), position.y + Util::GetRandomNumber(-4, 4));
+        const std::string imageSet = isClaw ? "GAME_CLAWHIT" : "GAME_ENEMYHIT";
+        const int32 zCoord = isClaw ? (int32)zIndexes::ClawActor + 1 :
+            pVictim->GetRawComponent<ActorRenderComponent>(true)->GetZCoord() + (int32)zIndexes::EnemyHitBurst;
+
+        TiXmlElement* pActorElem = new TiXmlElement("Actor");
+        pActorElem->SetAttribute("Type", imageSet.c_str());
+        pActorElem->LinkEndChild(CreatePositionComponent(place.x, place.y));
+        pActorElem->LinkEndChild(CreateAnimationComponent(
+            std::string("/GAME/ANIS/") + s_Animations[Util::GetRandomNumber(0, 2)] + ".ANI", false));
+        pActorElem->LinkEndChild(CreateActorRenderComponent(imageSet, zCoord));
+        pActorElem->LinkEndChild(new TiXmlElement("SingleAnimationComponent"));
+
+        StrongActorPtr pBurst = CreateAndReturnActor(pActorElem);
+        if (pBurst)
+        {
+            pBurst->GetRawComponent<SingleAnimationComponent>(true)->Follow(pVictim);
+        }
+        return pBurst;
+    }
+
+    StrongActorPtr CreateEnemyHitBurst(Actor* pVictim, double attackY)
+    {
+        const SDL_Rect body = g_pApp->GetGameLogic()->VGetGamePhysics()->VGetAABB(pVictim->GetGUID(), true);
+        const double y = (std::min)((std::max)(attackY, (double)body.y), (double)(body.y + body.h));
+        return CreateHitBurst(pVictim, Point(pVictim->GetPositionComponent()->GetX(), y), false);
     }
 
     TiXmlElement* CreateXmlData_PickupActor(PickupType pickupType, const Point& position, bool isStatic, const ParamMap& paramMap)
@@ -2473,6 +2598,9 @@ namespace ActorTemplates
             return NULL;
         }
 
+        // I portali visti di taglio hanno un'immagine loro
+        imageSet = TryGetValueFromMap(std::string("ImageSet"), paramMap, imageSet);
+
         std::string pickupSound = g_PickupTypeToPickupSoundMap[pickupType];
         if (pickupSound.empty())
         {
@@ -2481,7 +2609,32 @@ namespace ActorTemplates
         }
 
         TiXmlElement* pActorXmlData = NULL;
-        if (g_PickupCreationTable[pickupType].creationFunction != NULL)
+        // Che cosa si riceve lo decide il tipo di oggetto, quanto lo decide l'immagine.
+        // Quasi sempre vanno d'accordo; questi sono gli oggetti dei livelli in cui sono diversi
+        const std::string logic = TryGetValueFromMap(std::string("Logic"), paramMap, std::string(""));
+        ParamMap oddMap = paramMap;
+        if (logic == "HealthPowerup" && pickupType == PickupType_Ammo_Shotbag)
+        {
+            oddMap["Amount"] = "10";
+            pActorXmlData = CreateXmlData_HealthPickupActor(pickupType, imageSet, pickupSound, position, isStatic, oddMap);
+        }
+        else if (logic == "HealthPowerup" && pickupType == PickupType_Ammo_Dynamite)
+        {
+            pActorXmlData = CreateXmlData_PowerupPickupActor(PickupType_Powerup_Catnip_1, imageSet, pickupSound, position, isStatic, paramMap);
+        }
+        else if (logic == "MagicPowerup" && pickupType == PickupType_Ammo_Shotbag)
+        {
+            oddMap["AmmoType"] = "Magic";
+            pActorXmlData = CreateXmlData_AmmoPickupActor(pickupType, imageSet, pickupSound, position, isStatic, oddMap);
+        }
+        else if (logic == "TreasurePowerup" && (pickupType == PickupType_Health_25 || pickupType == PickupType_Health_10 ||
+            pickupType == PickupType_Health_15 || pickupType == PickupType_Health_Breadwater))
+        {
+            oddMap["Amount"] = pickupType == PickupType_Health_25 ? "25" : pickupType == PickupType_Health_15 ? "15" :
+                pickupType == PickupType_Health_10 ? "10" : "5";
+            pActorXmlData = CreateXmlData_TreasurePickupActor(pickupType, imageSet, pickupSound, position, isStatic, oddMap);
+        }
+        else if (g_PickupCreationTable[pickupType].creationFunction != NULL)
         {
             pActorXmlData = g_PickupCreationTable[pickupType].creationFunction(pickupType, imageSet, pickupSound, position, isStatic, paramMap);
         }
@@ -2496,7 +2649,28 @@ namespace ActorTemplates
 
     StrongActorPtr CreateActorPickup(PickupType pickupType, const Point& position, bool isStatic)
     {
-        return CreateAndReturnActor(CreateXmlData_PickupActor(pickupType, position, isStatic));
+        if (isStatic)
+        {
+            return CreateAndReturnActor(CreateXmlData_PickupActor(pickupType, position, isStatic));
+        }
+
+        // Il bottino di un nemico nasce tutto nello stesso fotogramma: la scheda di ogni oggetto si scrive una volta
+        // sola, poi cambiano solo il posto e la velocita'
+        static std::map<PickupType, TiXmlElement*> s_ReadyPickups;
+        TiXmlElement*& pActorElem = s_ReadyPickups[pickupType];
+        if (pActorElem == NULL)
+        {
+            pActorElem = CreateXmlData_PickupActor(pickupType, position, isStatic);
+        }
+        else
+        {
+            SetActorPosition(pActorElem, position);
+            const Point speed = GetRandomPickupSpeed();
+            TiXmlElement* pSpeed = pActorElem->FirstChildElement("PhysicsComponent")->FirstChildElement("InitialSpeed");
+            pSpeed->SetAttribute("x", ToStr(speed.x).c_str());
+            pSpeed->SetAttribute("y", ToStr(speed.y).c_str());
+        }
+        return CreateAndReturnActor(pActorElem, false);
     }
 
     StrongActorPtr CreateRenderedActor(const Point& position, const std::string& imageSet, const std::string& animPath, zIndexes zCoord)
@@ -2512,6 +2686,21 @@ namespace ActorTemplates
         }
 
         return CreateAndReturnActor(pActor);
+    }
+
+    StrongActorPtr CreateGlow(const std::string& imagePath, const Point& position, int zCoord, bool isMirrored)
+    {
+        TiXmlElement* pActorElem = new TiXmlElement("Actor");
+        pActorElem->SetAttribute("Type", "Glow");
+        pActorElem->LinkEndChild(CreatePositionComponent(position.x, position.y));
+        pActorElem->LinkEndChild(CreateActorRenderComponent(imagePath, zCoord, true, isMirrored, false, false));
+
+        StrongActorPtr pActor = CreateAndReturnActor(pActorElem);
+        if (pActor)
+        {
+            pActor->GetRawComponent<ActorRenderComponent>(true)->SetGlow(true);
+        }
+        return pActor;
     }
 
     StrongActorPtr CreatePowerupSparkleActor(int cycleDuration)
@@ -2532,9 +2721,10 @@ namespace ActorTemplates
         const Point& position,
         CollisionFlag collisionFlag, 
         uint32 collisionMask,
-        int sourceActorId)
+        int sourceActorId,
+        int pixelsPerSecond)
     {
-        return CreateAndReturnActor(CreateXmlData_ProjectileActor(
+        return PlaceBehindShooter(CreateAndReturnActor(CreateXmlData_ProjectileActor(
             imageSet, 
             damage, 
             damageType, 
@@ -2542,7 +2732,8 @@ namespace ActorTemplates
             position, 
             collisionFlag, 
             collisionMask,
-            sourceActorId));
+            sourceActorId,
+            pixelsPerSecond)), sourceActorId);
     }
 
     StrongActorPtr CreateAreaDamage(const Point& position, const Point& size, int32 damage, CollisionFlag collisionFlag, const std::string& shape, DamageType damageType, Direction hitDirection, int sourceActorId, const Point& positionOffset, const std::string& imageSet, zIndexes zCoord)
@@ -2552,7 +2743,20 @@ namespace ActorTemplates
 
     StrongActorPtr CreateGlitter(const std::string& glitterType, const Point& position, zIndexes zCoord)
     {
-        return CreateAndReturnActor(CreateXmlData_GlitterActor(glitterType, position, zCoord));
+        // Come per il bottino: una scheda pronta per ogni colore
+        static std::map<std::string, TiXmlElement*> s_ReadyGlitters;
+        TiXmlElement*& pActorElem = s_ReadyGlitters[glitterType];
+        if (pActorElem == NULL)
+        {
+            pActorElem = CreateXmlData_GlitterActor(glitterType, position, zCoord);
+        }
+        else
+        {
+            SetActorPosition(pActorElem, position);
+            DO_AND_CHECK(SetTiXmlElementText(ToStr((int32)zCoord),
+                pActorElem->FirstChildElement("ActorRenderComponent")->FirstChildElement("ZCoord")));
+        }
+        return CreateAndReturnActor(pActorElem, false);
     }
 
     StrongActorPtr CreateScorePopupActor(const Point& position, int score)
@@ -2560,7 +2764,7 @@ namespace ActorTemplates
         return CreateAndReturnActor(CreateXmlData_ScorePopupActor(position, score));
     }
 
-    // From XML to Struct
+    // Dall'XML alla struttura
 
     ActorFixtureDef XmlToActorFixtureDef(TiXmlElement* pActorFixtureDefElem)
     {
@@ -2613,7 +2817,7 @@ namespace ActorTemplates
         XML_ADD_TEXT_ELEMENT("RemoveActorAfterPulse", ToStr(pAuraDef->removeActorAfterPulse).c_str(), pRoot);
         XML_ADD_TEXT_ELEMENT("PulseInterval", ToStr(pAuraDef->pulseIntrval).c_str(), pRoot);
 
-        // Fixture
+        // Parte del corpo
         pRoot->LinkEndChild(ActorFixtureDefToXml(&pAuraDef->auraFixtureDef));
     }
 
@@ -2621,10 +2825,10 @@ namespace ActorTemplates
     {
         TiXmlElement* pRoot = new TiXmlElement("DamageAuraComponent");
 
-        // Base
+        // Di base
         AppendBaseAuraComponentDefToXml(&pAuraDef->baseAuraComponentDef, pRoot);
 
-        // Specific aura
+        // Tipo di zona
         XML_ADD_TEXT_ELEMENT("Damage", ToStr(pAuraDef->damage).c_str(), pRoot);
 
         return pRoot;

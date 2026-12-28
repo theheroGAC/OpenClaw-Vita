@@ -9,13 +9,14 @@
 
 typedef std::list<StrongProcessPtr> ProcessList;
 
+// Manda avanti i processi
 class ProcessMgr
 {
 public:
     ProcessMgr() { }
     ~ProcessMgr();
 
-    // Interface
+    // Funzioni pubbliche
     uint32_t UpdateProcesses(uint32_t msDiff);
     WeakProcessPtr AttachProcess(StrongProcessPtr process);
     void AbortAllProcesses(bool immediate);

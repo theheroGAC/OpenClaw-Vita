@@ -1,18 +1,19 @@
 <Actor Type="Level8_PunkRatCannon" ActorPrototypeName="ActorPrototype_Level8_PunkRatCannon">
     <PositionComponent>
-        <Position x="-1" y="-1" /> <!-- DEFINED IN CODE -->
+        <Position x="-1" y="-1" /> <!-- LO DECIDE IL CODICE -->
     </PositionComponent>
     <ActorRenderComponent>
         <Visible>true</Visible>
         <Mirrored>false</Mirrored>
         <Inverted>false</Inverted>
-        <ZCoord>-10</ZCoord>
+        <ZCoord>3799</ZCoord>
         <ImagePath>/LEVEL8/IMAGES/CANNON/*.PID</ImagePath>
         <Palette>/LEVEL8/PALETTES/MAIN.PAL</Palette>
     </ActorRenderComponent>
     <AnimationComponent>
         <AnimationPath>/LEVEL8/ANIS/CANNON/*.ANI</AnimationPath>
         <PauseOnStart>true</PauseOnStart>
+        <PauseOnEnd>true</PauseOnEnd>
     </AnimationComponent>
     <PhysicsComponent>
         <BodyType>Static</BodyType>
@@ -34,6 +35,6 @@
         <Density>0.000000</Density>
         <Restitution>0.000000</Restitution>
         <PrefabType></PrefabType>
-        <ClampToGround>true</ClampToGround>
+        <ClampToGround>false</ClampToGround>
     </PhysicsComponent>
 </Actor>

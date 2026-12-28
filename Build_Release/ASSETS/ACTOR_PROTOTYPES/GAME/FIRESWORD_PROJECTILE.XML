@@ -11,10 +11,12 @@
 		</SpecialAnimation>
 	</AnimationComponent>
 	<ProjectileAIComponent>
-		<Damage>100</Damage>
+		<Damage>25</Damage>
 		<ProjectileType>DamageType_FireSword</ProjectileType>
-		<!-- CAN BE MODIFIED IN CODE -->
-		<ProjectileSpeed x="9.500000" y="0.000000" /> 
+		<!-- IL CODICE PUO' CAMBIARLO -->
+		<ProjectileSpeed x="9.333333" y="0.000000" /> 
+		<StartDelay>2</StartDelay>
+		<Glow>/GAME/IMAGES/LIGHTFX/FLARE/*</Glow>
 	</ProjectileAIComponent>
 	<PhysicsComponent>
         <CollisionFlag>32</CollisionFlag>
